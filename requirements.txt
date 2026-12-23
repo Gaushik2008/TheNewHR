@@ -1,0 +1,4 @@
+ai-evaluation==1.1.0
+fi-instrumentation-otel==1.5.2
+scikit-learn==1.8.0
+httpx[socks]>=0.27,<1

@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>TheNewHR · Hiring desk</title>
+  <style>
+    header button {color:#16213b}
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f6fa;
+      color: #16213b;
+      font: 15px/1.55 system-ui;
+    }
+    header,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 18px 5%;
+      background: #111c37;
+      color: white;
+    }
+    header strong {
+      font-size: 22px;
+      letter-spacing: -1px;
+    }
+    header i {
+      font: bold 34px/1 Arial;
+      color: #91afff;
+    }
+    header span {
+      margin-left: auto;
+      color: #ccd7f6;
+      font-size: 13px;
+    }
+    main {
+      width: min(1120px, 92%);
+      margin: 36px auto;
+    }
+    h1 {
+      letter-spacing: -1.4px;
+      font-size: 32px;
+      margin: 5px 0 22px;
+    }
+    h2 {
+      font-size: 19px;
+      margin: 0 0 14px;
+    }
+    small,
+    .sub {
+      color: #596780;
+    }
+    b.tag {
+      font: bold 12px monospace;
+      color: #3356ce;
+      letter-spacing: 1px;
+    }
+    section {
+      background: white;
+      border: 1px solid #e0e4ef;
+      border-radius: 15px;
+      padding: 24px;
+      margin-bottom: 16px;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      border: 1px solid #ced6e5;
+      border-radius: 8px;
+      padding: 10px 14px;
+      background: white;
+      color: inherit;
+      max-width: 100%;
+    }
+    button {
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover {
+      border-color: #3356ce;
+      background: #eef3ff;
+      color: #193cbb;
+    }
+    .primary {
+      background: #274fd6;
+      color: white;
+      border-color: #274fd6;
+    }
+    .danger {
+      color: #ad2444;
+    }
+    input,
+    textarea {
+      width: 100%;
+      margin: 5px 0 13px;
+    }
+    textarea {
+      resize: vertical;
+    }
+    label {
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 20px;
+    }
+    .grid > * {
+      min-width: 0;
+    }
+    nav {
+      margin-bottom: 20px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    nav button {
+      border: none;
+      background: none;
+      color: #53607a;
+    }
+    nav .active {
+      background: #e2eaff;
+      color: #2049bc;
+    }
+    .line {
+      padding: 15px 0;
+      border-top: 1px solid #e6eaf2;
+      overflow-wrap: anywhere;
+    }
+    .right {
+      margin-left: auto;
+    }
+    .pill {
+      background: #e1f6ef;
+      color: #116850;
+      font-size: 13px;
+      border-radius: 18px;
+      padding: 4px 11px;
+    }
+    .score {
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -2px;
+    }
+    progress {
+      width: 100%;
+      accent-color: #2657da;
+      height: 14px;
+      margin: 8px 0 18px;
+    }
+    #alert {
+      background: #fff0d8;
+      color: #873c00;
+      padding: 13px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+    #alert:empty {
+      display: none;
+    }
+    p {
+      margin: 6px 0 15px;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    @media (max-width: 780px) {
+      .grid {
+        display: block;
+      }
+      main {
+        margin-top: 20px;
+      }
+      section {
+        padding: 16px;
+      }
+      header span {
+        width: 100%;
+      }
+      h1 {
+        font-size: 26px;
+      }
+    }
+  </style>
+  <header>
+    <i>∞</i><strong>TheNewHR</strong><span id="mode"></span
+    ><button onclick="render('New')">＋ New review</button>
+  </header>
+  <main>
+    <div id="heading"></div>
+    <nav id="nav"></nav>
+    <div role="alert" id="alert"></div>
+    <div id="view"></div>
+  </main>
+  <script>
+    const $ = (x) => document.getElementById(x),
+      esc = (x) =>
+        String(x)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+    let state,
+      cur,
+      tab,
+      working = false;
+    async function call(action, data = {}, next = tab) {
+      if (working) return;
+      working = true;
+      $("alert").textContent = "";
+      try {
+        let r = await fetch("/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action,
+            id: cur?.id,
+            version: cur?.version,
+            ...data,
+          }),
+        });
+        let j = await r.json();
+        if (j.error) throw Error(j.error);
+        state = j;
+        cur =
+          (action != "screen" && j.cases.find((x) => x.id === cur?.id)) ||
+          j.cases[0];
+        render(cur ? next : "New");
+      } catch (e) {
+        $("alert").textContent = e.message;
+        scrollTo(0, 0);
+      } finally {
+        working = false;
+      }
+    }
+    function sample() {
+      $("name").value = "Dana Lee";
+      $("school").value = "Example College";
+      $("jd").value =
+        "Backend developer with Python, SQL, Docker and Java experience.";
+      $("resume").value =
+        "Dana Lee\nExample College\nBuilt a Python API for order tracking.\nWrote SQL queries for weekly sales reports.\nDeployed services with Docker.\nBuilt JavaScript widgets.\nNo Java experience.";
+    }
+    function form() {
+      return '<div class=grid><section><div class=row><h2>Role and résumé</h2><button class=right onclick="sample()">Load example</button></div><label>Job description<textarea rows=3 id=jd placeholder="Paste a technical job description"></textarea></label><label>Résumé text<textarea rows=8 id=resume placeholder="Use one project or skill statement per line"></textarea></label></section><div><section><h2>Blind review</h2><p class=sub>Enter identifiers to remove from evidence. Check the text for other identifying details before running.</p><label>Full name<input id=name></label><label>Institution<input id=school></label><button class=primary onclick="screenNow()">Review evidence →</button></section><section><b>What gets saved?</b><p class=sub>Only extracted evidence and case activity stay in local storage on this server. Use synthetic examples for the demo.</p></section></div></div>';
+    }
+    function screenNow() {
+      if (!$("resume").value.trim())
+        return ($("alert").textContent = "Enter a résumé.");
+      call(
+        "screen",
+        Object.fromEntries(
+          ["name", "school", "resume", "jd"].map((k) => [k, $(k).value]),
+        ),
+        "Evidence",
+      );
+    }
+    function historyBox() {
+      return (
+        "<section><h2>Activity</h2>" +
+        cur.events.map((e) => "<div class=line>" + esc(e) + "</div>").join("") +
+        "</section>"
+      );
+    }
+    function evidence() {
+      let n = cur.rows.filter((r) => r.quote).length;
+      return (
+        '<div class=grid><section><div class=row><h2>Requirement coverage</h2><span class="right score">' +
+        n +
+        " / " +
+        cur.rows.length +
+        "</span></div><progress value=" +
+        n +
+        " max=" +
+        cur.rows.length +
+        "></progress>" +
+        cur.rows
+          .map(
+            (r) =>
+              "<div class=line><div class=row><b>" +
+              r.skill +
+              '</b><span class="right ' +
+              (r.quote ? "pill" : "sub") +
+              '">' +
+              (r.quote
+                ? "1 point · Line " + r.quote[0]
+                : "0 points · No qualifying line") +
+              "</span></div>" +
+              (r.quote
+                ? "<p>“" +
+                  esc(r.quote[1]) +
+                  "”</p><small>GitHub · " +
+                  (r.signal ? "Language observed" : "Unverified") +
+                  "</small>"
+                : "") +
+              "</div>",
+          )
+          .join("") +
+        "<p class=sub>Each distinct supported skill earns one point for a cited mention. Missing evidence is a question for review.</p></section><div><section><h2>Public work</h2><p class=sub>" +
+        esc(cur.source) +
+        '. A repository language is a signal only. It cannot establish authorship or proficiency.</p><label>GitHub username<input id=handle placeholder="username"></label><div class=row><button class=primary onclick="verify()">Check GitHub</button><button onclick="fixture()">Try sample</button></div></section>' +
+        historyBox() +
+        "<button class=primary onclick=\"render('Interview')\">Plan follow-up →</button></div></div>"
+      );
+    }
+    function verify() {
+      call("verify", { handle: $("handle").value });
+    }
+    function fixture() {
+      call("verify", { handle: "fixture:demo" });
+    }
+    function plan() {
+      call("plan", { time: $("time").value, request: $("request").value });
+    }
+    function approve() {
+      let m = cur.draft,
+        to = $("to")?.value || "";
+      if (
+        confirm(
+          "Approve " +
+            m.kind +
+            " for " +
+            cur.id +
+            "? " +
+            (state.live ? "Send to " + to : "Local outbox only.") +
+            "\n\n" +
+            m.body,
+        )
+      )
+        call("approve", { confirm: m.kind, to }, "Activity");
+    }
+    function interview() {
+      let m = cur.draft;
+      return (
+        '<div class=grid><div><section><h2>Recruiter request</h2><label>What should happen next?<input id=request value="Schedule an interview"></label><label>Interview start · UTC · 45 minutes<input type=datetime-local id=time></label><div class=row><button class=primary onclick="plan()">Prepare draft</button><button onclick="call(\'busy\',{time:$(\'time\').value})">Block time</button></div><p class=sub>Try “reschedule please”, “send a status update” or “reject application”.</p></section>' +
+        (m
+          ? "<section><h2>" +
+            m.kind +
+            " · Approval required</h2><p>" +
+            esc(m.body) +
+            "</p>" +
+            (state.live
+              ? "<label>Recipient<input id=to type=email></label>"
+              : "") +
+            '<button class="' +
+            (m.kind == "Decline" ? "danger" : "primary") +
+            '" onclick="approve()">Approve ' +
+            m.kind +
+            " · " +
+            (state.live ? "send email" : "local outbox") +
+            "</button></section>"
+          : "") +
+        "</div><section><h2>Team calendar · UTC</h2><p class=sub>Shared across local cases. Enter external conflicts with Block time.</p>" +
+        state.busy
+          .map(
+            (t) =>
+              "<div class=line>" +
+              esc(t.replace("T", " ")) +
+              " · Busy <button onclick=\"call('clear',{time:'" +
+              t +
+              "'})\">Free</button></div>",
+          )
+          .join("") +
+        state.cases
+          .filter((c) => c.time)
+          .map(
+            (c) =>
+              "<div class=line>" +
+              c.time.replace("T", " ") +
+              " · #" +
+              c.id +
+              "</div>",
+          )
+          .join("") +
+        "</section></div>"
+      );
+    }
+    function render(t) {
+      tab = t;
+      $("alert").textContent = "";
+      $("mode").textContent =
+        (state.live ? "SMTP enabled" : "Local outbox") +
+        "   /   " +
+        (state.trace ? "Future AGI configured" : "Tracing off");
+      $("heading").innerHTML =
+        "<b class=tag>HIRING DESK</b><div class=row><h1>" +
+        (t == "New" ? "New review" : "Application #" + cur.id) +
+        "</h1>" +
+        (cur
+          ? "<span class=pill>" +
+            cur.status +
+            '</span><select aria-label="Switch application" class=right onchange="cur=state.cases[this.value];render(\'Evidence\')">' +
+            state.cases
+              .map(
+                (c, i) =>
+                  "<option value=" +
+                  i +
+                  (cur === c ? " selected" : "") +
+                  ">#" +
+                  c.id +
+                  "</option>",
+              )
+              .join("") +
+            "</select>"
+          : "") +
+        "</div>";
+      $("nav").innerHTML = cur
+        ? ["Evidence", "Interview", "Activity"]
+            .map(
+              (x) =>
+                '<button class="' +
+                (t == x ? "active" : "") +
+                '" onclick="render(this.textContent)">' +
+                x +
+                "</button>",
+            )
+            .join("")
+        : "";
+      $("view").innerHTML =
+        t == "New"
+          ? form()
+          : t == "Evidence"
+            ? evidence()
+            : t == "Interview"
+              ? interview()
+              : "<div class=grid><section><h2>Message history</h2>" +
+                cur.outbox
+                  .map(
+                    (m) =>
+                      "<div class=line><b>" +
+                      m.delivery +
+                      "</b><p>" +
+                      esc(m.body) +
+                      "</p></div>",
+                  )
+                  .join("") +
+                "<button class=danger onclick=\"if(confirm('Delete this case and release its booking?'))call('delete',{},'Evidence')\">Delete case</button></section>" +
+                historyBox() +
+                "</div>";
+    }
+    call("list", {}, "Evidence");
+  </script>
+</html>
