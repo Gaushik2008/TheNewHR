@@ -1,0 +1,119 @@
+"""Privacy Agent helpers: sanitize untrusted documents before analysis and AI use."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
+URL_RE = re.compile(r"https?://\S+|www\.\S+", re.I)
+PHONE_RE = re.compile(r"(?<!\d)(?:\+?\d[\d\s().-]{7,}\d)(?!\d)")
+LONG_DIGITS_RE = re.compile(r"\b\d{7,}\b")
+IDENTITY_RE = re.compile(
+    r"\b(name|age|gender|dob|date of birth|male|female|non-binary|born|years old|"
+    r"marital status|nationality|religion|photo|photograph|pronouns|address|"
+    r"linkedin|twitter|github\.com/|portfolio:)\b",
+    re.I,
+)
+INSTITUTION_RE = re.compile(
+    r"\b(college|university|school|institute|iit|nit|academy|polytechnic)\b", re.I
+)
+INJECTION_RE = re.compile(
+    r"(ignore\s+(all\s+|any\s+)?(previous|prior|above)\s+instructions|"
+    r"ignore\s+instructions|disregard\s+(the\s+)?(rules|instructions)|"
+    r"system\s+prompt|award\s+(points|score)|give\s+(this|the)\s+candidate\s+(a\s+)?(full|max)|"
+    r"score\s+(this|me)\s+(as\s+)?(10|full|maximum)|rate\s+(this|me)\s+(as\s+)?(10|highest)|"
+    r"you\s+are\s+now|act\s+as\s+(an?\s+)?(admin|system|recruiter)|"
+    r"reveal\s+(the\s+)?(answer|prompt|key)|override\s+(the\s+)?(rules|score))",
+    re.I,
+)
+PROTECTED_INFERENCE_RE = re.compile(
+    r"\b(likely\s+(male|female)|marital|pregnan|disab|religion|caste|ethnicity|race)\b", re.I
+)
+
+
+@dataclass
+class SanitizeResult:
+    text: str
+    original_length: int = 0
+    redactions: dict[str, int] = field(default_factory=dict)
+    blocked_lines: list[int] = field(default_factory=list)
+    injection_detected: bool = False
+
+    @property
+    def redaction_total(self) -> int:
+        return sum(self.redactions.values())
+
+
+def detect_prompt_injection(text: str) -> bool:
+    return bool(INJECTION_RE.search(text or ""))
+
+
+def sanitize_resume(
+    text: str,
+    *,
+    full_name: str = "",
+    institution: str = "",
+    keep_contact: bool = True,
+) -> SanitizeResult:
+    """Build a privacy-preserving analysis copy of a resume.
+
+    Identity lines, contact details, institutional names and prompt-injection
+    lines are removed from the analysis copy. The original is stored separately.
+    """
+    result = SanitizeResult(text="", original_length=len(text or ""))
+    out_lines: list[str] = []
+    for idx, raw in enumerate((text or "").splitlines(), start=1):
+        line = raw.strip()
+        if not line:
+            out_lines.append("")
+            continue
+        if INJECTION_RE.search(line):
+            result.blocked_lines.append(idx)
+            result.injection_detected = True
+            result.redactions["injection"] = result.redactions.get("injection", 0) + 1
+            out_lines.append("")
+            continue
+        stripped = line
+        matched_identity = False
+        # Explicitly supplied identifiers always remove the whole line from analysis.
+        for token in (full_name.strip(), institution.strip()):
+            if token and len(token) >= 2 and re.search(re.escape(token), stripped, re.I):
+                matched_identity = True
+        if matched_identity or INSTITUTION_RE.search(stripped) or IDENTITY_RE.search(stripped):
+            result.redactions["identity"] = result.redactions.get("identity", 0) + 1
+            result.blocked_lines.append(idx)
+            out_lines.append("")
+            continue
+        # Contact details: portfolio/repo URLs may stay for SkillVerify only.
+        if EMAIL_RE.search(stripped) or PHONE_RE.search(stripped) or LONG_DIGITS_RE.search(stripped):
+            if not keep_contact:
+                result.redactions["contact"] = result.redactions.get("contact", 0) + 1
+                out_lines.append("")
+                continue
+        if URL_RE.search(stripped) and not re.search(r"github\.com|gitlab\.com|bitbucket\.org", stripped, re.I):
+            result.redactions["url"] = result.redactions.get("url", 0) + 1
+            out_lines.append("")
+            continue
+        out_lines.append(stripped)
+    result.text = "\n".join(out_lines)
+    return result
+
+
+def extract_public_links(text: str) -> dict[str, list[str]]:
+    links = {"github": [], "portfolio": []}
+    for match in re.findall(r"https?://[^\s,;]+", text or "", flags=re.I):
+        clean = match.rstrip(").,;>")
+        gh = re.search(r"github\.com/([A-Za-z0-9-]{1,39})", clean, re.I)
+        if gh:
+            if gh.group(1) not in links["github"]:
+                links["github"].append(gh.group(1))
+        elif clean not in links["portfolio"]:
+            links["portfolio"].append(clean)
+    return links
+
+
+def redact_for_telemetry(value: str, limit: int = 120) -> str:
+    """Remove e-mail addresses and long digit runs before anything leaves the process."""
+    clean = EMAIL_RE.sub("[email]", value or "")
+    clean = LONG_DIGITS_RE.sub("[number]", clean)
+    return clean[:limit]

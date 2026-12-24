@@ -1,0 +1,23 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      THENEWHR_DB: /data/thenewhr_v2.sqlite
+      THENEWHR_DEMO_MODE: "1"
+      # Optional integrations (leave empty for local simulated operation):
+      FI_API_KEY: "${FI_API_KEY:-}"
+      FI_SECRET_KEY: "${FI_SECRET_KEY:-}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-465}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+    volumes:
+      - thenewhr_data:/data
+    # The coding sandbox is most safely deployed with network disabled.
+    # This single-container demo serves the API and the sandbox together.
+    # For production, run candidate code in a separate network-disabled worker.
+
+volumes:
+  thenewhr_data:

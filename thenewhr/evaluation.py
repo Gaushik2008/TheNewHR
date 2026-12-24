@@ -1,0 +1,143 @@
+"""Future AGI integration.
+
+Local evaluation uses the official ``fi.evals.evaluate`` API with ``engine="local"``.
+Cloud Observe spans are enabled only when FI_API_KEY and FI_SECRET_KEY are set.
+Only sanitized metadata (ids, counts, outcomes) is attached to spans.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from functools import lru_cache
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from .config import settings
+from .models import EvaluationResult
+from .utils import dumps, new_id, now_iso
+
+try:  # Official Future AGI evaluation SDK
+    from fi.evals import evaluate as _fi_evaluate  # type: ignore
+
+    FI_EVALS_AVAILABLE = True
+except Exception:  # pragma: no cover - optional dependency guard
+    _fi_evaluate = None
+    FI_EVALS_AVAILABLE = False
+
+_observe_provider = None
+_observe_checked = False
+
+
+@lru_cache(maxsize=1)
+def observe_provider():
+    """Register the Future AGI Observe provider once, only when credentials exist."""
+    global _observe_provider, _observe_checked
+    if _observe_checked:
+        return _observe_provider
+    _observe_checked = True
+    if not settings.future_agi_observe:
+        return None
+    try:  # pragma: no cover - needs cloud credentials
+        from fi_instrumentation import register  # type: ignore
+        from fi_instrumentation.fi_types import ProjectType  # type: ignore
+
+        _observe_provider = register(project_name="TheNewHR", project_type=ProjectType.OBSERVE)
+    except Exception:
+        _observe_provider = None
+    return _observe_provider
+
+
+@contextmanager
+def observe_span(name: str, attributes: dict[str, Any] | None = None):
+    """Sanitized Observe span. Falls back to a no-op context manager locally."""
+    provider = observe_provider()
+    if provider is None:
+        yield None
+        return
+    span = provider.get_tracer("thenewhr").start_as_current_span(
+        name, record_exception=False, set_status_on_exception=False
+    )
+    with span as active:  # pragma: no cover - needs cloud credentials
+        if attributes and active is not None:
+            safe = {
+                k: v
+                for k, v in attributes.items()
+                if isinstance(v, (int, float, bool, str)) and len(str(v)) <= 120
+            }
+            active.set_attributes(safe)
+        yield active
+
+
+def evaluate_equals(output: str, expected: str) -> dict[str, Any]:
+    """Exact comparison through Future AGI's local evaluator (official SDK)."""
+    if FI_EVALS_AVAILABLE:
+        try:
+            result = _fi_evaluate(
+                "equals", engine="local", output=str(output), expected_output=str(expected)
+            )
+            return {
+                "evaluator": "future_agi.local.equals",
+                "mode": "local",
+                "passed": bool(result.passed) and str(output) == str(expected),
+                "score": float(getattr(result, "score", 0.0) or 0.0),
+            }
+        except Exception:
+            pass
+    return {
+        "evaluator": "deterministic.equals",
+        "mode": "local",
+        "passed": str(output) == str(expected),
+        "score": 1.0 if str(output) == str(expected) else 0.0,
+    }
+
+
+def evaluate_contains(output: str, expected: str) -> dict[str, Any]:
+    if FI_EVALS_AVAILABLE:
+        try:
+            result = _fi_evaluate(
+                "contains", engine="local", output=str(output), expected_output=str(expected)
+            )
+            return {
+                "evaluator": "future_agi.local.contains",
+                "mode": "local",
+                "passed": bool(result.passed) and str(expected) in str(output),
+                "score": float(getattr(result, "score", 0.0) or 0.0),
+            }
+        except Exception:
+            pass
+    ok = str(expected) in str(output)
+    return {
+        "evaluator": "deterministic.contains",
+        "mode": "local",
+        "passed": ok,
+        "score": 1.0 if ok else 0.0,
+    }
+
+
+def record_evaluation(
+    db: Session,
+    *,
+    org_id: str,
+    campaign_id: str = "",
+    task_id: str = "",
+    result: dict[str, Any],
+    subject_type: str = "",
+    subject_id: str = "",
+    detail: dict[str, Any] | None = None,
+) -> EvaluationResult:
+    row = EvaluationResult(
+        id=new_id(),
+        org_id=org_id,
+        campaign_id=campaign_id or "",
+        task_id=task_id or "",
+        evaluator=result.get("evaluator", "deterministic.equals"),
+        mode=result.get("mode", "local"),
+        subject_type=subject_type,
+        subject_id=subject_id,
+        score=float(result.get("score", 0.0)),
+        passed=bool(result.get("passed", False)),
+        detail=dumps(detail or {}),
+        created_at=now_iso(),
+    )
+    db.add(row)
+    return row
