@@ -108,7 +108,7 @@ def screen(d):
 
 
 def github(handle):
-    if not re.fullmatch("[a-zA-Z0-9-]{1,39}", handle):
+    if not isinstance(handle, str) or not re.fullmatch("[a-zA-Z0-9-]{1,39}", handle):
         raise ValueError("Enter a GitHub username.")
     with urlopen(
         "https://api.github.com/users/" + handle + "/repos?sort=pushed&per_page=100",
@@ -118,6 +118,7 @@ def github(handle):
             r["language"]
             for r in json.load(f)
             if not r["fork"] and r["owner"]["login"].lower() == handle.lower()
+            and isinstance(r.get("language"), str)
         ]
 
 
@@ -243,11 +244,14 @@ def run(d):
                             if demo
                             else "GitHub · recent originals"
                         )
-                    except OSError:
+                    except (OSError, json.JSONDecodeError, KeyError, TypeError):
                         langs = []
                         c["source"] = "GitHub unavailable"
                     for r in c["rows"]:
-                        r["signal"] = bool(r["quote"] and r["skill"] in langs)
+                        r["signal"] = bool(r["quote"] and r["skill"].casefold() in {
+                            lang.casefold() for lang in langs if isinstance(lang, str)
+                        })
+                        r["verification"] = "Public language signal" if r["signal"] else "Unverified"
                     save(c, c["source"] + " · coverage unchanged")
             elif a == "plan":
                 with span("Classify request") as tr:
