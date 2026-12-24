@@ -97,7 +97,9 @@ def screen(d):
             continue
         for field in ("name", "school"):
             if d.get(field, "").strip():
-                l = re.sub(re.escape(d[field].strip()), "[hidden]", l, flags=re.I)
+                if re.search(re.escape(d[field].strip()), l, flags=re.I):
+                    l = ""
+                    break
         clean.append((i, l.strip()))
     return [
         {"skill": s, "quote": next(([i, l] for i, l in clean if has(s, l)), None)}
@@ -292,7 +294,7 @@ def run(d):
                 save(c, kind + " draft awaiting recruiter")
             elif a == "approve":
                 m = c["draft"]
-                if not m or d.get("confirm") != m["kind"]:
+                if c["status"] == "Closed" or not m or d.get("confirm") != m["kind"]:
                     raise ValueError("Explicit approval required.")
                 if m["time"] and not free(m["time"], c["id"]):
                     raise ValueError("Calendar changed. Choose a new time.")
