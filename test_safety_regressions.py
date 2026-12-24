@@ -15,6 +15,20 @@ class SafetyRegressions(unittest.TestCase):
         return app.run(dict(action=action, id=self.case["id"],
                             version=self.case["version"], **kwargs))["cases"][0]
 
+    def test_invalid_citation_bounds(self):
+        for index in (0, -1, 99, True, "1"):
+            with self.subTest(index=index), patch("app.screen", return_value=[
+                dict(skill="Python", quote=[index, "Built Python tools."])
+            ]):
+                result = app.run(dict(action="screen", jd="Python",
+                                      resume="Built Python tools."))["cases"][0]
+                self.assertIsNone(result["rows"][0]["quote"])
+
+    def test_invalid_action(self):
+        for payload in ([], None, {}, {"action": "unknown"}):
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                app.run(payload)
+
     def test_language_boundary(self):
         rows = {row["skill"].lower(): row for row in self.case["rows"]}
         self.assertFalse(rows["java"]["quote"])
