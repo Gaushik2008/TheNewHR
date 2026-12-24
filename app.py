@@ -171,7 +171,11 @@ def deliver(to, body):
 
 
 def run(d):
-    a = d["action"]
+    if not isinstance(d, dict):
+        raise ValueError("Expected a JSON object.")
+    a = d.get("action")
+    if a not in ("list", "screen", "busy", "clear", "delete", "verify", "plan", "approve"):
+        raise ValueError("Unknown action.")
     with db, span("TheNewHR." + a):
         if a == "list":
             pass
@@ -181,7 +185,11 @@ def run(d):
                 for row in rows:
                     if row["quote"]:
                         i, line = row["quote"]
-                        original = d["resume"].splitlines()[i - 1].strip()
+                        lines = d["resume"].splitlines()
+                        if type(i) is not int or not 1 <= i <= len(lines):
+                            row["quote"] = None
+                            continue
+                        original = lines[i - 1].strip()
                         if (
                             not evaluate(
                                 "equals",
@@ -313,6 +321,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(data)
 
@@ -328,7 +338,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             n = int(self.headers["Content-Length"])
-            if n > 100000:
+            if not 0 < n <= 100000:
                 raise ValueError("Input too long.")
             result = run(json.loads(self.rfile.read(n)))
         except ValueError as e:
