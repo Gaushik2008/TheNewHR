@@ -198,6 +198,27 @@ def run_replies(cases: list[dict], use_llm: bool = False) -> dict:
             "per_category": {k: f"{v[0]}/{v[1]}" for k, v in per.items()}, "failures": failures}
 
 
+def _frozen(name: str, cases: list[dict]) -> list[dict]:
+    """The committed dataset is the benchmark. A generator only creates a file that does not exist yet; when
+    its output differs from the committed file, the committed cases are the ones that run. Nothing is overwritten."""
+    path = OUT / "datasets" / f"{name}.jsonl"
+    text = "".join(json.dumps(c, default=str) + "\n" for c in cases)
+    if not path.exists():
+        path.write_text(text)
+    elif path.read_text() != text:
+        return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    return cases
+
+
+def verify_checksums() -> None:
+    """Stop before measuring anything if a committed dataset no longer matches its recorded checksum."""
+    import hashlib
+    for line in (OUT / "datasets" / "SHA256SUMS").read_text().splitlines():
+        digest, name = line.split()
+        if hashlib.sha256((OUT / "datasets" / name).read_bytes()).hexdigest() != digest:
+            raise SystemExit(f"Frozen dataset changed: benchmarks/datasets/{name}. Restore it with git before benchmarking.")
+
+
 def run_suite(name: str, cases: list[dict], fn) -> dict:
     """Run one suite. Cases carry their expected result; ``fn`` returns (ok, actual, critical)."""
     seen: set[str] = set()
@@ -208,7 +229,7 @@ def run_suite(name: str, cases: list[dict], fn) -> dict:
         seen.add(key)
         case["id"] = f"{name[:2]}_{i:03d}"
         case.setdefault("split", "dev" if i % 2 == 0 else "heldout")
-    (OUT / "datasets" / f"{name}.jsonl").write_text("".join(json.dumps(c, default=str) + "\n" for c in cases))
+    cases = _frozen(name, cases)
     report: dict = {"cases": len(cases), "duplicate_cases": duplicates}
     for split in ("dev", "heldout"):
         passed = critical = 0
@@ -247,9 +268,8 @@ def _prf(tp: int, fp: int, fn: int) -> dict:
 def main() -> None:
     started = time.perf_counter()
     (OUT / "datasets").mkdir(parents=True, exist_ok=True)
-    evidence, replies = evidence_cases(), reply_cases()
-    for name, cases in (("evidence", evidence), ("replies", replies)):
-        (OUT / "datasets" / f"{name}.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cases))
+    verify_checksums()
+    evidence, replies = _frozen("evidence", evidence_cases()), _frozen("replies", reply_cases())
     try:
         sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
     except OSError:  # no git in the container image
@@ -273,8 +293,7 @@ def main() -> None:
     import replies_v2_data
     v2 = {"dev": [{"id": f"r2d_{i:03d}", "expected": e, "subject": "Re: Your application", "body": b} for i, (e, b) in enumerate(replies_v2_data.DEV2)],
           "unseen": [{"id": f"r2u_{i:03d}", "expected": e, "subject": "Re: Your application", "body": b} for i, (e, b) in enumerate(replies_v2_data.UNSEEN)]}
-    for split, cases in v2.items():
-        (OUT / "datasets" / f"replies_v2_{split}.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cases))
+    v2 = {split: _frozen(f"replies_v2_{split}", cases) for split, cases in v2.items()}
     # Version 2: harder cases written before the classifier was changed. "unseen" is evaluated, never tuned against.
     result["replies_v2"] = {split: run_replies(cases) for split, cases in v2.items()}
     if "--llm" in sys.argv:

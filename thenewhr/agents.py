@@ -179,16 +179,10 @@ def parse_campaign_request(text: str) -> dict:
     gd_minutes = minutes(r"(\d{1,3})[- ]?(?:minute|min)\s+(?:online\s+)?(?:group\s+discussion|gd)", 20)
     technical_minutes = minutes(r"(\d{1,3})[- ]?(?:minute|min)\s+(?:online\s+)?technical", 90)
 
-    stages = list(DEFAULT_STAGES)
-    if re.search(r"\bno\s+group\s+discussion|without\s+(a\s+)?group\s+discussion|skip\s+(the\s+)?gd\b", lower):
-        stages.remove("group_discussion")
-    if re.search(r"\bno\s+(aptitude|coding)|without\s+(an?\s+)?(aptitude|coding)", lower):
-        if "aptitude" in lower:
-            stages = [s for s in stages if s != "aptitude"]
-        if "coding" in lower:
-            stages = [s for s in stages if s != "coding"]
-    if re.search(r"\b(aptitude|test|exam)\b", lower) and "aptitude" not in stages and not re.search(r"\bno\s+aptitude", lower):
-        pass
+    from .planner import round_constraints
+    rounds = round_constraints(raw)  # one reading of the rounds for the form, the plan and the Supervisor
+    stages = rounds["stages"]
+    errors = list(errors) + ["Clarification needed: " + q for q in rounds["clarifications"]]
 
     plan = {
         "objective": raw,

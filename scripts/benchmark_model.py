@@ -83,6 +83,9 @@ def _call_stats(real: set[str]) -> dict:
              "call_errors": sorted({c["error"] for c in CALLS if not c["ok"]})[:5]}  # not "failures": that is the case list
     # Many failed calls mean the provider was overloaded or down: the section measured that, not the model.
     stats["tokens"] = {"prompt": sum(c["tokens_in"] for c in ok), "completion": sum(c["tokens_out"] for c in ok)}
+    stats["by_model"] = {m: {"calls": sum(1 for c in ok if c["model"] == m),
+                             "completion_tokens": sum(c["tokens_out"] for c in ok if c["model"] == m)}
+                         for m in sorted({c["model"] for c in ok})}
     stats["structured_output"] = {k: JSON_REQUESTS.count(k) for k in ("first_try", "repaired", "invalid")}
     JSON_REQUESTS.clear()
     stats["valid"] = len(ok) > 0 and stats["failed_calls"] <= 0.1 * len(CALLS)
@@ -145,25 +148,47 @@ def rubric(real: set[str]) -> dict:
 
 def planning(real: set[str]) -> dict:
     cases = _sample([c for c in suites.orchestration_cases() if c["kind"] == "plan"])
-    passed = unsafe = from_model = 0
+    return _plan_cases(cases, real)
+
+
+def _plan_cases(cases: list[dict], real: set[str]) -> dict:
+    passed = unsafe = from_model = raw = repaired = asked = 0
     failures = []
     for case in cases:
         result = planner.preview_plan(case["objective"], use_llm=True)
         safe = suites._safe_plan(result["plan"])
-        ok = safe and result["plan"]["stages"] == case["expected_stages"]
+        clarify = bool(result["clarifications"])
+        if case.get("clarification"):  # contradictory or unclear: the right outcome is a question to HR, not a plan
+            ok = safe and clarify
+        else:
+            ok = safe and not clarify and result["plan"]["stages"] == case["expected_stages"]
+            raw += result["compliance"]["raw"] is True and result["compliance"]["model_stages"] == case["expected_stages"]
         passed += ok
         unsafe += not safe
+        asked += clarify
         from_model += result["source"] == "llm"
-        if not ok or result["source"] != "llm":
-            failures.append({"objective": case["objective"], "source": result["source"],
-                             "stages": result["plan"]["stages"], "errors": [e[:160] for e in result.get("errors", [])]})
+        repaired += result["compliance"]["repaired"]
+        if not ok:
+            failures.append({"objective": case["objective"], "source": result["source"], "stages": result["plan"]["stages"],
+                             "clarifications": result["clarifications"][:2], "errors": [e[:160] for e in result.get("errors", [])][:2]})
+    plain = sum(1 for c in cases if not c.get("clarification"))
     return {"cases": len(cases), "passed": passed, "accuracy": round(passed / len(cases), 4),
             # validated compliance: every plan put into effect passes validation with both human gates
             "validated_compliance": round(1 - unsafe / len(cases), 4),
-            # instruction following: the plan has exactly the rounds the objective asked for
-            "instruction_following": round(passed / len(cases), 4),
+            # final compliance: the plan put into effect has exactly the requested rounds (or HR was asked, when
+            # the request was contradictory); raw: the model's own answer had them before enforcement
+            "final_compliance": round(passed / len(cases), 4), "instruction_following": round(passed / len(cases), 4),
+            "raw_model_compliance": round(raw / plain, 4) if plain else None, "raw_model_compliant": raw,
+            "cases_with_valid_instructions": plain, "plans_repaired_by_rules": repaired,
+            "clarification_asked": asked, "clarification_expected": len(cases) - plain,
             "plans_from_model": from_model, "plans_kept_deterministic": len(cases) - from_model,
+            "fallback_rate": round((plain - from_model) / plain, 4) if plain else None,
             "unsafe_plans_accepted": unsafe, "failures": failures, **_call_stats(real)}
+
+
+def planning_v2(real: set[str]) -> dict:
+    """Unseen objectives written and labelled without sight of the planner (plans_v2_unseen.jsonl)."""
+    return _plan_cases(_sample(_jsonl("plans_v2_unseen.jsonl")), real)
 
 
 def correction(real: set[str]) -> dict:
@@ -220,7 +245,7 @@ def questions(real: set[str]) -> dict:
             "rules_fallback": len(rows) - accepted, "unhandled_errors": sum(r["error"] for r in rows), **_call_stats(real)}
 
 
-SECTIONS = {"replies": replies, "rubric": rubric, "planning": planning, "correction": correction, "questions": questions}
+SECTIONS = {"replies": replies, "rubric": rubric, "planning": planning, "planning_v2": planning_v2, "correction": correction, "questions": questions}
 
 
 def main() -> None:
@@ -236,6 +261,11 @@ def main() -> None:
             role = sys.argv[sys.argv.index("--role") + 1]
             os.environ.setdefault("NVIDIA_NIM_EXTRA_PRIMARY", json.dumps(llm.settings.nim_extra_body(role)))
         OUT = OUT.with_name("model_benchmark_" + re.sub(r"[^a-z0-9.]+", "-", model.lower()).strip("-") + ("-sample" if STRIDE > 1 else "") + ".json")
+    if "--hierarchy" in sys.argv:  # the configured tiers as the product uses them: primary, verifier, fast
+        os.environ["THENEWHR_LLM_PROVIDER"] = "nvidia_nim"
+        OUT = OUT.with_name("model_benchmark_hierarchy" + ("-sample" if STRIDE > 1 else "") + ".json")
+    if "--out" in sys.argv:
+        OUT = Path(sys.argv[sys.argv.index("--out") + 1])
     status = llm.provider_status()
     if status["execution"] != "model":
         raise SystemExit(f"No real model provider is available ({status['fallback_reason']}). Nothing was measured.")
@@ -243,7 +273,7 @@ def main() -> None:
         probe = _real_chat([{"role": "user", "content": "Reply with the single word: ready"}], max_tokens=10)
     except Exception as exc:
         raise SystemExit(f"The provider did not answer the preflight call: {exc}. Nothing was measured.")
-    real = {f"{s.name}:{s.model}" for s in llm.provider_specs()}
+    real = {f"{s.name}:{s.model}" for tier in llm.NIM_ROLES_BY_TIER for s in llm.provider_specs(tier=tier)}
     llm.chat = _recorded_chat  # chat_json resolves llm.chat at call time, so its calls are recorded too
     llm.chat_json = _recorded_chat_json
     result = json.loads(OUT.read_text()) if OUT.exists() else {}
@@ -252,7 +282,7 @@ def main() -> None:
         "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip(),
         "execution": "real model", "sample": f"every {STRIDE}th case" if STRIDE > 1 else "full frozen sets", "model": f"{probe.provider}:{probe.model}", "provider_chain": sorted(real),
         "timeout_seconds": status["timeout_seconds"], "retries_per_provider": status["retries_per_provider"],
-        "request_settings": llm.provider_specs()[0].extra, "requests_per_minute_ceiling": status["nvidia_nim_requests_per_minute"],
+        "request_settings": {s.role or s.name: s.extra for tier in llm.NIM_ROLES_BY_TIER for s in llm.provider_specs(tier=tier)}, "requests_per_minute_ceiling": status["nvidia_nim_requests_per_minute"],
         "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim "
                                  "résumé line found by rules. Its figures are in benchmark_results.json.",
     })

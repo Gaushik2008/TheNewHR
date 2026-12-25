@@ -113,15 +113,15 @@ def _fmt(value: float) -> str:
 def _num_option_question(rng: random.Random, topic: str, difficulty: str, prompt: str, value: float,
                          params: dict) -> dict:
     correct = _fmt(value)
-    distractors: set[str] = set()
+    distractors: list[str] = []  # a list: set order changes between runs, and a seeded paper must not
     candidates = [value + 1, value - 1, value * 2, value / 2 if value else 1, value + 5, value - 2]
     for c in candidates:
         text = _fmt(round(c, 2))
         if text != correct and text not in distractors and float(text or 0) >= 0:
-            distractors.add(text)
+            distractors.append(text)
         if len(distractors) >= 3:
             break
-    options = [correct] + list(distractors)[:3]
+    options = [correct] + distractors[:3]
     rng.shuffle(options)
     return {
         "topic": topic,

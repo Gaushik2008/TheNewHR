@@ -174,7 +174,7 @@ class AgentTaskError(ValueError):
 
 def parse_campaign_text(text: str) -> dict:
     plan = SupervisorAgent.parse_request(text)
-    errors = validate_campaign_config({**plan, "config": plan.get("config", {})})
+    errors = plan.pop("errors", []) + validate_campaign_config({**plan, "config": plan.get("config", {})})
     return {"plan": plan, "valid": not errors, "errors": errors}
 
 

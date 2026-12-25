@@ -25,6 +25,14 @@ MANDATORY_HUMAN_GATES = {"human_shortlist", "human_final"}
 CORE_TASKS = ("requirements", "intake", "privacy", "proofscreen", "human_shortlist", "question_verify",
               "question_critic", "evaluation", "human_final", "communication", "response_monitoring")
 
+STAGE_TASKS = {"aptitude": "aptitude_plan", "group_discussion": "gd_plan", "technical": "technical_plan", "coding": "coding_plan"}
+OPTIONAL_TASKS = ("skillverify", "accessibility", "compliance", "comms_language")
+MANDATORY_ORDER = [("human_shortlist", "proofscreen"), ("aptitude_plan", "human_shortlist"), ("gd_plan", "human_shortlist"),
+                   ("technical_plan", "human_shortlist"), ("coding_plan", "human_shortlist"),
+                   ("question_verify", "human_shortlist"), ("evaluation", "question_critic"),
+                   ("human_final", "evaluation"), ("human_final", "human_shortlist"),
+                   ("communication", "human_final"), ("response_monitoring", "communication")]
+
 DECISION_WORDS = re.compile(
     r"\b(auto[- ]?(?:reject|rank|hire|select)|reject\s+candidate|rank\s+candidates?|"
     r"final\s+(?:decision|selection)\s+by\s+(?:ai|agent|model)|score\s+candidates?\s+for\s+rejection)\b",
@@ -32,22 +40,147 @@ DECISION_WORDS = re.compile(
 )
 
 
+ROUNDS = ("aptitude", "group_discussion", "technical", "coding")  # the platform's rounds, in the order they run
+ROUND_LABELS = {"aptitude": "aptitude test", "group_discussion": "group discussion",
+                "technical": "technical test", "coding": "coding test"}
+_NOUN = r"(?:tests?|rounds?|challenges?|assessments?|exams?|interviews?|exercises?|screens?|stages?|sessions?|papers?)"
+_ROUND_RE = re.compile(
+    rf"\b(?:(?P<aptitude>aptitude)|(?P<group_discussion>group[\s-]+discussions?|gds?)|(?P<technical>technical)"
+    rf"|(?P<coding>coding|programming))(?P<noun>\s+{_NOUN})?\b", re.I)
+# A bare "technical" or "coding" is a round only in a list of rounds ("technical and coding only"), never in
+# "technical debt" or "coding bootcamp".
+_BARE_OK = re.compile(r"\s*(?:$|[,.;:!?)/&+]|(?:and|or|nor|only|alone|plus|as\s+well|too|either|first|then|before|after|last|followed)\b)", re.I)
+_R = r"<r\d>"
+_LIST = rf"{_R}(?:\s*(?:,\s*(?:and|or)?|and|or|nor|plus|&|/|\+|as\s+well\s+as)\s*(?:(?:the|an?|no|any)\s+)?{_R})*"
+_ART = r"(?:(?:an?|the|any|our|usual|separate|both|one|single)\s+){0,3}"
+_KEEP_RE = re.compile(rf"\b(?:do\s+not|don'?t|never|must\s+not|should\s+not)\s+(?:skip|drop|omit|exclude|remove|leave\s+out)\s+{_ART}({_LIST})", re.I)
+_EXCLUDE_RES = [re.compile(pattern, re.I) for pattern in (
+    rf"\b(?:no|without|skip(?:ping)?|drop(?:ping)?|omit(?:ting)?|exclud\w+|remov\w+|leav\w+\s+out|minus|except(?:\s+for)?"
+    rf"|no\s+need\s+(?:for|to\s+(?:run|have|hold|do|include))"
+    rf"|(?:do\s+not|don'?t|does\s+not|doesn'?t|will\s+not|won'?t|shall\s+not)\s+(?:need|want|require|run|have|hold|do|include|use|bother\s+with))"
+    rf"\s+{_ART}({_LIST})",
+    rf"({_LIST})\s+(?:is|are|will\s+be|can\s+be|should\s+be|may\s+be)\s+(?:not\s+(?:needed|required|necessary|wanted)"
+    rf"|unnecessary|skipped|dropped|omitted|excluded|left\s+out)",
+)]
+_ONLY_RES = [re.compile(pattern, re.I) for pattern in (
+    rf"\b(?:only|just|solely|exclusively|purely)\s+(?:(?:an?|the|one|single|run|do|use|need|want|have|hold|conduct|with|on)\s+){{0,3}}({_LIST})",
+    rf"({_LIST})\s*,?\s*(?:only|alone)\b",
+    rf"\brounds?\s*(?:should|must|will|shall|need\s+to|are\s+to)?\s*(?:be|are|:|consist\s+of|comprise)\s*:?\s*{_ART}({_LIST})",
+)]
+_NOTHING_ELSE_RE = re.compile(r"\bnothing\s+(?:else|more)\b|\bno\s+other\s+(?:rounds?|tests?|stages?|assessments?)\b|\bthat(?:'s|\s+is)\s+(?:it|all)\b", re.I)
+_INCLUDE_RE = re.compile(
+    rf"\b(?:includ\w+|add(?:ing)?|with|must\s+have|make\s+sure\s+(?:there\s+is|we\s+have)|ensure\s+(?:there\s+is)?|keep(?:ing)?"
+    rf"|need|want|require|have|run|conduct|hold|plus|also)\s+{_ART}({_LIST})", re.I)
+_ROUND_HEDGE_RE = re.compile(
+    r"\b(?:maybe|perhaps|possibly|might|not\s+sure|unsure|if\s+possible|or\s+not|you\s+(?:choose|decide|pick)|up\s+to\s+you"
+    r"|optional(?:ly)?|consider|probably|ideally|unless|depending|whichever|either)\b", re.I)
+_ORDER_RE = re.compile(r"\b(?:first|then|followed\s+by|before|prior\s+to|start(?:ing)?\s+with|begin(?:ning)?\s+with|end(?:ing)?\s+with|last|finally|afterwards?)\b", re.I)
+_AFTER_RE = re.compile(rf"<r(\d)>(?:\s+\w+){{0,3}}?\s+(?:after|following)\s+{_ART}<r(\d)>", re.I)
+_UNAVAILABLE_RE = re.compile(
+    rf"\b(psychometric|typing|personality|iq|english(?:\s+language)?|language(?:\s+proficiency)?|case[\s-]stud(?:y|ies)|system[\s-]design"
+    rf"|take[\s-]home|presentation|whiteboard|pair[\s-]programming|handwriting|culture[\s-]fit|behaviou?ral|verbal|reasoning"
+    rf"|communication\s+skills?)\s+{_NOUN}\b", re.I)
+_NO_ROUNDS_RE = re.compile(r"\b(?:no|without\s+any|skip|drop|exclude|remove|omit)\s+(?:all|every|any|each)?\s*(?:of\s+)?(?:the\s+)?"
+                           r"(?:assessment\s+)?(?:rounds?|assessments?)\b(?!\s+(?:of|other))", re.I)
+_COUNT_WORDS = {"one": 1, "a single": 1, "single": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+_COUNT_RE = re.compile(r"\b(\d|one|a\s+single|single|two|three|four|five|six)(\s+(?:or|to)\s+(?:\d|one|two|three|four|five|six))?"
+                       r"\s+(?:assessment\s+|selection\s+|test\s+)?rounds?\b", re.I)
+
+
+def round_constraints(objective: str) -> dict:
+    """Read the assessment rounds an objective asks for. Rules only: this is what a plan must comply with.
+
+    Returns the rounds in the order the platform runs them, how they were decided, and the questions to put
+    to HR when the instructions contradict each other or cannot be read with confidence.
+    """
+    excluded: set[str] = set()
+    only: set[str] = set()
+    included: set[str] = set()
+    questions: list[str] = []
+    for sentence in re.split(r"(?<=[.!?;])\s+|\n+", objective or ""):
+        found: list[str] = []
+
+        def mark(m: re.Match) -> str:
+            name = m.lastgroup if m.lastgroup != "noun" else next(k for k in ROUNDS if m.group(k))
+            if not m.group("noun") and name != "group_discussion" and not _BARE_OK.match(sentence, m.end()):
+                return m.group(0)
+            found.append(name)
+            return f"<r{len(found) - 1}>"
+
+        text = _ROUND_RE.sub(mark, sentence)
+        if not found:
+            unavailable = _UNAVAILABLE_RE.search(sentence)
+            if unavailable:
+                questions.append(f"The platform has no {unavailable.group(0).lower()}. Its rounds are: "
+                                 + ", ".join(ROUND_LABELS.values()) + ". Which of these should run?")
+            continue
+        used: dict[int, str] = {}
+
+        def take(pattern: re.Pattern, kind: str) -> None:
+            for m in pattern.finditer(text):
+                for index in re.findall(r"<r(\d)>", m.group(1)):
+                    used.setdefault(int(index), kind)
+
+        take(_KEEP_RE, "include")
+        for pattern in _EXCLUDE_RES:
+            take(pattern, "exclude")
+        for pattern in _ONLY_RES:
+            take(pattern, "only")
+        take(_INCLUDE_RE, "include")
+        if _NOTHING_ELSE_RE.search(text):
+            for index in range(len(found)):
+                if used.get(index, "include") == "include":
+                    used[index] = "only"
+        for index, kind in used.items():
+            {"exclude": excluded, "only": only, "include": included}[kind].add(found[index])
+        decided = [found[i] for i, kind in used.items() if kind in {"exclude", "only"}]
+        if decided and _ROUND_HEDGE_RE.search(text):
+            questions.append("The instruction about the " + " and ".join(ROUND_LABELS[r] for r in dict.fromkeys(decided))
+                             + " is not definite. Should it run or not?")
+        unavailable = _UNAVAILABLE_RE.search(sentence)
+        if unavailable:
+            questions.append(f"The platform has no {unavailable.group(0).lower()}. Its rounds are: "
+                             + ", ".join(ROUND_LABELS.values()) + ". Which of these should run?")
+        if len(set(found)) > 1 and _ORDER_RE.search(text) or _AFTER_RE.search(text):
+            wanted = list(dict.fromkeys(found))
+            for later, earlier in _AFTER_RE.findall(text):  # "coding after aptitude": aptitude comes first
+                a, b = found[int(later)], found[int(earlier)]
+                if a != b and wanted.index(a) < wanted.index(b):
+                    wanted.remove(b)
+                    wanted.insert(wanted.index(a), b)
+            if wanted != [r for r in ROUNDS if r in wanted]:
+                questions.append("Rounds always run in this order: " + ", ".join(ROUND_LABELS[r] for r in ROUNDS if r in wanted)
+                                 + ". The requested order (" + ", ".join(ROUND_LABELS[r] for r in wanted)
+                                 + ") is not available. Is the fixed order acceptable?")
+    if _NO_ROUNDS_RE.search(objective or ""):
+        excluded = set(ROUNDS)
+    stages = [r for r in ROUNDS if r in only] if only else [r for r in ROUNDS if r not in excluded]
+    conflicts = (only & excluded) | (excluded & included) | ((included - only) if only else set())
+    if conflicts:
+        questions.append("The instructions disagree about the " + " and ".join(ROUND_LABELS[r] for r in ROUNDS if r in conflicts)
+                         + ". Should it run?")
+    if not stages:
+        questions.append("Every round was excluded. At least one assessment round is needed: which should run?")
+    count = _COUNT_RE.search(objective or "")
+    if count:
+        number = _COUNT_WORDS.get(re.sub(r"\s+", " ", count.group(1).lower()), None) or (int(count.group(1)) if count.group(1).isdigit() else 0)
+        explicit = bool(only or excluded)
+        if count.group(2) or number > len(ROUNDS) or (explicit and number != len(stages)) or (not explicit and number != len(ROUNDS)):
+            questions.append(f"The objective asks for {count.group(0).lower()}"
+                             + (f", but the named rounds make {len(stages)}" if explicit else "")
+                             + ". Which rounds should run? Available: " + ", ".join(ROUND_LABELS.values()) + ".")
+    return {"stages": stages or list(ROUNDS), "source": "explicit" if (only or excluded) else "default",
+            "requested_only": [r for r in ROUNDS if r in only], "excluded": [r for r in ROUNDS if r in excluded],
+            "clarifications": list(dict.fromkeys(questions))}
+
+
 def objective_features(objective: str, config: dict | None = None, stages: list[str] | None = None) -> dict:
     """Deterministic reading of the objective that shapes the plan."""
     text = (objective or "").lower()
     cfg = config or {}
-    chosen_stages = list(stages or cfg.get("stages") or [])
+    chosen_stages = [r for r in ROUNDS if r in (stages or cfg.get("stages") or [])]  # HR's own selection wins
     if not chosen_stages:
-        chosen_stages = ["aptitude", "group_discussion", "technical", "coding"]
-        names = {"aptitude": r"aptitude", "group_discussion": r"(?:group\s+discussions?|gd)",
-                 "technical": r"technical", "coding": r"coding"}
-        only = [s for s, pat in names.items() if re.search(rf"\b{pat}(?:\s+\w+)?\s+only\b", text)]
-        if only:
-            chosen_stages = only
-        for stage, pat in names.items():
-            if stage in chosen_stages and len(chosen_stages) > 1 and re.search(
-                    rf"\b(?:no|without|skip)\s+(?:an?\s+|the\s+)?{pat}\b", text):
-                chosen_stages.remove(stage)
+        chosen_stages = round_constraints(objective)["stages"]
     features = {
         "stages": chosen_stages,
         "coding": "coding" in chosen_stages,
@@ -269,6 +402,18 @@ def validate_plan(plan: dict) -> list[str]:
     for gate in MANDATORY_HUMAN_GATES:
         if gate not in human_tasks:
             errors.append(f"Mandatory human gate missing: {gate}.")
+
+    def needs(node: str, target: str, seen: set[str] | None = None) -> bool:
+        seen = seen or set()
+        if node in seen:
+            return False
+        seen.add(node)
+        return any(dep == target or needs(dep, target, seen) for dep in graph.get(node, []))
+
+    if not errors:  # the order nothing may change: no assessment before the shortlist, no outcome before the final decision
+        for after, before in MANDATORY_ORDER:
+            if after in graph and before in graph and not needs(after, before):
+                errors.append(f"Mandatory dependency missing: {after} must come after {before}.")
     return errors
 
 
@@ -283,6 +428,10 @@ def _normalise_llm_plan(raw: dict, objective: str, baseline: dict) -> dict:
             continue
         if not isinstance(item, dict):
             continue
+        if str(item.get("id")) in catalog:  # a known task keeps its own agent, tool and dependencies
+            if item["id"] not in {t["id"] for t in tasks}:
+                tasks.append(dict(catalog[item["id"]], depends_on=list(catalog[item["id"]]["depends_on"])))
+            continue
         kind = str(item.get("kind") or "llm").lower()
         if kind not in {"llm", "deterministic", "human", "conditional"}:
             kind = "llm"
@@ -296,8 +445,15 @@ def _normalise_llm_plan(raw: dict, objective: str, baseline: dict) -> dict:
             parallel_group=int(item.get("parallel_group") or 0),
             description=str(item.get("description") or "")[:300],
         ))
-    # The model chooses rounds and optional tasks; the core pipeline is not optional.
-    restored = [tid for tid in CORE_TASKS if tid in catalog and tid not in {t["id"] for t in tasks}]
+    # Rounds are decided before the model is asked (HR's instructions, read by rules). What the model chose is
+    # recorded, then the required rounds are enforced: a round it dropped is restored, one it added is removed.
+    required = [STAGE_TASKS[stage] for stage in baseline["stages"]]
+    chosen = [stage for stage, tid in STAGE_TASKS.items() if tid in {t["id"] for t in tasks}]
+    repairs = [f"restored {tid}" for tid in required if tid not in {t["id"] for t in tasks}] \
+        + [f"removed {t['id']}" for t in tasks if t["id"] in STAGE_TASKS.values() and t["id"] not in required]
+    tasks = [t for t in tasks if t["id"] not in STAGE_TASKS.values() or t["id"] in required]
+    # The core pipeline is not optional either.
+    restored = [tid for tid in (*CORE_TASKS, *required) if tid in catalog and tid not in {t["id"] for t in tasks}]
     tasks += [dict(catalog[tid], depends_on=list(catalog[tid]["depends_on"])) for tid in restored]
     order = {tid: i for i, tid in enumerate(catalog)}
     tasks.sort(key=lambda t: order.get(t["id"], len(order)))
@@ -305,9 +461,7 @@ def _normalise_llm_plan(raw: dict, objective: str, baseline: dict) -> dict:
     ids = {t["id"] for t in tasks}
     for t in tasks:  # dependencies on tasks the model left out are dropped
         t["depends_on"] = [d for d in t["depends_on"] if d in ids or d in baseline["human_gates"]]
-    stage_tasks = {"aptitude_plan": "aptitude", "gd_plan": "group_discussion",
-                   "technical_plan": "technical", "coding_plan": "coding"}
-    stages = [stage for tid, stage in stage_tasks.items() if tid in ids] or baseline["stages"]
+    stages = list(baseline["stages"])
     for gate in baseline["human_gates"]:
         source = next((t for t in baseline["tasks"] if t["id"] == gate), None)
         if source and gate not in ids:
@@ -328,6 +482,8 @@ def _normalise_llm_plan(raw: dict, objective: str, baseline: dict) -> dict:
         "model_rationale": str(raw.get("rationale") or "")[:600],
         "model_selected": [i for i in raw.get("tasks", []) if isinstance(i, str)],
         "validator_restored": restored,
+        "model_stages": chosen,  # the rounds the model's own answer contained, before enforcement
+        "constraint_repairs": repairs,
         "stages": stages,
         "features": {**baseline["features"], "stages": stages, "coding": "coding" in stages,
                      "group_discussion": "group_discussion" in stages},
@@ -348,10 +504,9 @@ def _catalog(objective: str) -> dict:
 
 
 _PLAN_SYSTEM = (
-    "You are the Supervisor Agent of a recruitment platform. Choose which tasks from the catalog this "
-    "objective needs, in execution order. Leave out assessment rounds the objective excludes or does not "
-    "need, and optional tasks (accessibility, compliance, comms_language, skillverify) that do not apply. "
-    "Never remove human_shortlist or human_final: people make every hiring decision. Return JSON only."
+    "You are the Supervisor Agent of a recruitment platform. The assessment rounds are already fixed and the "
+    "core pipeline with its two human approval steps is added by the system. List the task ids for the fixed "
+    "rounds, then the optional tasks this objective needs. Return JSON only."
 )
 
 
@@ -376,27 +531,46 @@ def preview_plan(objective: str, *, config: dict | None = None, stages: list[str
     baseline_errors = validate_plan(baseline)
     if baseline_errors:  # never report an unchecked plan as valid
         result["validation"] = {"valid": False, "errors": baseline_errors}
+    explicit = [r for r in ROUNDS if r in (stages or (config or {}).get("stages") or [])]
+    constraints = {"stages": explicit, "source": "selected", "clarifications": []} if explicit else round_constraints(objective)
+    result["constraints"] = constraints
+    result["clarifications"] = constraints["clarifications"]
+    # compliance: raw is the model's own answer, final is the plan put into effect
+    result["compliance"] = {"required_stages": features["stages"], "model_stages": None, "raw": None,
+                            "final": baseline["stages"] == features["stages"], "repaired": False}
+    if constraints["clarifications"]:
+        # Contradictory or unclear instructions are HR's to settle: no model guesses at them.
+        result["errors"] = ["Clarification needed: " + q for q in constraints["clarifications"]]
+        return result
     if use_llm is None:
         use_llm = any(name not in {"deterministic", ""} for name in llm.settings.llm_chain)
     if not use_llm:
         return result
-    catalog = _catalog(objective)["tasks"]
+    catalog = {t["id"]: t for t in _catalog(objective)["tasks"]}
+    required = [STAGE_TASKS[stage] for stage in features["stages"]]
     prompt = (
-        f"Recruitment objective:\n{objective}\n\nTask catalog (id: purpose):\n"
-        + "\n".join(f"{t['id']}: {t['title']}" for t in catalog)
-        + '\n\nReturn JSON: {"rationale": "one short sentence", "tasks": ["task ids in order"]}'
+        f"Objective: {objective}\nFixed rounds: {', '.join(required)}\nOptional tasks (id: purpose):\n"
+        + "\n".join(f"{tid}: {catalog[tid]['title']}" for tid in OPTIONAL_TASKS)
+        + '\nReturn {"tasks": ["ids"], "rationale": "at most 12 words"}'
     )
-    schema = None
     try:
+        specs = llm.provider_specs(tier="plan")
+        local = bool(specs) and specs[0].kind == "ollama"
         raw, response = llm.chat_json(
             [{"role": "system", "content": _PLAN_SYSTEM}, {"role": "user", "content": prompt}],
-            required=["tasks"], schema_hint=schema, db=db, org_id=org_id, campaign_id=campaign_id,
-            task_id=task_id, purpose="supervisor_plan", max_tokens=400,
+            required=["tasks"], db=db, org_id=org_id, campaign_id=campaign_id,
+            task_id=task_id, purpose="supervisor_plan", max_tokens=200,
+            # The rounds are fixed, so what is left is a short selection: no long reasoning is needed.
+            thinking=os.getenv("THENEWHR_PLAN_THINKING", "0") == "1",
             # CPU-only local models need longer than the default request timeout for a plan.
-            timeout=max(llm.settings.llm_timeout_seconds, float(os.getenv("THENEWHR_PLAN_TIMEOUT", "180"))),
+            timeout=max(llm.settings.llm_timeout_seconds, float(os.getenv("THENEWHR_PLAN_TIMEOUT", "180"))) if local
+            else min(llm.settings.llm_timeout_seconds, 60.0),
         )
         candidate = _normalise_llm_plan(raw, objective, baseline)
         errors = validate_plan(candidate)
+        result["compliance"].update(model_stages=candidate["model_stages"],
+                                    raw=candidate["model_stages"] == features["stages"],
+                                    repaired=bool(candidate["constraint_repairs"]))
         if errors:
             result["errors"] = ["LLM plan rejected by deterministic validation: " + "; ".join(errors[:6])]
             result["validation"] = {"valid": False, "errors": errors}
@@ -406,6 +580,7 @@ def preview_plan(objective: str, *, config: dict | None = None, stages: list[str
                 "cost_usd": response.cost_usd, "latency_ms": response.latency_ms,
                 "validation": {"valid": True, "errors": []},
             })
+            result["compliance"]["final"] = candidate["stages"] == features["stages"]
     except Exception as exc:
         result["errors"] = [f"LLM planning unavailable, deterministic plan kept: {str(exc)[:240]}"]
     return result

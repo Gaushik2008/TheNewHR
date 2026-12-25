@@ -27,7 +27,7 @@ import re
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx
@@ -46,13 +46,15 @@ PROVIDER_NAMES = {
 
 # Which model tier a call needs. Anything not listed is treated as complex.
 TIER_BY_PURPOSE = {
-    "supervisor_plan": "complex", "rubric_evaluation": "complex", "reply_classification": "complex",
+    "supervisor_plan": "plan", "rubric_evaluation": "complex", "reply_classification": "complex",
     "question_topics": "complex", "technical_topics": "complex",
-    "reply_second_opinion": "verify",
+    "reply_second_opinion": "verify", "rubric_verification": "verify",
     "gd_topics": "routine", "communication_draft": "routine", "provider_test": "routine",
 }
+# "plan": the primary only. The secondary timed out on long planning requests when measured, so a plan that
+# the primary cannot give is built by rules instead of waiting for another model.
 NIM_ROLES_BY_TIER = {"complex": ("primary", "secondary"), "verify": ("secondary", "primary"),
-                     "routine": ("fast", "secondary")}
+                     "routine": ("fast", "secondary"), "plan": ("primary",)}
 REASONING_MIN_TOKENS = 4096  # room for a reasoning model to think and still answer
 THINK_RE = re.compile(r"<think>.*?</think>\s*", re.S)
 
@@ -174,7 +176,10 @@ def provider_specs(chain: list[str] | None = None, tier: str = "complex") -> lis
                                       _float_env("THENEWHR_ANTHROPIC_COST_INPUT_PER_MILLION"),
                                       _float_env("THENEWHR_ANTHROPIC_COST_OUTPUT_PER_MILLION")))
     # The local model is the offline fallback: it never runs ahead of a hosted model that is configured.
-    return sorted(specs, key=lambda s: s.kind == "ollama") if any(s.kind != "ollama" for s in specs) else specs
+    hosted = [s for s in specs if s.kind != "ollama"]
+    if tier == "plan" and hosted:
+        return hosted
+    return sorted(specs, key=lambda s: s.kind == "ollama") if hosted else specs
 
 
 _NIM_CALLS: list[float] = []   # start times of recent NVIDIA requests, for pacing
@@ -247,7 +252,7 @@ def _tool_calls_openai(message: dict) -> list[dict]:
 
 def _call_openai(spec: ProviderSpec, messages: list[dict], *, tools: list[dict] | None,
                  temperature: float, max_tokens: int, timeout: float) -> LLMResponse:
-    if spec.role in {"primary", "secondary"}:
+    if spec.role in {"primary", "secondary"} and (spec.extra.get("chat_template_kwargs") or {}).get("enable_thinking", True):
         max_tokens = max(max_tokens, REASONING_MIN_TOKENS)
     body: dict[str, Any] = {
         "model": spec.model, "messages": messages, "temperature": temperature,
@@ -397,9 +402,17 @@ def chat(
     task_id: str = "",
     purpose: str = "reasoning",
     tier: str | None = None,
+    thinking: bool | None = None,
 ) -> LLMResponse:
-    """Call the first healthy provider in the chain. Raise LLMUnavailable when all fail."""
+    """Call the first healthy provider in the chain. Raise LLMUnavailable when all fail.
+
+    ``thinking`` overrides the reasoning switch for this call on models that have one (a bounded task
+    does not need thousands of reasoning tokens).
+    """
     specs = provider_specs(chain, tier or TIER_BY_PURPOSE.get(purpose, "complex"))
+    if thinking is not None:
+        specs = [replace(s, extra={**s.extra, "chat_template_kwargs": {"enable_thinking": thinking}})
+                 if "chat_template_kwargs" in s.extra else s for s in specs]
     hosted_messages = _redact_messages(messages)
     if not specs:
         raise LLMUnavailable("No LLM provider is configured.")

@@ -145,12 +145,12 @@ def test_model_tiers_failover_redaction_and_rate_limit(monkeypatch):
         assert order("complex")[:2] == ["big", "checker"] and order("verify")[:2] == ["checker", "big"]
         assert order("routine")[:2] == ["quick", "checker"]
         assert all(llm.provider_specs(["ollama", "nvidia_nim"], t)[-1].kind == "ollama" for t in ("complex", "verify", "routine"))
-        assert llm.TIER_BY_PURPOSE["supervisor_plan"] == "complex" and llm.TIER_BY_PURPOSE["reply_second_opinion"] == "verify"
+        assert llm.TIER_BY_PURPOSE["supervisor_plan"] == "plan" and llm.TIER_BY_PURPOSE["reply_second_opinion"] == "verify"
 
         # Transparent failover: the primary fails, the secondary answers, and the response says so.
         server.responses[:] = [(500, {"error": "boom"}), _ok("<think>private reasoning</think>\nfine")]
         out = llm.chat([{"role": "user", "content": "Reply to asha@example.test or +91 98765 43210, see https://x.test/cv"}],
-                       chain=["nvidia_nim"], purpose="supervisor_plan")
+                       chain=["nvidia_nim"], purpose="rubric_evaluation")
         assert (out.model, out.fallback_used, out.text) == ("checker", True, "fine") and "HTTP 500" in out.errors[0]
         first, second = (c["body"] for c in server.calls)
         assert (first["model"], second["model"]) == ("big", "checker")
@@ -476,3 +476,67 @@ def test_model_reply_reading_needs_verbatim_quote_and_never_confirms_a_decision(
     assert rejected["category"] == "other" and "rejected" in rejected["model"]
     answer.update(category="reschedule_request", quote="Regretfully")
     assert comms.classify_reply("Re: Offer", body, use_llm=True)["ambiguous"] is False  # routine category
+
+
+def test_rounds_are_fixed_by_rules_and_enforced_on_model_plans(monkeypatch):
+    rc = planner.round_constraints
+    assert rc("Hire a technical writer for our coding bootcamp after discussion with the manager.")["stages"] == list(planner.ROUNDS)
+    assert rc("Just a technical round and a coding challenge.")["stages"] == ["technical", "coding"]
+    assert rc("We don't need a group discussion. Drop the aptitude test.")["stages"] == ["technical", "coding"]
+    assert rc("Run an aptitude test followed by a coding round, nothing else.")["stages"] == ["aptitude", "coding"]
+    for unclear in ("Coding test only, and make sure there is a group discussion.", "No coding round. Coding only.",
+                    "Maybe skip the GD, not sure.", "One or two rounds, you choose.", "Coding first, then aptitude.",
+                    "Add a psychometric test.", "Exclude every round."):
+        assert rc(unclear)["clarifications"], unclear
+    # The model drops a required round and adds an excluded one: both are repaired, and the raw answer is recorded.
+    asked = []
+    monkeypatch.setattr(planner.llm, "chat_json", lambda *a, **k: (asked.append(k) or (
+        {"tasks": ["gd_plan", "coding_plan", "accessibility", {"id": "human_final", "agent": "evaluation", "title": "Decide"}]},
+        llm.LLMResponse(text="", provider="fake", model="fake-1"))))
+    result = planner.preview_plan("Hire two analysts. No group discussion.", use_llm=True)
+    plan = result["plan"]
+    assert result["source"] == "llm" and plan["stages"] == ["aptitude", "technical", "coding"]
+    ids = {t["id"]: t for t in plan["tasks"]}
+    assert "gd_plan" not in ids and {"aptitude_plan", "technical_plan", "coding_plan", "accessibility"} <= set(ids)
+    assert ids["human_final"]["agent"] == "human" and ids["human_final"]["depends_on"] == ["evaluation"]
+    assert result["compliance"] == {"required_stages": ["aptitude", "technical", "coding"], "model_stages": ["group_discussion", "coding"],
+                                    "raw": False, "final": True, "repaired": True}
+    assert asked[0]["purpose"] == "supervisor_plan" and asked[0]["thinking"] is False
+    # Contradictory instructions: HR is asked, no model is called, and the plan in hand is still valid.
+    asked.clear()
+    unclear = planner.preview_plan("Coding test only, and make sure there is a group discussion.", use_llm=True)
+    assert unclear["clarifications"] and not asked and unclear["source"] == "deterministic"
+    assert planner.validate_plan(unclear["plan"]) == []
+    # The model fails: a compliant plan is built by rules.
+    def down(*a, **k):
+        raise llm.LLMUnavailable("down")
+    monkeypatch.setattr(planner.llm, "chat_json", down)
+    kept = planner.preview_plan("Coding test only.", use_llm=True)
+    assert kept["source"] == "deterministic" and kept["plan"]["stages"] == ["coding"] and kept["compliance"]["final"]
+    # A plan whose final decision does not wait for the evaluation is rejected.
+    broken = planner.deterministic_plan("Hire", planner.objective_features("Hire"))
+    next(t for t in broken["tasks"] if t["id"] == "human_final")["depends_on"] = ["requirements"]
+    assert any("Mandatory dependency" in e for e in planner.validate_plan(broken))
+    # Plans go to the primary model only: no slow second model, no local model, when a hosted one is configured.
+    monkeypatch.setenv("NVIDIA_NIM_API_KEY", "k")
+    assert [s.role for s in llm.provider_specs(["nvidia_nim", "ollama"], "plan")] == ["primary"]
+
+
+def test_frozen_datasets_match_their_checksums():
+    import hashlib
+    from pathlib import Path
+    data = Path(__file__).resolve().parents[1] / "benchmarks" / "datasets"
+    lines = (data / "SHA256SUMS").read_text().splitlines()
+    assert len(lines) >= 12
+    for line in lines:
+        digest, name = line.split()
+        assert hashlib.sha256((data / name).read_bytes()).hexdigest() == digest, f"{name} changed: frozen datasets are never edited"
+    # Same seed, same paper, in every process: option order must not depend on string hashing.
+    import os
+    import subprocess
+    import sys
+    code = ("import random; from thenewhr import questions; "
+            "print([questions.generate_aptitude_question(random.Random(f'ratios-easy-{i}'), 'ratios', 'easy')['options'] for i in range(8)])")
+    runs = {subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=data.parents[1],
+                           env={**os.environ, "PYTHONHASHSEED": seed}).stdout for seed in ("1", "2", "3")}
+    assert len(runs) == 1 and "[" in runs.pop()
