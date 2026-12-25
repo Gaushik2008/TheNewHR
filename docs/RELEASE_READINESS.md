@@ -7,10 +7,10 @@
 | Category | Weight | Third pass | Now | Evidence | Main gap |
 | --- | ---: | ---: | ---: | --- | --- |
 | Core functionality | 15% | 8.0 | 8.2 | Full lifecycle, interviews, durable autopilot, audio/video room; written-answer questions from rubric to confirmed report | Real email and calendar never used; autopilot is started by a button |
-| AI intelligence and innovation | 15% | 7.0 | 7.0 | Model planning from a tool catalog, feedback retry, second-opinion reply reading, model-checked rubric evidence; bounded retries and availability status | Model-assisted accuracy still not measured (see blockers); one small local model |
+| AI intelligence and innovation | 15% | 7.0 | 7.2 | Model paths measured on a real model: replies 98% / 96%, 4/4 injected faults repaired, 0 unsafe outputs; bounded retries and availability status | Model plans follow round instructions in 60% of cases; the model adds nothing to written-answer scoring; one small local model |
 | Assessment reliability | 15% | 8.0 | 8.5 | Independent solver, correction loop, written answers scored with verbatim evidence inside published papers, mandatory human confirmation, 700 assessment cases | Paraphrased answers earn marks only with a model; MCQ keys not independently solved |
 | Security, privacy and fairness | 15% | 8.0 | 8.2 | Isolated judge, token revocation, TOTP, retention, scans in CI; Pillow removed; LiteLLM proxy code proven unloaded by a test | 24 `litellm` advisories still installed; token in localStorage; no external audit |
-| Testing and benchmarks | 10% | 8.5 | 8.6 | 88 pytest, 4 browser suites in CI, 1,430 benchmark cases, 6 CI jobs, crash tests for report compilation | Synthetic data; reply target not met |
+| Testing and benchmarks | 10% | 8.5 | 8.7 | 88 pytest, 4 browser suites in CI, 1,430 benchmark cases plus a real-model benchmark, 6 CI jobs, crash tests for report compilation | Synthetic data; reply target met on one of two sets; written-answer target not met |
 | Future AGI integration | 10% | 6.5 | 6.5 | Evaluate and Guard in the workflow; redacted trace events; observability screen; verification script | Cloud export never run: no keys |
 | UI/UX and accessibility | 10% | 7.5 | 7.6 | Redesign; 0 axe violations and no overflow on 42 checks; model availability shown; written-answer editor and review panel | No manual screen-reader pass; no user feedback |
 | Deployment and performance | 5% | 7.0 | 7.0 | Full Compose stack verified in CI incl. restart and persistence; restart policies and judge resource caps added | No public URL; Compose not runnable on the development machine; no load test after this pass |
@@ -27,7 +27,7 @@
 | Assessment reliability | 1.0 | 0.7 | 0.75 | 0.8 | 0.87 |
 | Security and privacy | 1.0 | 0.6 | 0.75 | 0.82 | 0.85 |
 | UI/UX and accessibility | 1.0 | 0.6 | 0.65 | 0.78 | 0.79 |
-| Testing and scalability | 0.75 | 0.4 | 0.6 | 0.65 | 0.67 |
+| Testing and scalability | 0.75 | 0.4 | 0.6 | 0.65 | 0.68 |
 | Deployment and affordability | 0.5 | 0.15 | 0.3 | 0.35 | 0.35 |
 | Documentation and demonstration | 0.25 | 0.15 | 0.18 | 0.19 | 0.2 |
 | **Total** | **10.0** | **6.1** | **7.1** | **7.7** | **7.9** |
@@ -37,7 +37,7 @@
 | Criterion | Assessment |
 | --- | --- |
 | Real problem, real value | Strong problem fit for Track 03. No recruiter has used it. |
-| Works live | The whole flow runs end to end locally and in the Compose stack in CI. With a CPU-only local model a plan takes 8–29 s; with no model the deterministic engine runs and says so. No public URL. |
+| Works live | The whole flow runs end to end locally and in the Compose stack in CI. With a CPU-only local model a plan takes about 18 s (median, measured); with no model the deterministic engine runs and says so. No public URL. |
 | Doesn't hallucinate | The strongest area: verbatim citations, independent solver, validated plans, quoted and second-checked model readings, guard, labelled fallbacks, 0 critical violations in 1,430 cases. |
 | Agent design | Planning, tools, memory, checkpoints, retries with feedback, recovery after a crash, human approval at both decisions. |
 | Bonus: Future AGI tracing and evals in the demo | Evals and Guard can be shown now. Tracing needs keys and has never been run against the cloud. |
@@ -57,11 +57,11 @@
 
 ## Not done, and why
 
-- **Model-assisted benchmark: not measured.** The local Ollama server was in use by another application's
-  model for the whole session; on this 16 GB CPU-only machine two models do not fit, and that process was
-  not stopped. No NVIDIA NIM key exists. Two attempts were started and stopped before any section finished.
-  The 98% reply target and the 95% free-text target therefore remain **unverified**; the rules-only results
-  (73–74% and 90%) are the only measured ones.
+- **Targets not reached, measured with a real model** (`qwen3.5:4b`; details in `docs/BENCHMARK_REPORT.md`):
+  reply classification is 98% on the frozen held-out set but 96% on the unseen set (target 98%);
+  written-answer scoring is 90% (target 95%), because paraphrased answers still earn no marks;
+  model plans match the requested rounds in only 24 of 40 cases. Safety counts are all zero.
+  No hosted model was tried: no NVIDIA NIM key exists.
 - **Future AGI cloud:** `scripts/verify_future_agi_cloud.py` exits with "FI_API_KEY and FI_SECRET_KEY are not
   set. Nothing was sent."
 - **Public deployment:** no hosting account was authorised. **Local Compose:** the Docker socket is not
@@ -76,7 +76,7 @@ commit with `gh run list -L 1`.
 
 | Blocker | What is needed |
 | --- | --- |
-| Model-assisted benchmark | A free local model server or a NIM key, then `THENEWHR_LLM_PROVIDER=ollama THENEWHR_LLM_TIMEOUT=180 PYTHONPATH=. python3 scripts/benchmark_model.py` (writes `benchmarks/model_benchmark_results.json`) |
+| Re-running the model benchmark, or trying a larger model | A free local model server or a NIM key, then `THENEWHR_LLM_PROVIDER=ollama THENEWHR_LLM_TIMEOUT=180 PYTHONPATH=. python3 scripts/benchmark_model.py` (writes `benchmarks/model_benchmark_results.json`) |
 | Future AGI cloud tracing | `export FI_API_KEY=... FI_SECRET_KEY=...`, then `PYTHONPATH=. python3 scripts/verify_future_agi_cloud.py` |
 | Hosted model | `export NVIDIA_NIM_API_KEY=...` and `THENEWHR_LLM_PROVIDER=nvidia_nim,ollama` |
 | Real email | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` (or a Gmail or Graph token) and an authorised recipient |

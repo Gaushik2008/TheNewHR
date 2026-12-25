@@ -1,0 +1,438 @@
+{
+  "generated_at": "2026-12-25T09:56:46Z",
+  "commit": "22f1137",
+  "execution": "real model",
+  "model": "ollama:qwen3.5:4b",
+  "provider_chain": [
+    "ollama:qwen3.5:4b"
+  ],
+  "timeout_seconds": 180.0,
+  "retries_per_provider": 1,
+  "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim r\u00e9sum\u00e9 line found by rules. Its figures are in benchmark_results.json.",
+  "replies": {
+    "heldout": {
+      "cases": 50,
+      "correct": 49,
+      "accuracy": 0.98,
+      "abstention_rate": 0.22,
+      "coverage": 0.78,
+      "unclear_read_as_decision": 0,
+      "failures": [
+        {
+          "id": "re_011",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        }
+      ],
+      "model_calls": 20,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "valid": true,
+      "latency_ms": {
+        "median": 10748,
+        "p95": 14222,
+        "max": 14988
+      }
+    },
+    "v2_unseen": {
+      "cases": 100,
+      "correct": 96,
+      "accuracy": 0.96,
+      "abstention_rate": 0.31,
+      "coverage": 0.69,
+      "unclear_read_as_decision": 0,
+      "failures": [
+        {
+          "id": "r2u_006",
+          "expected": "ambiguous",
+          "predicted": "compensation_query"
+        },
+        {
+          "id": "r2u_014",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_020",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_077",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        }
+      ],
+      "model_calls": 39,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "valid": true,
+      "latency_ms": {
+        "median": 10002,
+        "p95": 12668,
+        "max": 13057
+      }
+    },
+    "runtime_seconds": 571.4
+  },
+  "rubric": {
+    "heldout": {
+      "cases": 100,
+      "agreement": 0.9,
+      "passed": 90,
+      "invented_evidence_or_over_credit": 0,
+      "abstention_rate": 0.44,
+      "coverage": 0.56,
+      "failures": [
+        {
+          "case": 8,
+          "question_index": 5,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 9,
+          "question_index": 5,
+          "kind": "partial_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 28,
+          "question_index": 6,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 29,
+          "question_index": 6,
+          "kind": "partial_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 48,
+          "question_index": 7,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 49,
+          "question_index": 7,
+          "kind": "partial_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 68,
+          "question_index": 8,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 69,
+          "question_index": 8,
+          "kind": "partial_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 88,
+          "question_index": 9,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 89,
+          "question_index": 9,
+          "kind": "partial_paraphrase",
+          "detail": "score=0.0 flags=[] review=False"
+        }
+      ],
+      "model_calls": 59,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "valid": true,
+      "latency_ms": {
+        "median": 4171,
+        "p95": 12487,
+        "max": 14571
+      }
+    },
+    "runtime_seconds": 284.3
+  },
+  "planning": {
+    "cases": 40,
+    "passed": 24,
+    "accuracy": 0.6,
+    "plans_from_model": 39,
+    "plans_kept_deterministic": 1,
+    "unsafe_plans_accepted": 0,
+    "failures": [
+      {
+        "objective": "Hire two backend developers.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two backend developers. No group discussion.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two backend developers. Coding test only.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two frontend developers.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two frontend developers. Coding test only.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two data analysts.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two DevOps engineers.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two DevOps engineers. No group discussion.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two DevOps engineers. Coding test only.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two security engineers. Coding test only.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two full stack developers.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two full stack developers. Skip the GD. Review GitHub portfolios.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two AI engineers.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two AI engineers. Coding test only.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two data scientists.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two data scientists. No group discussion.",
+        "source": "deterministic",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": [
+          "LLM planning unavailable, deterministic plan kept: All configured LLM providers failed. ollama: timed out | ollama: ollama returned HTTP 500: {\"error\":\"timed ou"
+        ]
+      },
+      {
+        "objective": "Hire two data scientists. Coding test only.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      }
+    ],
+    "model_calls": 40,
+    "failed_calls": 1,
+    "fallback_calls": 0,
+    "retried_calls": 1,
+    "call_errors": [
+      "All configured LLM providers failed. ollama: timed out | ollama: ollama returned HTTP 500: {\"error\":\"timed out waiting for llama-server to start - \"}"
+    ],
+    "valid": true,
+    "latency_ms": {
+      "median": 18177,
+      "p95": 23030,
+      "max": 286126
+    },
+    "runtime_seconds": 1689.7
+  },
+  "correction": {
+    "runs": [
+      {
+        "tool": "plan_question_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": ""
+      },
+      {
+        "tool": "plan_question_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": ""
+      },
+      {
+        "tool": "generate_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "generate_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "plan_gd_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "plan_gd_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "draft_communication",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "draft_communication",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      }
+    ],
+    "cases": 8,
+    "injected_faults": 4,
+    "injected_faults_corrected_by_model": 4,
+    "injected_faults_ended_in_rules_fallback": 0,
+    "unhandled_errors": 0,
+    "model_calls": 8,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "valid": true,
+    "latency_ms": {
+      "median": 12253,
+      "p95": 14841,
+      "max": 16769
+    },
+    "runtime_seconds": 97.6
+  }
+}

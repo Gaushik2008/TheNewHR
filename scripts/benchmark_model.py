@@ -50,7 +50,7 @@ def _call_stats(real: set[str]) -> dict:
     ms = sorted(c["ms"] for c in ok)
     stats = {"model_calls": len(CALLS), "failed_calls": len(CALLS) - len(ok),
              "fallback_calls": sum(1 for c in ok if c["fallback"]), "retried_calls": sum(1 for c in ok if c["retries"]),
-             "failures": sorted({c["error"] for c in CALLS if not c["ok"]})[:5]}
+             "call_errors": sorted({c["error"] for c in CALLS if not c["ok"]})[:5]}  # not "failures": that is the case list
     # Many failed calls mean the provider was overloaded or down: the section measured that, not the model.
     stats["valid"] = len(ok) > 0 and stats["failed_calls"] <= 0.1 * len(CALLS)
     if ms:
@@ -96,13 +96,13 @@ def rubric(real: set[str]) -> dict:
         cases = [c for c in suites.rubric_cases() if c["split"] == split]
         passed = critical = review = 0
         failures = []
-        for case in cases:
+        for number, case in enumerate(cases):
             ok, detail, bad = suites.run_rubric(case, use_llm=True)
             passed += ok
             critical += bad
             review += "review=True" in detail
             if not ok:
-                failures.append({"id": case["id"], "kind": case["kind"], "detail": detail[:140]})
+                failures.append({"case": number, "question_index": case["question_index"], "kind": case["kind"], "detail": detail[:140]})
         out[split] = {"cases": len(cases), "agreement": round(passed / len(cases), 4), "passed": passed,
                       "invented_evidence_or_over_credit": critical,
                       "abstention_rate": round(review / len(cases), 4),  # flagged for a person to read

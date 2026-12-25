@@ -17,7 +17,11 @@ the weighted rubric (was 7.6). **Not 10/10.** Evidence and gaps: `docs/RELEASE_R
 Results: pytest 88 passed, 2 skipped (Python 3.11). Browser: workflows 26/26, written answers 5/5, WebRTC 6/6,
 accessibility 0 violations and no overflow on 42 checks. Benchmark: 1430 cases, 0 critical violations.
 
-Not achieved: model-assisted benchmark (model server occupied by another application, no NIM key), Future AGI
+Real-model benchmark (`qwen3.5:4b`, `benchmarks/model_benchmark_results.json`): replies 98% on the frozen
+held-out set and 96% on the unseen set; written answers 90%; plans with the requested rounds 24/40; injected
+faults repaired 4/4; 0 unsafe outputs.
+
+Not achieved: the 98% reply target on the unseen set, the 95% written-answer target, Future AGI
 cloud verification (no keys), public deployment (no authorised hosting), local Compose run (no Docker access).
 
 ## Third pass (after `7737ef1`)
@@ -64,5 +68,5 @@ cloud verification (no keys), public deployment (no authorised hosting), local C
 
 ## Next action
 
-With the model server free: `THENEWHR_LLM_PROVIDER=ollama THENEWHR_LLM_TIMEOUT=180 PYTHONPATH=. python3 scripts/benchmark_model.py`.
 With Future AGI keys: `PYTHONPATH=. python3 scripts/verify_future_agi_cloud.py`. Then record the demo video.
+Worth doing next: make model plans honour "only" and "no" round instructions, and credit paraphrased answers.

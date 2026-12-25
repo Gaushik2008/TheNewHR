@@ -122,7 +122,8 @@ The script prints only values read back from the API. A captured run is in `docs
 | --- | --- |
 | `python3 -m pytest tests --ignore=tests/browser` | **88 passed, 2 skipped** (live Ollama and GitHub, opt-in) |
 | Browser: workflows / written answers / two-participant WebRTC / accessibility | **26/26** / **5/5** / **6/6** / **0 violations on 42 checks** |
-| `scripts/benchmark.py`, 1,430 synthetic cases | **0 critical violations.** Held-out: evidence 98%, questions, coding, privacy, orchestration 100%, free-text scoring 90%, replies 73–74% with rules only. Model-assisted accuracy has not been measured (`docs/RELEASE_READINESS.md`) |
+| `scripts/benchmark.py`, 1,430 synthetic cases | **0 critical violations.** Held-out: evidence 98%, questions, coding, privacy, orchestration 100%, free-text scoring 90%, replies 73–74% with rules only |
+| `scripts/benchmark_model.py`, real model `qwen3.5:4b` | Replies **98%** (frozen held-out) and **96%** (unseen; target 98%); written answers **90%** (target 95%); model plans match the requested rounds in **24/40**; 4/4 injected faults repaired; **0** unsafe outputs |
 | Docker Compose stack in CI | app, PostgreSQL and isolated judge worker: workflow, benchmark, restart and persistence |
 | GitHub Actions | backend, postgres, compose, browser, dependency-scan, frontend |
 
