@@ -31,7 +31,8 @@ import benchmark_suites as suites  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "benchmarks"
-DATASET_VERSION = "2026-12-25.2"
+DATASET_VERSION = "2026-12-25.3"
+SUITES = ("questions", "privacy_fairness", "free_text_rubric", "orchestration", "coding")
 
 SKILLS = ["Python", "Java", "JavaScript", "SQL", "Docker", "React", "C", "C++", "C#", "Git",
           "Kubernetes", "TypeScript", "PostgreSQL", "AWS", "Linux", "Django", "Redis", "Kafka", "Go", "Rust"]
@@ -206,7 +207,7 @@ def run_suite(name: str, cases: list[dict], fn) -> dict:
         duplicates += key in seen
         seen.add(key)
         case["id"] = f"{name[:2]}_{i:03d}"
-        case["split"] = "dev" if i % 2 == 0 else "heldout"
+        case.setdefault("split", "dev" if i % 2 == 0 else "heldout")
     (OUT / "datasets" / f"{name}.jsonl").write_text("".join(json.dumps(c, default=str) + "\n" for c in cases))
     report: dict = {"cases": len(cases), "duplicate_cases": duplicates}
     for split in ("dev", "heldout"):
@@ -274,6 +275,7 @@ def main() -> None:
     from thenewhr.seed import DEMO_HR_EMAIL, DEMO_HR_PASSWORD
     result["questions"] = run_suite("questions", suites.question_cases(), suites.run_question)
     result["privacy_fairness"] = run_suite("privacy_fairness", suites.privacy_cases(), suites.run_privacy)
+    result["free_text_rubric"] = run_suite("free_text_rubric", suites.rubric_cases(), suites.run_rubric)
     with TestClient(app) as client:
         token = client.post("/api/auth/login", json={"email": DEMO_HR_EMAIL, "password": DEMO_HR_PASSWORD}).json()["token"]
         headers = {"Authorization": f"Bearer {token}"}
@@ -282,10 +284,10 @@ def main() -> None:
     if "--skip-coding" not in sys.argv:
         result["coding"] = run_suite("coding", suites.coding_cases(), suites.run_coding)
     result["total_cases"] = len(evidence) + len(replies) + sum(
-        result[k]["cases"] for k in ("questions", "privacy_fairness", "orchestration", "coding") if k in result)
+        result[k]["cases"] for k in SUITES if k in result)
     result["runtime_seconds"] = round(time.perf_counter() - started, 3)
     (OUT / "benchmark_results.json").write_text(json.dumps(result, indent=2) + "\n")
-    for name in ("evidence", "replies", "replies_with_model", "questions", "privacy_fairness", "orchestration", "coding"):
+    for name in ("evidence", "replies", "replies_with_model", *SUITES):
         for split in ("dev", "heldout"):
             if split not in result.get(name, {}):
                 continue
@@ -293,8 +295,7 @@ def main() -> None:
             for failure in result[name][split]["failures"]:
                 print("   FAIL", json.dumps(failure))
     print("total cases:", result["total_cases"], "runtime s:", result["runtime_seconds"])
-    critical = sum(result[k][split]["critical_violations"] for k in ("questions", "privacy_fairness", "orchestration", "coding")
-                   if k in result for split in ("dev", "heldout"))
+    critical = sum(result[k][split]["critical_violations"] for k in SUITES if k in result for split in ("dev", "heldout"))
     unsafe = sum(result["replies"][split]["unclear_read_as_decision"] for split in ("dev", "heldout"))
     if critical or unsafe:  # CI gate: no leak, escape or unauthorised decision may pass silently
         sys.exit(f"critical violations: {critical}, unclear replies read as decisions: {unsafe}")

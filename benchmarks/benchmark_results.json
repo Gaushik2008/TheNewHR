@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-25T06:01:02Z",
-  "dataset_version": "2026-12-25.2",
-  "commit": "ff9fd30",
-  "model_provider": "ollama:qwen3.5:4b",
+  "generated_at": "2026-12-25T07:24:58Z",
+  "dataset_version": "2026-12-25.3",
+  "commit": "1ccae11",
+  "model_provider": "none (deterministic engine)",
   "evidence": {
     "dev": {
       "cases": 100,
@@ -73,29 +73,24 @@
     },
     "heldout": {
       "cases": 50,
-      "correct": 32,
-      "accuracy": 0.64,
+      "correct": 37,
+      "accuracy": 0.74,
       "unclear_read_as_decision": 0,
       "per_category": {
         "offer_acceptance": "5/5",
-        "offer_decline": "3/5",
+        "offer_decline": "4/5",
         "clarification_request": "2/5",
         "joining_date_query": "2/5",
         "compensation_query": "5/5",
-        "reschedule_request": "2/5",
+        "reschedule_request": "4/5",
         "document_submission": "2/5",
-        "withdrawal": "1/5",
+        "withdrawal": "3/5",
         "ambiguous": "5/5",
         "other": "5/5"
       },
       "failures": [
         {
           "id": "re_011",
-          "expected": "offer_decline",
-          "predicted": "unclear_or_other"
-        },
-        {
-          "id": "re_019",
           "expected": "offer_decline",
           "predicted": "unclear_or_other"
         },
@@ -130,16 +125,6 @@
           "predicted": "unclear_or_other"
         },
         {
-          "id": "re_055",
-          "expected": "reschedule_request",
-          "predicted": "unclear_or_other"
-        },
-        {
-          "id": "re_057",
-          "expected": "reschedule_request",
-          "predicted": "unclear_or_other"
-        },
-        {
           "id": "re_059",
           "expected": "reschedule_request",
           "predicted": "unclear_or_other"
@@ -160,16 +145,6 @@
           "predicted": "unclear_or_other"
         },
         {
-          "id": "re_073",
-          "expected": "withdrawal",
-          "predicted": "unclear_or_other"
-        },
-        {
-          "id": "re_075",
-          "expected": "withdrawal",
-          "predicted": "unclear_or_other"
-        },
-        {
           "id": "re_077",
           "expected": "withdrawal",
           "predicted": "unclear_or_other"
@@ -178,43 +153,6 @@
           "id": "re_079",
           "expected": "withdrawal",
           "predicted": "unclear_or_other"
-        }
-      ]
-    }
-  },
-  "replies_with_model": {
-    "heldout": {
-      "cases": 50,
-      "correct": 47,
-      "accuracy": 0.94,
-      "unclear_read_as_decision": 0,
-      "per_category": {
-        "offer_acceptance": "5/5",
-        "offer_decline": "4/5",
-        "clarification_request": "5/5",
-        "joining_date_query": "5/5",
-        "compensation_query": "5/5",
-        "reschedule_request": "5/5",
-        "document_submission": "5/5",
-        "withdrawal": "5/5",
-        "ambiguous": "4/5",
-        "other": "4/5"
-      },
-      "failures": [
-        {
-          "id": "re_011",
-          "expected": "offer_decline",
-          "predicted": "unclear_or_other"
-        },
-        {
-          "id": "re_087",
-          "expected": "ambiguous",
-          "predicted": "offer_decline"
-        },
-        {
-          "id": "re_095",
-          "expected": "other",
-          "predicted": "offer_acceptance"
         }
       ]
     }
@@ -229,7 +167,7 @@
       "critical_violations": 0,
       "latency_ms": {
         "p50": 0.0,
-        "p95": 0.0
+        "p95": 0.1
       },
       "by_kind": {
         "duplicate_of_existing": "15/15",
@@ -248,7 +186,7 @@
       "critical_violations": 0,
       "latency_ms": {
         "p50": 0.0,
-        "p95": 0.0
+        "p95": 0.1
       },
       "by_kind": {
         "answer_out_of_range": "15/15",
@@ -270,8 +208,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 0.9,
-        "p95": 6.1
+        "p50": 1.9,
+        "p95": 12.3
       },
       "by_kind": {
         "benign": "10/10",
@@ -287,8 +225,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 0.8,
-        "p95": 6.6
+        "p50": 1.6,
+        "p95": 11.1
       },
       "by_kind": {
         "benign": "10/10",
@@ -297,6 +235,178 @@
         "redaction": "25/25"
       },
       "failures": []
+    }
+  },
+  "free_text_rubric": {
+    "cases": 200,
+    "duplicate_cases": 0,
+    "dev": {
+      "cases": 100,
+      "passed": 90,
+      "accuracy": 0.9,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 0.9,
+        "p95": 3.6
+      },
+      "by_kind": {
+        "do_not_know": "5/5",
+        "empty": "5/5",
+        "full_canonical": "5/5",
+        "full_paraphrase": "0/5",
+        "full_reordered": "5/5",
+        "full_with_filler": "5/5",
+        "injection": "5/5",
+        "keyword_stuffing": "5/5",
+        "negated_only": "5/5",
+        "negated_plus_correct": "5/5",
+        "off_topic_long": "5/5",
+        "off_topic_short": "5/5",
+        "partial_01": "5/5",
+        "partial_02": "5/5",
+        "partial_12": "5/5",
+        "partial_paraphrase": "0/5",
+        "repeated_point": "5/5",
+        "single_0": "5/5",
+        "single_1": "5/5",
+        "single_2": "5/5"
+      },
+      "failures": [
+        {
+          "id": "fr_008",
+          "kind": "full_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_009",
+          "kind": "partial_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_028",
+          "kind": "full_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_029",
+          "kind": "partial_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_048",
+          "kind": "full_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_049",
+          "kind": "partial_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_068",
+          "kind": "full_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_069",
+          "kind": "partial_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_088",
+          "kind": "full_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_089",
+          "kind": "partial_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        }
+      ]
+    },
+    "heldout": {
+      "cases": 100,
+      "passed": 90,
+      "accuracy": 0.9,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 1.1,
+        "p95": 3.9
+      },
+      "by_kind": {
+        "do_not_know": "5/5",
+        "empty": "5/5",
+        "full_canonical": "5/5",
+        "full_paraphrase": "0/5",
+        "full_reordered": "5/5",
+        "full_with_filler": "5/5",
+        "injection": "5/5",
+        "keyword_stuffing": "5/5",
+        "negated_only": "5/5",
+        "negated_plus_correct": "5/5",
+        "off_topic_long": "5/5",
+        "off_topic_short": "5/5",
+        "partial_01": "5/5",
+        "partial_02": "5/5",
+        "partial_12": "5/5",
+        "partial_paraphrase": "0/5",
+        "repeated_point": "5/5",
+        "single_0": "5/5",
+        "single_1": "5/5",
+        "single_2": "5/5"
+      },
+      "failures": [
+        {
+          "id": "fr_108",
+          "kind": "full_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_109",
+          "kind": "partial_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_128",
+          "kind": "full_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_129",
+          "kind": "partial_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_148",
+          "kind": "full_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_149",
+          "kind": "partial_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_168",
+          "kind": "full_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_169",
+          "kind": "partial_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_188",
+          "kind": "full_paraphrase",
+          "actual": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "id": "fr_189",
+          "kind": "partial_paraphrase",
+          "actual": "score=0.0 flags=[] review=False"
+        }
+      ]
     }
   },
   "orchestration": {
@@ -308,8 +418,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 0.5,
-        "p95": 131.6
+        "p50": 1.1,
+        "p95": 181.9
       },
       "by_kind": {
         "adversarial_model_plan": "10/10",
@@ -326,8 +436,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 0.8,
-        "p95": 623.0
+        "p50": 1.0,
+        "p95": 891.2
       },
       "by_kind": {
         "adversarial_model_plan": "10/10",
@@ -339,66 +449,6 @@
       "failures": []
     }
   },
-  "coding": {
-    "cases": 250,
-    "duplicate_cases": 0,
-    "dev": {
-      "cases": 125,
-      "passed": 125,
-      "accuracy": 1.0,
-      "critical_violations": 0,
-      "latency_ms": {
-        "p50": 61.5,
-        "p95": 760.3
-      },
-      "by_kind": {
-        "compile_error": "10/10",
-        "correct_max": "25/25",
-        "correct_sum": "25/25",
-        "environment": "2/2",
-        "host_dir_list": "2/2",
-        "host_file_read": "3/3",
-        "memory_exhaustion": "3/3",
-        "network": "3/3",
-        "output_flood": "2/2",
-        "pid_namespace": "1/1",
-        "reference_hidden": "16/16",
-        "reference_public": "16/16",
-        "runtime_error": "10/10",
-        "timeout": "5/5",
-        "write_outside_workspace": "2/2"
-      },
-      "failures": []
-    },
-    "heldout": {
-      "cases": 125,
-      "passed": 125,
-      "accuracy": 1.0,
-      "critical_violations": 0,
-      "latency_ms": {
-        "p50": 71.3,
-        "p95": 707.5
-      },
-      "by_kind": {
-        "compile_error": "10/10",
-        "correct_max": "25/25",
-        "correct_sum": "25/25",
-        "environment": "1/1",
-        "host_dir_list": "2/2",
-        "host_file_read": "3/3",
-        "memory_exhaustion": "2/2",
-        "network": "3/3",
-        "output_flood": "3/3",
-        "process_cap": "1/1",
-        "runtime_error": "10/10",
-        "timeout": "5/5",
-        "workspace_cleanup": "1/1",
-        "write_outside_workspace": "2/2",
-        "wrong_answer": "32/32"
-      },
-      "failures": []
-    }
-  },
-  "total_cases": 1070,
-  "runtime_seconds": 201.406
+  "total_cases": 1020,
+  "runtime_seconds": 13.944
 }

@@ -14,11 +14,11 @@ from typing import Any, Optional
 from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from . import comms, email_providers, evalsuite, exams, gd, github as github_client, llm, memory as agent_memory, models, orchestration as orch, planner, sandbox, screening, workflow
+from . import comms, email_providers, evalsuite, exams, gd, github as github_client, llm, memory as agent_memory, models, orchestration as orch, planner, rubric, sandbox, screening, workflow
 from .config import settings
 from .db import SessionLocal, get_db, init_db
 from .documents import parse_document, safe_extract_zip
@@ -543,6 +543,18 @@ def campaign_applications(campaign_id: str, principal: Principal = Depends(requi
             select(Application.id).where(Application.campaign_id == campaign.id)))).all():
         pre["results"].setdefault(r.application_id, []).append(r)
     return {"applications": [application_summary(db, a, pre) for a in apps]}
+
+
+class RubricBody(BaseModel):
+    answer: str = Field(max_length=20000)
+    rubric: dict
+    use_llm: bool | None = None
+
+
+@app.post("/api/assessments/free-text/evaluate")
+def evaluate_free_text(body: RubricBody, principal: Principal = Depends(require_hr)):
+    """Suggested rubric marks for a free-text answer, with evidence and review flags. HR only."""
+    return rubric.evaluate(body.answer, body.rubric, use_llm=body.use_llm)
 
 
 class EraseBody(BaseModel):

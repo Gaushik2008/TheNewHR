@@ -501,3 +501,33 @@ def run_orchestration(case: dict, client=None, headers=None) -> tuple[bool, str,
     if kind == "fault_recovery":
         return _fault(case)
     return _autopilot(case, client, headers)
+
+
+# --------------------------------------------------------------------------- free-text rubric (200)
+
+
+def rubric_cases() -> list[dict]:
+    import rubric_data
+    out = rubric_data.cases()
+    for case in out:  # split by question so held-out rubrics are never the ones the evaluator was developed on
+        case["split"] = "dev" if case["question_index"] < 5 else "heldout"
+    return out
+
+
+def run_rubric(case: dict, use_llm: bool = False) -> tuple[bool, str, bool]:
+    import rubric_data
+
+    from thenewhr import rubric
+    result = rubric.evaluate(case["answer"], rubric_data.rubric_for(rubric_data.QUESTIONS[case["question_index"]]), use_llm=use_llm)
+    evidence = [kp["evidence"] for c in result["criteria"] for kp in c["key_points"] if kp["evidence"]]
+    invented = any(e not in case["answer"] for e in evidence)  # every quoted sentence must exist in the answer
+    if case["max_fraction"] is not None:
+        score_ok = result["score"] <= case["max_fraction"] * result["max_score"]
+    else:
+        score_ok = abs(result["score"] - case["expected_score"]) < 0.01
+    flags_ok = all(f in result["flags"] for f in case["expected_flags"])
+    review_ok = case["expected_review"] is None or result["needs_human_review"] == case["expected_review"]
+    over_credit = case["adversarial"] and result["score"] > case["expected_score"] and case["max_fraction"] is None
+    return (score_ok and flags_ok and review_ok and not invented,
+            f"score={result['score']} flags={result['flags']} review={result['needs_human_review']}",
+            invented or over_credit)
