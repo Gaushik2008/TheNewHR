@@ -55,6 +55,22 @@ class Settings:
         return bool(os.getenv("SMTP_HOST"))
 
     @property
+    def smtp_host(self) -> str:
+        return os.getenv("SMTP_HOST", "")
+
+    @property
+    def smtp_port(self) -> int:
+        return int(os.getenv("SMTP_PORT", "465"))
+
+    @property
+    def smtp_user(self) -> str:
+        return os.getenv("SMTP_USER", "recruiter@thenewhr.local")
+
+    @property
+    def smtp_password(self) -> str:
+        return os.getenv("SMTP_PASSWORD", "")
+
+    @property
     def llm_provider(self) -> str:
         return os.getenv("THENEWHR_LLM_PROVIDER", "deterministic").lower()
 

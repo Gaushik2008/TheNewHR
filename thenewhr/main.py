@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import hmac
 import io
 import json
 import re
@@ -1600,8 +1601,10 @@ def poll_campaign_emails(campaign_id: str, provider: str = "auto",
 @app.post("/api/integrations/email/webhook")
 def email_webhook(provider: str = "generic", x_email_webhook_secret: str = Header(default=""),
                   payload: dict = Body(default={}), db: Session = Depends(get_db)):
-    if settings.email_webhook_secret and x_email_webhook_secret != settings.email_webhook_secret:
-        raise HTTPException(status_code=403, detail="Invalid webhook secret.")
+    # Fail closed: without a configured secret anyone could forge delivery events and candidate replies.
+    secret = settings.email_webhook_secret
+    if not secret or not hmac.compare_digest(x_email_webhook_secret.encode(), secret.encode()):
+        raise HTTPException(status_code=403, detail="Invalid or unconfigured webhook secret.")
     # Delivery receipts and bounces.
     for event in email_providers.parse_webhook(provider, payload):
         message_id = event.get("provider_message_id") or event.get("message_id")

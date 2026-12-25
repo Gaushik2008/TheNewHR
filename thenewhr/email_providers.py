@@ -169,6 +169,8 @@ def build_provider(name: str):
 
 
 def deliver_with_providers(message: EmailMessage) -> DeliveryResult:
+    if not _valid_email(message.to_email):  # one check for every provider, before any network call
+        return DeliveryResult("failed", "validation", "", "A valid recipient address is required.")
     last: DeliveryResult | None = None
     for name in outbound_provider_names():
         if name == "imap":
