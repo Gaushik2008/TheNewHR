@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .evaluation import guard_scan
+
 EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
 URL_RE = re.compile(r"https?://\S+|www\.\S+", re.I)
 PHONE_RE = re.compile(r"(?<!\d)(?:\+?\d[\d\s().-]{7,}\d)(?!\d)")
@@ -45,7 +47,8 @@ class SanitizeResult:
 
 
 def detect_prompt_injection(text: str) -> bool:
-    return bool(INJECTION_RE.search(text or ""))
+    """Deterministic rules first, then the Future AGI local guard scanners."""
+    return bool(INJECTION_RE.search(text or "")) or not guard_scan(text or "")["passed"]
 
 
 def sanitize_resume(
@@ -67,10 +70,12 @@ def sanitize_resume(
         if not line:
             out_lines.append("")
             continue
-        if INJECTION_RE.search(line):
+        guard = None if INJECTION_RE.search(line) else guard_scan(line)
+        if guard is None or not guard["passed"]:
             result.blocked_lines.append(idx)
             result.injection_detected = True
-            result.redactions["injection"] = result.redactions.get("injection", 0) + 1
+            key = "injection" if guard is None else "future_agi_guard"
+            result.redactions[key] = result.redactions.get(key, 0) + 1
             out_lines.append("")
             continue
         stripped = line

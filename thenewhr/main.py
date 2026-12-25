@@ -20,7 +20,7 @@ from . import comms, email_providers, evalsuite, exams, gd, github as github_cli
 from .config import settings
 from .db import SessionLocal, get_db, init_db
 from .documents import parse_document, safe_extract_zip
-from .evaluation import FI_EVALS_AVAILABLE
+from .evaluation import FI_EVALS_AVAILABLE, guard_scan
 from .models import (
     AgentRun, AgentTask, Application, AssessmentBlueprint, AssessmentResult, Campaign, Candidate, DiscussionGroup, DiscussionMember, DiscussionSession, EmailMessage, EmailThread,
     Examination, ExaminationSession, HumanReview, Notification, PublicSourceObservation,
@@ -272,7 +272,8 @@ def health(db: Session = Depends(get_db)):
     return {
         "status": "ok",
         "version": app.version,
-        "future_agi": {"local_evaluation_sdk": FI_EVALS_AVAILABLE, "observe_configured": settings.future_agi_observe},
+        "future_agi": {"local_evaluation_sdk": FI_EVALS_AVAILABLE, "observe_configured": settings.future_agi_observe,
+                       "guard": guard_scan("health check")["engine"]},
         "email_mode": "smtp" if settings.smtp_enabled else "simulated_outbox",
         "llm_provider": settings.llm_provider,
         "llm": llm.provider_status(),

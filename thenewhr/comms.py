@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from . import llm
 from .config import settings as app_settings
-from .evaluation import evaluate_contains, record_evaluation
+from .evaluation import evaluate_contains, guard_scan, record_evaluation
 from .models import (
     Application,
     Campaign,
@@ -358,6 +358,9 @@ def classify_reply(subject: str, body: str, use_llm: bool | None = None) -> dict
     if not use_llm or result["category"] != "other" or len((body or "").strip()) < 12:
         return result
     text = f"{subject or ''}\n{body or ''}".strip()
+    guard = guard_scan(text)
+    if not guard["passed"]:  # untrusted email that tries to steer the model is never sent to it
+        return {**result, "ambiguous": True, "model": {"rejected": "Future AGI guard: " + ", ".join(guard["blocked_by"])}}
     try:
         raw, response = llm.chat_json(
             [{"role": "system", "content": "You classify a job candidate's email reply. JSON only."},

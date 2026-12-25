@@ -165,3 +165,31 @@ def record_evaluation(
     )
     db.add(row)
     return row
+
+
+# ---------------------------------------------------------------------------
+# Future AGI Guard (local scanners from the official SDK; no API key, no network)
+# ---------------------------------------------------------------------------
+
+@lru_cache(maxsize=1)
+def _guard_pipeline():
+    try:
+        from fi.evals.guardrails.scanners import (  # type: ignore
+            InvisibleCharScanner, JailbreakScanner, ScannerPipeline, SecretsScanner,
+        )
+        return ScannerPipeline([JailbreakScanner(), InvisibleCharScanner(), SecretsScanner()])
+    except Exception:  # pragma: no cover - optional dependency guard
+        return None
+
+
+def guard_scan(text: str) -> dict[str, Any]:
+    """Screen untrusted text before it reaches a model or is credited as evidence.
+
+    This is a second layer. The deterministic rules in ``privacy`` are enforced whether or not the SDK loads.
+    """
+    pipeline = _guard_pipeline()
+    if pipeline is None or not (text or "").strip():
+        return {"passed": True, "blocked_by": [], "engine": "unavailable" if pipeline is None else "future_agi.guardrails.local"}
+    result = pipeline.scan(text)
+    return {"passed": bool(result.passed), "blocked_by": list(result.blocked_by),
+            "engine": "future_agi.guardrails.local", "latency_ms": round(result.total_latency_ms, 3)}
