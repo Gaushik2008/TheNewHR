@@ -8,10 +8,10 @@ On Linux the sandbox uses bubblewrap (``bwrap``) to create:
 
 - a new network namespace (``--unshare-net``), verified by a loopback connect probe;
 - separate PID, IPC, UTS and cgroup namespaces;
-- a read-only root filesystem (``/usr``, ``/bin``, ``/lib``, ``/etc``) and a private
+- a read-only ``/usr``, ``/bin``, ``/lib`` (no ``/etc`` except ``/etc/alternatives``) and a private
   writable directory bound at ``/work``;
 - an empty ``/tmp`` tmpfs, no inherited environment and a new session;
-- resource limits: CPU seconds, address space, file size, open files and a wall-clock
+- resource limits: process count, CPU seconds, address space, file size, open files and a wall-clock
   timeout that kills the whole process group;
 - capped stdout/stderr and automatic cleanup of the temporary directory.
 
@@ -38,6 +38,7 @@ from .config import settings
 MAX_OUTPUT_BYTES = 64 * 1024
 MAX_CODE_CHARS = 100_000
 DOCKER_IMAGE_DEFAULT = "python:3.11-slim"
+PROC_LIMIT = int(os.getenv("THENEWHR_SANDBOX_PROC_LIMIT", "64") or 64)
 
 LANGUAGE_SPECS = {
     "python": {"ext": "py", "label": "Python 3", "run": ["python3", "-I"], "compile": None},
@@ -77,7 +78,8 @@ def _which_all() -> dict[str, str | None]:
 
 def _bind_args() -> list[str]:
     args: list[str] = []
-    for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32"):
+    # /etc/alternatives holds only symlinks into /usr (javac, java); the rest of /etc stays hidden.
+    for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32", "/etc/alternatives"):
         if os.path.exists(path):
             args += ["--ro-bind", path, path]
     return args
@@ -95,6 +97,8 @@ def _bwrap_prefix(workdir: Path) -> list[str]:
         "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
         "--setenv", "HOME", "/work", "--setenv", "TMPDIR", "/tmp", "--setenv", "LANG", "C.UTF-8",
         "--",
+        # Process cap: inside the new user namespace RLIMIT_NPROC counts only sandbox processes.
+        "prlimit", f"--nproc={PROC_LIMIT}", "--",
     ]
 
 
@@ -192,16 +196,12 @@ def available_languages() -> dict[str, bool]:
 
 def _limits(cpu_seconds: int, memory_mb: int, fsize_bytes: int, address_space_mb: int | None = None):
     as_mb = address_space_mb or memory_mb
-    proc_limit = int(os.getenv("THENEWHR_SANDBOX_PROC_LIMIT", "0") or 0)
-
     def apply():  # pragma: no cover - runs in the child process
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
         resource.setrlimit(resource.RLIMIT_AS, (as_mb * 1024 * 1024, as_mb * 1024 * 1024))
         resource.setrlimit(resource.RLIMIT_FSIZE, (fsize_bytes, fsize_bytes))
         resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-        if proc_limit > 0:
-            resource.setrlimit(resource.RLIMIT_NPROC, (proc_limit, proc_limit))
         os.setsid()
 
     return apply

@@ -243,7 +243,16 @@ def test_sandbox_blocks_network_and_reports_isolation():
         assert "BLOCKED" in result.stdout
         assert result.network_isolated and result.filesystem_isolated
         files = sandbox.run_code("python", "print(open('/etc/hostname').read())")
-        assert files.status == "ok"  # system files are readable but read-only
+        assert files.status == "runtime_error" and "No such file" in files.stderr  # host /etc is not mounted
+        procs = sandbox.run_code("python", (
+            "import subprocess\nn = 0\nkids = []\n"
+            "try:\n    for _ in range(200):\n        kids.append(subprocess.Popen(['sleep', '1'])); n += 1\n"
+            "except OSError:\n    pass\nprint(n)\n"), timeout=5)
+        assert procs.status == "ok" and int(procs.stdout) < sandbox.PROC_LIMIT  # bounded spawn, capped
+        if sandbox.available_languages()["java"]:
+            java = sandbox.run_code("java", "public class Main{public static void main(String[] a)"
+                                            "{System.out.println(42);}}", timeout=10)
+            assert java.status == "ok" and java.stdout.strip() == "42", java
         write = sandbox.run_code("python", "open('/usr/evil','w').write('x')")
         assert write.status == "runtime_error"
     finally:
