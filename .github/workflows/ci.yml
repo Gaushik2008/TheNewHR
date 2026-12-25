@@ -141,12 +141,7 @@ jobs:
           pip-audit -r requirements.txt --format json > audit.json || true
           python3 security/check_audit.py audit.json
       - name: Scan the Dockerfile and Compose configuration
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: config
-          scan-ref: .
-          severity: HIGH,CRITICAL
-          exit-code: "1"
+        run: docker run --rm -v "$PWD:/src" aquasec/trivy:latest config --severity HIGH,CRITICAL --exit-code 1 /src
       - name: Frontend dependencies
         run: cd frontend && npm audit --audit-level=high
 

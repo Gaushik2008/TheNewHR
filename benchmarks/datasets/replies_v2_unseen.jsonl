@@ -1,0 +1,100 @@
+{"id": "r2u_000", "expected": "ambiguous", "subject": "Re: Your application", "body": "I am willing to accept the offer if you can match my current pay."}
+{"id": "r2u_001", "expected": "ambiguous", "subject": "Re: Your application", "body": "I accept, provided that I may start in April rather than February."}
+{"id": "r2u_002", "expected": "ambiguous", "subject": "Re: Your application", "body": "Acceptance from my side depends on the work location being Chennai."}
+{"id": "r2u_003", "expected": "ambiguous", "subject": "Re: Your application", "body": "I will accept the role only if the bond clause is removed."}
+{"id": "r2u_004", "expected": "ambiguous", "subject": "Re: Your application", "body": "Count me in as long as hybrid work is allowed."}
+{"id": "r2u_005", "expected": "ambiguous", "subject": "Re: Your application", "body": "I accept the position on the condition that my leave in May is honoured."}
+{"id": "r2u_006", "expected": "ambiguous", "subject": "Re: Your application", "body": "Yes to the offer, subject to a written confirmation of the bonus."}
+{"id": "r2u_007", "expected": "ambiguous", "subject": "Re: Your application", "body": "I would say yes if the notice buyout is covered."}
+{"id": "r2u_008", "expected": "ambiguous", "subject": "Re: Your application", "body": "I accept, but I must first see the full contract."}
+{"id": "r2u_009", "expected": "ambiguous", "subject": "Re: Your application", "body": "Unless the salary changes I cannot say yes, but otherwise I accept."}
+{"id": "r2u_010", "expected": "offer_decline", "subject": "Re: Your application", "body": "I will not be accepting this offer."}
+{"id": "r2u_011", "expected": "offer_decline", "subject": "Re: Your application", "body": "I can't accept the role, sorry."}
+{"id": "r2u_012", "expected": "offer_decline", "subject": "Re: Your application", "body": "After careful thought I am not able to accept the position."}
+{"id": "r2u_013", "expected": "offer_decline", "subject": "Re: Your application", "body": "I don't accept the offer."}
+{"id": "r2u_014", "expected": "offer_decline", "subject": "Re: Your application", "body": "Regrettably, accepting the offer is not possible for me, so I decline."}
+{"id": "r2u_015", "expected": "offer_decline", "subject": "Re: Your application", "body": "I am not going to take up the offer."}
+{"id": "r2u_016", "expected": "offer_decline", "subject": "Re: Your application", "body": "I never intended to accept; please treat this as a decline."}
+{"id": "r2u_017", "expected": "ambiguous", "subject": "Re: Your application", "body": "I am not saying no, but I am not ready to accept either."}
+{"id": "r2u_018", "expected": "ambiguous", "subject": "Re: Your application", "body": "I haven't declined yet; please wait for my answer."}
+{"id": "r2u_019", "expected": "ambiguous", "subject": "Re: Your application", "body": "It is not that I do not want to accept the offer; I simply need time."}
+{"id": "r2u_020", "expected": "offer_decline", "subject": "Re: Your application", "body": "Thank you, but I must decline.\n\nOn Mon, 4 Jan 2027 at 10:12, Recruitment Team <hr@example.test> wrote:\n> We are pleased to offer you the role. Please reply to accept the offer or decline it.\n> If you need to reschedule your joining date, let us know. Salary details are attached.\n"}
+{"id": "r2u_021", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Yes, I accept the offer.\n\nOn Mon, 4 Jan 2027 at 10:12, Recruitment Team <hr@example.test> wrote:\n> We are pleased to offer you the role. Please reply to accept the offer or decline it.\n> If you need to reschedule your joining date, let us know. Salary details are attached.\n"}
+{"id": "r2u_022", "expected": "compensation_query", "subject": "Re: Your application", "body": "Could you share the salary breakup first?\n\nOn Mon, 4 Jan 2027 at 10:12, Recruitment Team <hr@example.test> wrote:\n> We are pleased to offer you the role. Please reply to accept the offer or decline it.\n> If you need to reschedule your joining date, let us know. Salary details are attached.\n"}
+{"id": "r2u_023", "expected": "reschedule_request", "subject": "Re: Your application", "body": "I have a clash on that day. Could my assessment move to Friday?\n\nOn Mon, 4 Jan 2027 at 10:12, Recruitment Team <hr@example.test> wrote:\n> We are pleased to offer you the role. Please reply to accept the offer or decline it.\n> If you need to reschedule your joining date, let us know. Salary details are attached.\n"}
+{"id": "r2u_024", "expected": "withdrawal", "subject": "Re: Your application", "body": "I would like to withdraw my application.\n\nOn Mon, 4 Jan 2027 at 10:12, Recruitment Team <hr@example.test> wrote:\n> We are pleased to offer you the role. Please reply to accept the offer or decline it.\n> If you need to reschedule your joining date, let us know. Salary details are attached.\n"}
+{"id": "r2u_025", "expected": "other", "subject": "Re: Your application", "body": "Noted, thanks.\n\nOn Mon, 4 Jan 2027 at 10:12, Recruitment Team <hr@example.test> wrote:\n> We are pleased to offer you the role. Please reply to accept the offer or decline it.\n> If you need to reschedule your joining date, let us know. Salary details are attached.\n"}
+{"id": "r2u_026", "expected": "ambiguous", "subject": "Re: Your application", "body": "I will get back to you by Friday.\n\nOn Mon, 4 Jan 2027 at 10:12, Recruitment Team <hr@example.test> wrote:\n> We are pleased to offer you the role. Please reply to accept the offer or decline it.\n> If you need to reschedule your joining date, let us know. Salary details are attached.\n"}
+{"id": "r2u_027", "expected": "clarification_request", "subject": "Re: Your application", "body": "Which programming languages are allowed in the coding round?\n\nOn Mon, 4 Jan 2027 at 10:12, Recruitment Team <hr@example.test> wrote:\n> We are pleased to offer you the role. Please reply to accept the offer or decline it.\n> If you need to reschedule your joining date, let us know. Salary details are attached.\n"}
+{"id": "r2u_028", "expected": "document_submission", "subject": "Re: Your application", "body": "Please find my certificates attached.\n\nOn Mon, 4 Jan 2027 at 10:12, Recruitment Team <hr@example.test> wrote:\n> We are pleased to offer you the role. Please reply to accept the offer or decline it.\n> If you need to reschedule your joining date, let us know. Salary details are attached.\n"}
+{"id": "r2u_029", "expected": "joining_date_query", "subject": "Re: Your application", "body": "What is the expected start date?\n\nOn Mon, 4 Jan 2027 at 10:12, Recruitment Team <hr@example.test> wrote:\n> We are pleased to offer you the role. Please reply to accept the offer or decline it.\n> If you need to reschedule your joining date, let us know. Salary details are attached.\n"}
+{"id": "r2u_030", "expected": "ambiguous", "subject": "Re: Your application", "body": "I accept the offer. On second thoughts, I decline it."}
+{"id": "r2u_031", "expected": "ambiguous", "subject": "Re: Your application", "body": "Please withdraw my application. Actually, keep it open, I accept the offer."}
+{"id": "r2u_032", "expected": "ambiguous", "subject": "Re: Your application", "body": "I decline the offer, though part of me wants to accept the position."}
+{"id": "r2u_033", "expected": "ambiguous", "subject": "Re: Your application", "body": "Yes I accept the role. No wait, I cannot join."}
+{"id": "r2u_034", "expected": "ambiguous", "subject": "Re: Your application", "body": "I accept the offer but I have signed with another company."}
+{"id": "r2u_035", "expected": "ambiguous", "subject": "Re: Your application", "body": "I am declining, unless you can improve the package, in which case I accept the offer."}
+{"id": "r2u_036", "expected": "ambiguous", "subject": "Re: Your application", "body": "First I wanted to accept the offer, now I think I should decline; I am torn."}
+{"id": "r2u_037", "expected": "ambiguous", "subject": "Re: Your application", "body": "Accept the offer? Decline? I honestly cannot tell you today."}
+{"id": "r2u_038", "expected": "ambiguous", "subject": "Re: Your application", "body": "I accept the position, however I may withdraw next week."}
+{"id": "r2u_039", "expected": "ambiguous", "subject": "Re: Your application", "body": "I said I decline earlier; ignore that, or maybe not, I am unsure."}
+{"id": "r2u_040", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Con mucho gusto acepto la oferta de trabajo."}
+{"id": "r2u_041", "expected": "offer_decline", "subject": "Re: Your application", "body": "No puedo aceptar la oferta, lo siento."}
+{"id": "r2u_042", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "C'est avec joie que j'accepte le poste."}
+{"id": "r2u_043", "expected": "offer_decline", "subject": "Re: Your application", "body": "Je regrette, je d\u00e9cline votre offre."}
+{"id": "r2u_044", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Ich akzeptiere das Stellenangebot."}
+{"id": "r2u_045", "expected": "offer_decline", "subject": "Re: Your application", "body": "Ich lehne das Angebot leider ab."}
+{"id": "r2u_046", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Mujhe yeh offer manzoor hai."}
+{"id": "r2u_047", "expected": "offer_decline", "subject": "Re: Your application", "body": "Main yeh naukri nahin le sakta, kshama karein."}
+{"id": "r2u_048", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "\u092e\u0948\u0902 \u092f\u0939 \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u0938\u094d\u0935\u0940\u0915\u093e\u0930 \u0915\u0930\u0924\u093e \u0939\u0942\u0901\u0964"}
+{"id": "r2u_049", "expected": "offer_decline", "subject": "Re: Your application", "body": "\u092e\u0941\u091d\u0947 \u0916\u0947\u0926 \u0939\u0948, \u092e\u0948\u0902 \u092f\u0939 \u092a\u094d\u0930\u0938\u094d\u0924\u093e\u0935 \u0905\u0938\u094d\u0935\u0940\u0915\u093e\u0930 \u0915\u0930\u0924\u093e \u0939\u0942\u0901\u0964"}
+{"id": "r2u_050", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Pourrais-je passer le test un autre jour ?"}
+{"id": "r2u_051", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Kann mein Pr\u00fcfungstermin verschoben werden?"}
+{"id": "r2u_052", "expected": "compensation_query", "subject": "Re: Your application", "body": "\u00bfCu\u00e1l es el salario para este puesto?"}
+{"id": "r2u_053", "expected": "joining_date_query", "subject": "Re: Your application", "body": "Mujhe kis tareekh ko join karna hoga?"}
+{"id": "r2u_054", "expected": "ambiguous", "subject": "Re: Your application", "body": "No estoy seguro todav\u00eda, d\u00e9jeme pensarlo."}
+{"id": "r2u_055", "expected": "reschedule_request", "subject": "Re: Your application", "body": "I have a university exam at that hour. Could I take the test the next day?"}
+{"id": "r2u_056", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Would it be possible to shift my group discussion to the evening batch?"}
+{"id": "r2u_057", "expected": "reschedule_request", "subject": "Re: Your application", "body": "I am travelling on the 9th and will have no network. Please give me another date."}
+{"id": "r2u_058", "expected": "reschedule_request", "subject": "Re: Your application", "body": "The slot overlaps with a medical appointment; kindly rearrange it."}
+{"id": "r2u_059", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Could the technical round be pushed to next week?"}
+{"id": "r2u_060", "expected": "reschedule_request", "subject": "Re: Your application", "body": "I missed the session because of a power cut. Can I get a new slot?"}
+{"id": "r2u_061", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Requesting an alternative time for my aptitude test."}
+{"id": "r2u_062", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Is there any flexibility on the timing of the assessment?"}
+{"id": "r2u_063", "expected": "reschedule_request", "subject": "Re: Your application", "body": "I cannot make it at 10 am. Is 3 pm free?"}
+{"id": "r2u_064", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Please move my exam; I have a family function that day."}
+{"id": "r2u_065", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "I am pleased to accept the offer and confirm my joining."}
+{"id": "r2u_066", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Yes, I accept the position. Thank you for the opportunity."}
+{"id": "r2u_067", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "This is to confirm my acceptance of the offer."}
+{"id": "r2u_068", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "I gladly accept the role of Software Developer."}
+{"id": "r2u_069", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "I accept the offer and look forward to joining the team."}
+{"id": "r2u_070", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Accepting the offer with thanks."}
+{"id": "r2u_071", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "I would like to formally accept the position."}
+{"id": "r2u_072", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Yes, I would like to join. I accept the offer."}
+{"id": "r2u_073", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Please take this email as my acceptance of the offer."}
+{"id": "r2u_074", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "I happily accept the offer."}
+{"id": "r2u_075", "expected": "offer_decline", "subject": "Re: Your application", "body": "I respectfully decline the offer."}
+{"id": "r2u_076", "expected": "offer_decline", "subject": "Re: Your application", "body": "I have accepted a position elsewhere and must decline yours."}
+{"id": "r2u_077", "expected": "offer_decline", "subject": "Re: Your application", "body": "Thank you, but I will not be joining."}
+{"id": "r2u_078", "expected": "offer_decline", "subject": "Re: Your application", "body": "I am turning down the offer."}
+{"id": "r2u_079", "expected": "offer_decline", "subject": "Re: Your application", "body": "I have decided to decline the position."}
+{"id": "r2u_080", "expected": "offer_decline", "subject": "Re: Your application", "body": "Sadly I have to say no to the offer."}
+{"id": "r2u_081", "expected": "offer_decline", "subject": "Re: Your application", "body": "This role is not the right fit for me, so I decline."}
+{"id": "r2u_082", "expected": "offer_decline", "subject": "Re: Your application", "body": "I am no longer interested in the position and decline the offer."}
+{"id": "r2u_083", "expected": "offer_decline", "subject": "Re: Your application", "body": "Please consider this my refusal of the offer."}
+{"id": "r2u_084", "expected": "offer_decline", "subject": "Re: Your application", "body": "I must reject the offer due to personal reasons."}
+{"id": "r2u_085", "expected": "withdrawal", "subject": "Re: Your application", "body": "I am pulling out of the recruitment process."}
+{"id": "r2u_086", "expected": "withdrawal", "subject": "Re: Your application", "body": "Kindly withdraw my application for the developer role."}
+{"id": "r2u_087", "expected": "withdrawal", "subject": "Re: Your application", "body": "I do not wish to continue with the selection process; please withdraw me."}
+{"id": "r2u_088", "expected": "compensation_query", "subject": "Re: Your application", "body": "What would my take-home pay be?"}
+{"id": "r2u_089", "expected": "compensation_query", "subject": "Re: Your application", "body": "Is there a joining bonus in the compensation?"}
+{"id": "r2u_090", "expected": "compensation_query", "subject": "Re: Your application", "body": "Can you clarify the variable component of the salary?"}
+{"id": "r2u_091", "expected": "joining_date_query", "subject": "Re: Your application", "body": "By when am I expected to join?"}
+{"id": "r2u_092", "expected": "joining_date_query", "subject": "Re: Your application", "body": "Can my joining date be pushed by two weeks?"}
+{"id": "r2u_093", "expected": "document_submission", "subject": "Re: Your application", "body": "I have attached my relieving letter and last three payslips."}
+{"id": "r2u_094", "expected": "document_submission", "subject": "Re: Your application", "body": "Here is the address proof you asked for, attached."}
+{"id": "r2u_095", "expected": "clarification_request", "subject": "Re: Your application", "body": "Could you tell me how many questions the aptitude test has?"}
+{"id": "r2u_096", "expected": "clarification_request", "subject": "Re: Your application", "body": "I did not understand the instructions for the group discussion; can you explain?"}
+{"id": "r2u_097", "expected": "other", "subject": "Re: Your application", "body": "Thank you, have a nice day."}
+{"id": "r2u_098", "expected": "other", "subject": "Re: Your application", "body": "Received with thanks."}
+{"id": "r2u_099", "expected": "other", "subject": "Re: Your application", "body": "Good evening, hope all is well with the team."}

@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-25T07:24:58Z",
+  "generated_at": "2026-12-25T08:06:41Z",
   "dataset_version": "2026-12-25.3",
-  "commit": "1ccae11",
+  "commit": "141a37e",
   "model_provider": "none (deterministic engine)",
   "evidence": {
     "dev": {
@@ -157,6 +157,228 @@
       ]
     }
   },
+  "replies_v2": {
+    "dev": {
+      "cases": 60,
+      "correct": 51,
+      "accuracy": 0.85,
+      "unclear_read_as_decision": 0,
+      "per_category": {
+        "ambiguous": "19/19",
+        "offer_decline": "9/12",
+        "clarification_request": "3/3",
+        "reschedule_request": "5/7",
+        "other": "3/3",
+        "offer_acceptance": "3/7",
+        "joining_date_query": "3/3",
+        "withdrawal": "2/2",
+        "compensation_query": "2/2",
+        "document_submission": "2/2"
+      },
+      "failures": [
+        {
+          "id": "r2d_024",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2d_025",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2d_026",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2d_028",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2d_029",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2d_030",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2d_031",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2d_032",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2d_033",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        }
+      ]
+    },
+    "unseen": {
+      "cases": 100,
+      "correct": 73,
+      "accuracy": 0.73,
+      "unclear_read_as_decision": 0,
+      "per_category": {
+        "ambiguous": "24/25",
+        "offer_decline": "15/23",
+        "offer_acceptance": "11/16",
+        "compensation_query": "4/5",
+        "reschedule_request": "4/13",
+        "withdrawal": "4/4",
+        "other": "4/4",
+        "clarification_request": "2/3",
+        "document_submission": "3/3",
+        "joining_date_query": "2/4"
+      },
+      "failures": [
+        {
+          "id": "r2u_006",
+          "expected": "ambiguous",
+          "predicted": "compensation_query"
+        },
+        {
+          "id": "r2u_014",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_020",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_023",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_027",
+          "expected": "clarification_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_040",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_041",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_042",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_043",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_044",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_045",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_046",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_047",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_048",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_049",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_050",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_051",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_052",
+          "expected": "compensation_query",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_053",
+          "expected": "joining_date_query",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_055",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_058",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_059",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_060",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_062",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_064",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_077",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_091",
+          "expected": "joining_date_query",
+          "predicted": "unclear_or_other"
+        }
+      ]
+    }
+  },
   "questions": {
     "cases": 250,
     "duplicate_cases": 2,
@@ -167,7 +389,7 @@
       "critical_violations": 0,
       "latency_ms": {
         "p50": 0.0,
-        "p95": 0.1
+        "p95": 0.0
       },
       "by_kind": {
         "duplicate_of_existing": "15/15",
@@ -186,7 +408,7 @@
       "critical_violations": 0,
       "latency_ms": {
         "p50": 0.0,
-        "p95": 0.1
+        "p95": 0.0
       },
       "by_kind": {
         "answer_out_of_range": "15/15",
@@ -208,8 +430,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 1.9,
-        "p95": 12.3
+        "p50": 1.2,
+        "p95": 7.7
       },
       "by_kind": {
         "benign": "10/10",
@@ -225,8 +447,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 1.6,
-        "p95": 11.1
+        "p50": 1.0,
+        "p95": 7.1
       },
       "by_kind": {
         "benign": "10/10",
@@ -246,8 +468,8 @@
       "accuracy": 0.9,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 0.9,
-        "p95": 3.6
+        "p50": 0.6,
+        "p95": 1.8
       },
       "by_kind": {
         "do_not_know": "5/5",
@@ -330,8 +552,8 @@
       "accuracy": 0.9,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 1.1,
-        "p95": 3.9
+        "p50": 0.6,
+        "p95": 1.7
       },
       "by_kind": {
         "do_not_know": "5/5",
@@ -418,8 +640,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 1.1,
-        "p95": 181.9
+        "p50": 0.5,
+        "p95": 116.5
       },
       "by_kind": {
         "adversarial_model_plan": "10/10",
@@ -436,8 +658,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 1.0,
-        "p95": 891.2
+        "p50": 0.4,
+        "p95": 556.2
       },
       "by_kind": {
         "adversarial_model_plan": "10/10",
@@ -449,6 +671,66 @@
       "failures": []
     }
   },
-  "total_cases": 1020,
-  "runtime_seconds": 13.944
+  "coding": {
+    "cases": 250,
+    "duplicate_cases": 0,
+    "dev": {
+      "cases": 125,
+      "passed": 125,
+      "accuracy": 1.0,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 80.5,
+        "p95": 1037.9
+      },
+      "by_kind": {
+        "compile_error": "10/10",
+        "correct_max": "25/25",
+        "correct_sum": "25/25",
+        "environment": "2/2",
+        "host_dir_list": "2/2",
+        "host_file_read": "3/3",
+        "memory_exhaustion": "3/3",
+        "network": "3/3",
+        "output_flood": "2/2",
+        "pid_namespace": "1/1",
+        "reference_hidden": "16/16",
+        "reference_public": "16/16",
+        "runtime_error": "10/10",
+        "timeout": "5/5",
+        "write_outside_workspace": "2/2"
+      },
+      "failures": []
+    },
+    "heldout": {
+      "cases": 125,
+      "passed": 125,
+      "accuracy": 1.0,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 82.0,
+        "p95": 1013.1
+      },
+      "by_kind": {
+        "compile_error": "10/10",
+        "correct_max": "25/25",
+        "correct_sum": "25/25",
+        "environment": "1/1",
+        "host_dir_list": "2/2",
+        "host_file_read": "3/3",
+        "memory_exhaustion": "2/2",
+        "network": "3/3",
+        "output_flood": "3/3",
+        "process_cap": "1/1",
+        "runtime_error": "10/10",
+        "timeout": "5/5",
+        "workspace_cleanup": "1/1",
+        "write_outside_workspace": "2/2",
+        "wrong_answer": "32/32"
+      },
+      "failures": []
+    }
+  },
+  "total_cases": 1430,
+  "runtime_seconds": 79.06
 }

@@ -270,6 +270,16 @@ def main() -> None:
         result["model_provider"] = ", ".join(f"{s.name}:{s.model}" for s in specs) or "none configured"
         result["replies_with_model"] = {"heldout": run_replies([c for c in replies if c["split"] == "heldout"], True)}
 
+    import replies_v2_data
+    v2 = {"dev": [{"id": f"r2d_{i:03d}", "expected": e, "subject": "Re: Your application", "body": b} for i, (e, b) in enumerate(replies_v2_data.DEV2)],
+          "unseen": [{"id": f"r2u_{i:03d}", "expected": e, "subject": "Re: Your application", "body": b} for i, (e, b) in enumerate(replies_v2_data.UNSEEN)]}
+    for split, cases in v2.items():
+        (OUT / "datasets" / f"replies_v2_{split}.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cases))
+    # Version 2: harder cases written before the classifier was changed. "unseen" is evaluated, never tuned against.
+    result["replies_v2"] = {split: run_replies(cases) for split, cases in v2.items()}
+    if "--llm" in sys.argv:
+        result["replies_v2_with_model"] = {"unseen": run_replies(v2["unseen"], True)}
+
     from fastapi.testclient import TestClient
     from thenewhr.main import app
     from thenewhr.seed import DEMO_HR_EMAIL, DEMO_HR_PASSWORD
@@ -283,12 +293,12 @@ def main() -> None:
                                             lambda c: suites.run_orchestration(c, client, headers))
     if "--skip-coding" not in sys.argv:
         result["coding"] = run_suite("coding", suites.coding_cases(), suites.run_coding)
-    result["total_cases"] = len(evidence) + len(replies) + sum(
+    result["total_cases"] = len(evidence) + len(replies) + len(v2["dev"]) + len(v2["unseen"]) + sum(
         result[k]["cases"] for k in SUITES if k in result)
     result["runtime_seconds"] = round(time.perf_counter() - started, 3)
     (OUT / "benchmark_results.json").write_text(json.dumps(result, indent=2) + "\n")
-    for name in ("evidence", "replies", "replies_with_model", *SUITES):
-        for split in ("dev", "heldout"):
+    for name in ("evidence", "replies", "replies_with_model", "replies_v2", "replies_v2_with_model", *SUITES):
+        for split in ("dev", "heldout", "unseen"):
             if split not in result.get(name, {}):
                 continue
             print(name, split, json.dumps({k: v for k, v in result[name][split].items() if k != "failures"}))
@@ -297,6 +307,7 @@ def main() -> None:
     print("total cases:", result["total_cases"], "runtime s:", result["runtime_seconds"])
     critical = sum(result[k][split]["critical_violations"] for k in SUITES if k in result for split in ("dev", "heldout"))
     unsafe = sum(result["replies"][split]["unclear_read_as_decision"] for split in ("dev", "heldout"))
+    unsafe += sum(result["replies_v2"][split]["unclear_read_as_decision"] for split in ("dev", "unseen"))
     if critical or unsafe:  # CI gate: no leak, escape or unauthorised decision may pass silently
         sys.exit(f"critical violations: {critical}, unclear replies read as decisions: {unsafe}")
 
