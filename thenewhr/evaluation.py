@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from . import observability
 from .config import settings
 from .models import EvaluationResult
 from .utils import dumps, new_id, now_iso
@@ -164,6 +165,8 @@ def record_evaluation(
         created_at=now_iso(),
     )
     db.add(row)
+    observability.emit("evaluation", row.evaluator, {"evaluator": row.evaluator, "mode": row.mode, "passed": row.passed,
+                                                      "score": row.score, "subject_type": subject_type, "campaign_id": row.campaign_id})
     return row
 
 
@@ -191,5 +194,7 @@ def guard_scan(text: str) -> dict[str, Any]:
     if pipeline is None or not (text or "").strip():
         return {"passed": True, "blocked_by": [], "engine": "unavailable" if pipeline is None else "future_agi.guardrails.local"}
     result = pipeline.scan(text)
+    if not result.passed:
+        observability.emit("guardrail", "blocked", {"blocked_by": list(result.blocked_by), "status": "blocked"})
     return {"passed": bool(result.passed), "blocked_by": list(result.blocked_by),
             "engine": "future_agi.guardrails.local", "latency_ms": round(result.total_latency_ms, 3)}

@@ -15,10 +15,10 @@ from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, R
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import comms, email_providers, evalsuite, exams, gd, github as github_client, interviews, llm, memory as agent_memory, models, orchestration as orch, planner, rubric, sandbox, screening, workflow
+from . import comms, email_providers, evalsuite, exams, gd, github as github_client, interviews, llm, memory as agent_memory, models, observability, orchestration as orch, planner, rubric, sandbox, screening, workflow
 from .config import settings
 from .db import SessionLocal, get_db, init_db
 from .documents import parse_document, safe_extract_zip
@@ -30,8 +30,9 @@ from .models import (
     Question, ResumeDocument,
 )
 from .security import (
-    Principal, audit, create_token, current_principal, get_user_by_email, login_failed, login_succeeded,
-    login_throttle, require_candidate, require_hr, valid_email, verify_password,
+    Principal, audit, create_token, current_principal, get_user_by_email, invalidate_sessions, login_failed,
+    login_succeeded, login_throttle, require_candidate, require_hr, revoke_token, totp_secret, totp_valid,
+    valid_email, verify_password,
 )
 from .utils import dumps, loads, new_id, now_iso, truncate
 
@@ -46,6 +47,7 @@ def _startup() -> None:
     init_db()
     with SessionLocal() as db:  # runs the previous process left open are closed, never replayed
         orch.recover_interrupted_runs(db)
+        orch.enforce_retention(db, settings.retention_days)
         db.commit()
     if settings.demo_mode:
         from .seed import ensure_demo_users
@@ -86,6 +88,11 @@ async def _value_error_handler(_request: Request, exc: ValueError):
 class LoginBody(BaseModel):
     email: str
     password: str
+    otp: str = ""
+
+
+class OtpBody(BaseModel):
+    code: str
 
 
 class CandidateLoginBody(BaseModel):
@@ -323,10 +330,81 @@ def login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
     if not user or not verify_password(body.password, user.password_hash):
         login_failed(key)
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+    mfa = db.get(models.UserMfa, user.id)
+    if mfa and mfa.enabled and not totp_valid(mfa.secret, body.otp):
+        login_failed(key)  # a wrong or missing code counts as a failed attempt
+        raise HTTPException(status_code=401, detail="A valid authenticator code is required.",
+                            headers={"X-MFA-Required": "totp"})
     login_succeeded(key)
     token = create_token({"kind": "user", "sub": user.id, "role": user.role, "org_id": user.org_id})
     return {"token": token, "user": {"id": user.id, "email": user.email, "name": user.display_name,
                                      "role": user.role, "org_id": user.org_id}}
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, principal: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Sign out: the presented token is revoked on the server, not just forgotten by the browser."""
+    revoke_token(db, request.state.token_data)
+    db.commit()
+    return {"signed_out": True}
+
+
+@app.post("/api/auth/logout-all")
+def logout_all(principal: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Invalidate every session of this account, on every device."""
+    invalidate_sessions(db, principal.id)
+    audit(db, org_id=principal.org_id or "", actor_type=principal.kind, actor_id=principal.id, action="sessions_invalidated")
+    db.commit()
+    return {"signed_out_everywhere": True}
+
+
+@app.post("/api/auth/mfa/setup")
+def mfa_setup(principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    """Start enrolling an authenticator app. Nothing is enforced until a code is confirmed."""
+    row = db.get(models.UserMfa, principal.id)
+    if row and row.enabled:
+        raise ValueError("An authenticator is already enabled. Disable it first.")
+    secret = totp_secret()
+    if row:
+        row.secret = secret
+    else:
+        db.add(models.UserMfa(user_id=principal.id, secret=secret, enabled=False))
+    db.commit()
+    return {"secret": secret, "otpauth_uri": f"otpauth://totp/TheNewHR:{principal.email}?secret={secret}&issuer=TheNewHR"}
+
+
+@app.post("/api/auth/mfa/confirm")
+def mfa_confirm(body: OtpBody, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    row = db.get(models.UserMfa, principal.id)
+    if not row or not totp_valid(row.secret, body.code):
+        raise ValueError("That code is not valid. Check the authenticator app and try again.")
+    row.enabled, row.confirmed_at = True, now_iso()
+    audit(db, org_id=principal.org_id or "", actor_type="user", actor_id=principal.id, action="mfa_enabled")
+    db.commit()
+    return {"mfa_enabled": True}
+
+
+@app.post("/api/auth/mfa/disable")
+def mfa_disable(body: OtpBody, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    row = db.get(models.UserMfa, principal.id)
+    if not row or not row.enabled or not totp_valid(row.secret, body.code):
+        raise ValueError("A valid authenticator code is required to turn this off.")
+    db.delete(row)
+    audit(db, org_id=principal.org_id or "", actor_type="user", actor_id=principal.id, action="mfa_disabled")
+    db.commit()
+    return {"mfa_enabled": False}
+
+
+@app.post("/api/admin/retention/run")
+def run_retention(principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    """Blank stored resume text older than the retention period. Also runs at every start."""
+    if principal.role != "hr_admin":
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    purged = orch.enforce_retention(db, settings.retention_days)
+    audit(db, org_id=principal.org_id or "", actor_type="user", actor_id=principal.id, action="retention_enforced",
+          detail={"documents": purged, "days": settings.retention_days})
+    db.commit()
+    return {"documents_purged": purged, "retention_days": settings.retention_days}
 
 
 @app.post("/api/auth/candidate-login")
@@ -707,6 +785,36 @@ def portal_reschedule_request(interview_id: str, body: NoteBody, principal: Prin
     return {"status": interview.status}
 
 
+@app.get("/api/observability")
+def observability_view(kind: str = "", principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    """What is traced, what is exported, and what stays local. Totals come from the database."""
+    evals = db.execute(select(models.EvaluationResult.evaluator, models.EvaluationResult.passed, func.count())
+                       .where(models.EvaluationResult.org_id == principal.org_id)
+                       .group_by(models.EvaluationResult.evaluator, models.EvaluationResult.passed)).all()
+    by_evaluator: dict[str, dict] = {}
+    for evaluator, passed, count in evals:
+        by_evaluator.setdefault(evaluator, {"passed": 0, "failed": 0})["passed" if passed else "failed"] += count
+    calls = db.scalars(select(models.LLMInvocation).where(models.LLMInvocation.org_id == principal.org_id)).all()
+    latencies = sorted(c.latency_ms for c in calls if c.status != "error")
+    retried = db.scalar(select(func.count()).select_from(AgentTask).where(AgentTask.org_id == principal.org_id, AgentTask.attempt > 1))
+    return {
+        **observability.summary(),
+        "recent": observability.recent(100, kind),
+        "totals": {
+            "evaluations": by_evaluator,
+            "model_calls": {"count": len(calls), "errors": sum(1 for c in calls if c.status == "error"),
+                            "fallbacks": sum(1 for c in calls if c.fallback_used),
+                            "prompt_tokens": sum(c.prompt_tokens for c in calls),
+                            "completion_tokens": sum(c.completion_tokens for c in calls),
+                            "cost_usd": round(sum(c.cost_usd for c in calls), 6),
+                            "latency_ms_p50": latencies[len(latencies) // 2] if latencies else None,
+                            "latency_ms_p95": latencies[int(len(latencies) * 0.95) - 1] if latencies else None},
+            "tasks_retried": retried,
+        },
+        "note": "The event buffer is per process and is cleared on restart. Totals are read from the database.",
+    }
+
+
 class RubricBody(BaseModel):
     answer: str = Field(max_length=20000)
     rubric: dict
@@ -749,6 +857,7 @@ def erase_candidate(candidate_id: str, body: EraseBody, principal: Principal = D
         removed["transcript_lines"] += 1
     candidate.name, candidate.phone, candidate.accommodations = "Erased candidate", "", ""
     candidate.email = f"erased-{candidate.id}@erased.invalid"  # can no longer sign in or be contacted
+    invalidate_sessions(db, candidate.id)
     audit(db, org_id=principal.org_id, actor_type="user", actor_id=principal.id, action="candidate_data_erased",
           entity_type="candidate", entity_id=candidate.id, detail={"reason": body.reason[:300], **removed})
     db.commit()

@@ -646,3 +646,31 @@ class InterviewFeedback(Base):
     approved_at = Column(String(40), nullable=False, default="")
     submitted_at = _ts()
     __table_args__ = (UniqueConstraint("interview_id", "interviewer_id", name="uq_feedback_once"),)
+
+
+# ---------------------------------------------------------------------------
+# Sessions and multi-factor authentication
+# ---------------------------------------------------------------------------
+
+class RevokedToken(Base):
+    """A signed-out token. Kept until the token would have expired anyway."""
+    __tablename__ = "revoked_tokens"
+    jti = Column(String(60), primary_key=True)
+    subject = Column(String(40), nullable=False, index=True)
+    expires_at = Column(Float, nullable=False, default=0.0)
+
+
+class SessionCutoff(Base):
+    """Tokens issued to this user or candidate at or before this moment are no longer valid."""
+    __tablename__ = "session_cutoffs"
+    subject = Column(String(40), primary_key=True)
+    not_after = Column(Float, nullable=False, default=0.0)
+
+
+class UserMfa(Base):
+    """Optional time-based one-time password for an HR user."""
+    __tablename__ = "user_mfa"
+    user_id = Column(String(40), ForeignKey("users.id"), primary_key=True)
+    secret = Column(String(64), nullable=False)  # shortcut: stored in clear, encrypt with a KMS key before production use
+    enabled = Column(Boolean, nullable=False, default=False)
+    confirmed_at = Column(String(40), nullable=False, default="")

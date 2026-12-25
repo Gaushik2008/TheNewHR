@@ -14,7 +14,7 @@ from typing import Any, Callable
 
 from sqlalchemy.orm import Session
 
-from . import gd, llm, memory, planner, questions, screening
+from . import observability, gd, llm, memory, planner, questions, screening
 from .models import AgentRun, AgentTask, Campaign, LLMInvocation, ToolCall
 from .privacy import detect_prompt_injection
 from .utils import dumps, loads, new_id, now_iso
@@ -412,6 +412,11 @@ def _safe_handler(ctx: dict, task: dict) -> dict:
             out.setdefault("output", {})
             if last_error and out.get("llm") and not out["output"].get("fallback"):
                 out["output"]["self_corrected"] = {"rejected": last_error, "attempt": attempts}
+                observability.emit("self_correction", str(task.get("tool")), {"tool": str(task.get("tool")), "attempt": attempts,
+                                                                              "status": "corrected", "reason_code": "validator_rejection"})
+            elif last_error:
+                observability.emit("retry", str(task.get("tool")), {"tool": str(task.get("tool")), "attempt": attempts,
+                                                                    "status": "fallback" if out["output"].get("fallback") else "retried"})
             out["attempts"] = attempts
             out["latency_ms"] = round((time.perf_counter() - started) * 1000, 1)
             out["tool"] = task.get("tool")

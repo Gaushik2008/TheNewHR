@@ -11,7 +11,7 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import comms, exams, gd, questions, screening
+from . import comms, exams, gd, observability, questions, screening
 from .agents import (
     MAX_CORRECTIONS,
     AGENT_REGISTRY,
@@ -130,8 +130,14 @@ def run_task(
         task.attempt = attempt
         recorder = Recorder(db=db, org_id=run.org_id, campaign_id=run.campaign_id, task_id=task.id, agent=agent)
         try:
+            if attempt > 1:
+                observability.emit("retry", task_type, {"agent": agent, "task_type": task_type, "attempt": attempt,
+                                                        "campaign_id": run.campaign_id, "run_id": run.id})
             with observe_span(f"TheNewHR.{agent}.{task_type}", {"attempt": attempt, "campaign_id": run.campaign_id}):
                 output = fn(recorder) or {}
+            observability.emit("agent", f"{agent}.{task_type}", {"agent": agent, "task_type": task_type, "attempt": attempt,
+                                                                 "status": "completed", "campaign_id": run.campaign_id,
+                                                                 "run_id": run.id, "workflow_id": run.workflow_id})
             task.status = "completed"
             task.output = dumps(output)[:100000]
             task.evidence = dumps(recorder.evidence)[:20000]
@@ -1010,6 +1016,20 @@ def recover_interrupted_runs(db: Session) -> int:
         run.finished_at = now_iso()
     db.flush()
     return len(rows)
+
+
+def enforce_retention(db: Session, retention_days: int) -> int:
+    """Blank resume text older than the retention period. Rows stay so references and audit history hold."""
+    from .models import ResumeDocument
+    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    purged = 0
+    for doc in db.scalars(select(ResumeDocument).where(ResumeDocument.raw_text != "")).all():
+        created = parse_iso(doc.created_at)
+        if created and created < cutoff:
+            doc.raw_text, doc.text, doc.pages, doc.filename = "", "", "[]", "expired"
+            purged += 1
+    db.flush()
+    return purged
 
 
 def _stop(action: str, label: str) -> dict:

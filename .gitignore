@@ -7,3 +7,4 @@ __pycache__/
 frontend/node_modules/
 .thenewhr_secret
 .thenewhr_state/
+.venv311/

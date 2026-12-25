@@ -251,3 +251,57 @@ def test_production_refuses_demo_and_default_configuration():
     assert production_config_errors(good) == []
     assert any("PostgreSQL" in e for e in production_config_errors({**good, "THENEWHR_DB_URL": "sqlite:///x"}))
     assert any("judge worker" in e for e in production_config_errors({**good, "THENEWHR_JUDGE_URL": ""}))
+
+
+def test_logout_revokes_the_token_and_logout_all_ends_every_session(client):
+    creds = {"email": "hr@thenewhr.local", "password": "demo1234"}
+    first = {"Authorization": "Bearer " + client.post("/api/auth/login", json=creds).json()["token"]}
+    second = {"Authorization": "Bearer " + client.post("/api/auth/login", json=creds).json()["token"]}
+    assert client.get("/api/auth/me", headers=first).status_code == 200
+    assert client.post("/api/auth/logout", headers=first).json() == {"signed_out": True}
+    assert client.get("/api/auth/me", headers=first).status_code == 401      # the token itself is dead
+    assert client.get("/api/auth/me", headers=second).status_code == 200     # other sessions are untouched
+    assert client.post("/api/auth/logout-all", headers=second).status_code == 200
+    assert client.get("/api/auth/me", headers=second).status_code == 401
+    fresh = {"Authorization": "Bearer " + client.post("/api/auth/login", json=creds).json()["token"]}
+    assert client.get("/api/auth/me", headers=fresh).status_code == 200      # signing in again works
+
+
+def test_optional_totp_is_enforced_once_confirmed(client):
+    from thenewhr import security
+    security._login_failures.clear()
+    creds = {"email": "recruiter@thenewhr.local", "password": "demo1234"}
+    H = {"Authorization": "Bearer " + client.post("/api/auth/login", json=creds).json()["token"]}
+    secret = client.post("/api/auth/mfa/setup", headers=H).json()["secret"]
+    assert client.post("/api/auth/login", json=creds).status_code == 200      # not enforced before confirmation
+    assert client.post("/api/auth/mfa/confirm", json={"code": "000000"}, headers=H).status_code == 400
+    assert client.post("/api/auth/mfa/confirm", json={"code": security.totp_code(secret)}, headers=H).json()["mfa_enabled"]
+    missing = client.post("/api/auth/login", json=creds)
+    assert missing.status_code == 401 and missing.headers["X-MFA-Required"] == "totp"
+    assert client.post("/api/auth/login", json={**creds, "otp": "123456"}).status_code == 401
+    assert client.post("/api/auth/login", json={**creds, "otp": security.totp_code(secret)}).status_code == 200
+    # RFC 6238 test vector (SHA-1, 8 digits truncated to our 6): time 59 -> 94287082
+    assert security.totp_code("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", at=59) == "287082"
+    assert client.post("/api/auth/mfa/disable", json={"code": security.totp_code(secret)}, headers=H).status_code == 200
+    assert client.post("/api/auth/login", json=creds).status_code == 200
+    security._login_failures.clear()
+
+
+def test_retention_blanks_old_resume_text_and_only_admins_may_run_it(client, hr):
+    H = hr["headers"]
+    campaign = make_campaign(client, hr)
+    apply_candidate(client, campaign["id"], "Old Applicant", "old.applicant@example.test")
+    apply_candidate(client, campaign["id"], "New Applicant", "new.applicant@example.test")
+    with SessionLocal() as db:
+        docs = db.scalars(select(models.ResumeDocument)).all()
+        docs[0].created_at = "2020-01-01T00:00:00.000Z"
+        old_id = docs[0].id
+        db.commit()
+    out = client.post("/api/admin/retention/run", headers=H).json()
+    assert out["documents_purged"] == 1
+    with SessionLocal() as db:
+        rows = {d.id: d.raw_text for d in db.scalars(select(models.ResumeDocument)).all()}
+        assert rows.pop(old_id) == "" and all(text for text in rows.values())
+    recruiter = {"Authorization": "Bearer " + client.post("/api/auth/login", json={
+        "email": "recruiter@thenewhr.local", "password": "demo1234"}).json()["token"]}
+    assert client.post("/api/admin/retention/run", headers=recruiter).status_code == 403

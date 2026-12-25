@@ -1,6 +1,10 @@
 """Authentication, token handling, RBAC helpers and audit helpers."""
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import struct
 import time
 
 import os
@@ -45,11 +49,13 @@ def valid_email(email: str | None) -> bool:
 def create_token(payload: dict) -> str:
     from datetime import timedelta
 
-    from .utils import now
+    from .utils import new_id, now
 
     data = dict(payload)
     data["exp"] = now() + timedelta(hours=app_settings.token_ttl_hours)
     data["iat"] = now()
+    data["jti"] = new_id("tok_")   # lets one token be revoked at sign-out
+    data["ist"] = time.time()      # issue time with sub-second precision, compared with the session cut-off
     return jwt.encode(data, app_settings.jwt_secret, algorithm=ALGORITHM)
 
 
@@ -58,6 +64,54 @@ def decode_token(token: str) -> dict:
         return jwt.decode(token, app_settings.jwt_secret, algorithms=[ALGORITHM])
     except jwt.PyJWTError as exc:  # type: ignore[attr-defined]
         raise HTTPException(status_code=401, detail="Invalid or expired session.") from exc
+
+
+def revoke_token(db: Session, data: dict) -> None:
+    """Sign out: this token stops working now."""
+    from .models import RevokedToken
+    if data.get("jti") and not db.get(RevokedToken, data["jti"]):
+        db.add(RevokedToken(jti=data["jti"], subject=str(data.get("sub")), expires_at=float(data.get("exp") or 0)))
+    db.query(RevokedToken).filter(RevokedToken.expires_at < time.time()).delete()  # expired entries are no longer needed
+    db.flush()
+
+
+def invalidate_sessions(db: Session, subject: str) -> None:
+    """Every token already issued to this user or candidate stops working."""
+    from .models import SessionCutoff
+    row = db.get(SessionCutoff, subject)
+    if row:
+        row.not_after = time.time()
+    else:
+        db.add(SessionCutoff(subject=subject, not_after=time.time()))
+    db.flush()
+
+
+def _check_not_revoked(db: Session, data: dict) -> None:
+    from .models import RevokedToken, SessionCutoff
+    if data.get("jti") and db.get(RevokedToken, data["jti"]):
+        raise HTTPException(status_code=401, detail="This session was signed out.")
+    cutoff = db.get(SessionCutoff, str(data.get("sub")))
+    if cutoff and float(data.get("ist") or 0) <= cutoff.not_after:
+        raise HTTPException(status_code=401, detail="This session is no longer valid. Sign in again.")
+
+
+# --- Time-based one-time passwords (RFC 6238), standard library only ---------
+
+def totp_secret() -> str:
+    return base64.b32encode(os.urandom(20)).decode()
+
+
+def totp_code(secret: str, at: float | None = None, step: int = 30) -> str:
+    counter = int((time.time() if at is None else at) // step)
+    digest = hmac.new(base64.b32decode(secret), struct.pack(">Q", counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    return f"{(struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
+
+
+def totp_valid(secret: str, code: str) -> bool:
+    """Accept the current 30-second step and the one before or after it (clock drift)."""
+    code = (code or "").strip()
+    return len(code) == 6 and any(hmac.compare_digest(totp_code(secret, time.time() + drift * 30), code) for drift in (-1, 0, 1))
 
 
 @dataclass
@@ -83,6 +137,8 @@ def current_principal(request: Request, db: Session = Depends(get_db)) -> Princi
     if not token:
         raise HTTPException(status_code=401, detail="Sign in required.")
     data = decode_token(token)
+    _check_not_revoked(db, data)
+    request.state.token_data = data
     if data.get("kind") == "candidate":
         cand = db.get(Candidate, data.get("sub"))
         if not cand:

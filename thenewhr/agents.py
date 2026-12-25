@@ -15,6 +15,7 @@ from typing import Any, Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import observability
 from . import comms, exams, gd, questions, sandbox, screening
 from .evaluation import record_evaluation
 from .models import (
@@ -68,6 +69,8 @@ class Recorder:
             raise
         finally:
             latency = round((time.perf_counter() - started) * 1000, 2)
+            observability.emit("tool", name, {"agent": agent, "tool": name, "status": status, "latency_ms": latency,
+                                              "campaign_id": self.campaign_id})
             payload = summarize(result) if callable(summarize) else result
             try:
                 serialised = dumps(payload)

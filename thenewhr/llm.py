@@ -24,6 +24,7 @@ from typing import Any
 import httpx
 from sqlalchemy.orm import Session
 
+from . import observability
 from .config import settings
 from .models import LLMInvocation
 from .utils import dumps, new_id, now_iso
@@ -345,6 +346,10 @@ def chat(
 
 def _record(db: Session | None, org_id: str, campaign_id: str, task_id: str, purpose: str,
             result: LLMResponse, errors: list[str]) -> None:
+    observability.emit("llm", purpose, {
+        "purpose": purpose, "provider": result.provider, "model": result.model, "latency_ms": result.latency_ms,
+        "prompt_tokens": result.prompt_tokens, "completion_tokens": result.completion_tokens, "cost_usd": result.cost_usd,
+        "attempts": result.attempts, "fallback_used": result.fallback_used, "status": "ok", "campaign_id": campaign_id})
     if db is None:
         return
     try:
@@ -363,6 +368,8 @@ def _record(db: Session | None, org_id: str, campaign_id: str, task_id: str, pur
 
 def _record_error(db: Session | None, org_id: str, campaign_id: str, task_id: str, purpose: str,
                   spec: ProviderSpec, error: str, latency_ms: float, attempts: int) -> None:
+    observability.emit("llm", purpose, {"purpose": purpose, "provider": spec.name, "model": spec.model, "latency_ms": latency_ms,
+                                        "status": "error", "error_type": "provider_error", "campaign_id": campaign_id})
     if db is None:
         return
     try:
