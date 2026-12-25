@@ -24,7 +24,7 @@ The repository also keeps the original localhost prototype (`app.py`, `index.htm
 
 ## Quick start
 
-Use Python 3.10–3.12 and a fresh virtual environment.
+Use Python 3.11 (the version CI and the Docker image use) and a fresh virtual environment.
 
 ```bash
 python3 -m venv .venv
@@ -110,23 +110,24 @@ The script prints only values read back from the API. A captured run is in `docs
 * **Deployment:** local and container. No public URL.
 * **Interviews:** scheduling with conflict detection and time zones against a local mock calendar; no
   external calendar is contacted.
-* **Free-text answers:** rubric scoring is available through the API with a person confirming marks; it is
-  not yet a question type in published papers.
+* **Written answers:** HR adds a question and a rubric in the Assessment studio; it is published in the next
+  paper. Marks are suggested from the candidate's own sentences and count only after HR confirms them.
+  Paraphrased answers are credited only when a model is available; otherwise they are flagged for a person.
 * **Interface:** redesigned; accessible and responsive by automated checks, not tested with users.
 * Use synthetic data only.
 
-## Verification (observed on 2026-12-25, Python 3.10 and 3.11)
+## Verification (observed on 2026-12-25, Python 3.11)
 
 | Check | Result |
 | --- | --- |
-| `python3 -m pytest tests --ignore=tests/browser` | **83 passed, 2 skipped** (live Ollama and GitHub, opt-in) |
-| Browser: workflows / two-participant WebRTC / accessibility | **26/26** / **6/6** / **0 violations on 42 checks** |
-| `scripts/benchmark.py`, 1,430 synthetic cases | **0 critical violations.** Held-out: evidence 98%, questions, coding, privacy, orchestration 100%, free-text scoring 90%, replies 73–74% with rules only (model-assisted not measured in the last run) |
+| `python3 -m pytest tests --ignore=tests/browser` | **88 passed, 2 skipped** (live Ollama and GitHub, opt-in) |
+| Browser: workflows / written answers / two-participant WebRTC / accessibility | **26/26** / **5/5** / **6/6** / **0 violations on 42 checks** |
+| `scripts/benchmark.py`, 1,430 synthetic cases | **0 critical violations.** Held-out: evidence 98%, questions, coding, privacy, orchestration 100%, free-text scoring 90%, replies 73–74% with rules only. Model-assisted accuracy has not been measured (`docs/RELEASE_READINESS.md`) |
 | Docker Compose stack in CI | app, PostgreSQL and isolated judge worker: workflow, benchmark, restart and persistence |
 | GitHub Actions | backend, postgres, compose, browser, dependency-scan, frontend |
 
 Benchmark numbers describe extraction, validation, scoring and isolation on synthetic inputs, not hiring
-accuracy. Readiness is assessed at about 7.7/10 in `docs/RELEASE_READINESS.md`, with the gaps listed.
+accuracy. Readiness is assessed at about 7.9/10 in `docs/RELEASE_READINESS.md`, with the gaps listed.
 Screens before and after the redesign: `docs/screenshots/`.
 
 ## Hackathon

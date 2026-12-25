@@ -116,3 +116,17 @@ serves built assets. Routing inside the app is hash-based (`/#/hr/...`, `/#/port
 | `POST /api/integrations/email/webhook` | Now requires the `X-Email-Webhook-Secret` header and a configured secret |
 
 Sign-in endpoints return HTTP 429 with `Retry-After` after five failures in five minutes.
+
+## Added 2026-12-25 (release candidate): written-answer questions
+
+| Method and path | Who | Purpose |
+| --- | --- | --- |
+| `POST /api/campaigns/{id}/assessments/free-text-questions` | HR | Save a written-answer question with its rubric (`kind`, `text`, `rubric`). The rubric is validated. The question is added to every new paper of that kind. |
+| `DELETE /api/campaigns/{id}/assessments/free-text-questions/{question_id}` | HR | Withdraw a saved question. Published papers do not change. |
+| `GET /api/campaigns/{id}/free-text-reviews` | HR | Written answers with suggested marks per criterion, the quoted sentence for each credited key point, flags and review state. |
+| `POST /api/exam-sessions/{session_id}/free-text/confirm` | HR | Confirm the marks (`confirm: true`, optional `scores` per question and criterion, `note`). A flagged answer needs explicit `scores`. The result becomes final. |
+
+A paper with a written answer is graded as `needs_review`. Until HR confirms, the candidate sees no score,
+the report marks the component `awaiting_review`, and final outcomes cannot be sent.
+`GET /api/health` and `GET /api/llm/status` now report, per provider, `available` and `reason`, and overall
+`execution` (`model` or `rules`), `active_model`, `fallback_reason`, `timeout_seconds` and `retries_per_provider`.

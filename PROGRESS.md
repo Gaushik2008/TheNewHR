@@ -1,7 +1,24 @@
 # Progress
 
-Last updated: 2026-12-25 · branch `main` · readiness 7.7/10 on the original rubric (was 7.1), 7.6/10 on
-the weighted rubric (was 6.9). **Not 10/10.** Evidence and gaps: `docs/RELEASE_READINESS.md`.
+Last updated: 2026-12-25 · branch `main` · readiness 7.9/10 on the original rubric (was 7.7), 7.8/10 on
+the weighted rubric (was 7.6). **Not 10/10.** Evidence and gaps: `docs/RELEASE_READINESS.md`.
+
+## Release candidate (after `19c136a`)
+
+- Written-answer questions in published papers, with rubric, verbatim evidence, mandatory HR confirmation
+  and the confirmed marks in the candidate report. API, HR screens, candidate screens, demo fixture.
+- Model providers: bounded retries, timeout, availability and "model or rules" status; a real-model
+  benchmark script that refuses test doubles.
+- Crash recovery for report compilation: two defects found and fixed (duplicate report entry on retry;
+  one candidate left "assessed" after a failed compilation).
+- Pillow removed; LiteLLM re-examined (no compatible fixed version; proxy code proven unloaded).
+- Compose: restart policies and judge resource caps. Demo script rewritten around one scenario.
+
+Results: pytest 88 passed, 2 skipped (Python 3.11). Browser: workflows 26/26, written answers 5/5, WebRTC 6/6,
+accessibility 0 violations and no overflow on 42 checks. Benchmark: 1430 cases, 0 critical violations.
+
+Not achieved: model-assisted benchmark (model server occupied by another application, no NIM key), Future AGI
+cloud verification (no keys), public deployment (no authorised hosting), local Compose run (no Docker access).
 
 ## Third pass (after `7737ef1`)
 
@@ -27,7 +44,7 @@ the weighted rubric (was 6.9). **Not 10/10.** Evidence and gaps: `docs/RELEASE_R
 6. Sign-out only cleared the browser; the token stayed valid on the server.
 7. Stored résumé text was never purged although a retention period was configured.
 
-## Results (2026-12-25)
+## Results of the third pass (2026-12-25)
 
 - pytest: 83 passed, 2 skipped (opt-in live tests), on Python 3.10 and 3.11.
 - Browser: workflows 26/26, WebRTC 6/6, accessibility 0 violations and no overflow on 42 checks.
@@ -35,7 +52,7 @@ the weighted rubric (was 6.9). **Not 10/10.** Evidence and gaps: `docs/RELEASE_R
 - CI jobs: backend, PostgreSQL, Compose (full stack), browser, dependency scan, frontend. Status of the
   final commit is recorded in `docs/RELEASE_READINESS.md`.
 
-## Not achieved
+## Not achieved in the third pass
 
 - Reply classification target of 98%: the unseen set scores 73% with rules only. The model-assisted path
   was rebuilt but could not be measured, because the local model server was occupied by another
@@ -47,6 +64,5 @@ the weighted rubric (was 6.9). **Not 10/10.** Evidence and gaps: `docs/RELEASE_R
 
 ## Next action
 
-With the model server free: `THENEWHR_LLM_PROVIDER=ollama PYTHONPATH=. python3 scripts/benchmark.py --llm`
-to measure the model-assisted reply and rubric rows. With Future AGI keys:
-`PYTHONPATH=. python3 scripts/verify_future_agi_cloud.py`.
+With the model server free: `THENEWHR_LLM_PROVIDER=ollama THENEWHR_LLM_TIMEOUT=180 PYTHONPATH=. python3 scripts/benchmark_model.py`.
+With Future AGI keys: `PYTHONPATH=. python3 scripts/verify_future_agi_cloud.py`. Then record the demo video.

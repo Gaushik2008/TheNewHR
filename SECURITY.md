@@ -53,13 +53,29 @@ Open a private security advisory on the GitHub repository.
 - *Mitigation available:* if the SDK cannot be imported, `thenewhr/evaluation.py` falls back to its own
   deterministic evaluators, so a deployment that must not ship `litellm` can omit `ai-evaluation` and
   keep Guard and tracing. The hackathon's Future AGI evaluation requirement is then met only by Guard.
-- *Remaining risk:* a vulnerable library is loaded in the application process. Re-check when a new SDK
-  release appears; the CI scan lists it on every run.
+- *Re-checked 2026-12-25 (release candidate):* `ai-evaluation 1.1.0` is still the latest SDK release.
+  pip's resolver was asked for any `litellm` newer than 1.80.0 together with the SDK and found none
+  (every release up to 1.115.1 conflicts with the SDK's `openai<2` pin). 21 of the 24 advisories name the
+  LiteLLM **proxy server** (its management, SSO, MCP, health and prompt endpoints). This application
+  never starts that server: `tests/test_core.py` runs the application's evaluation paths in a fresh
+  process and fails if `litellm.proxy.proxy_server`, its management endpoints, its auth layer or its
+  MCP server are loaded. The other three were not analysed line by line.
+- *Isolation into a separate service, evaluated and not done:* the three evaluators could run in a
+  second container with no database credentials and no outbound network, as the coding judge does.
+  That needs a new service, an internal API and a Compose and CI change. It is the right step before
+  production; it was left out of a release-hardening pass because it adds a component rather than
+  hardening one.
+- *Remaining risk:* a vulnerable library is loaded in the application process when an evaluation runs.
+  Re-check when a new SDK release appears; the CI scan lists it on every run.
 
-**pillow 13.0.0 — CVE-2026-137940**, no fixed release. Pulled in by `pdfplumber` for PDF parsing.
+**pillow — resolved by removal (2026-12-25).** Pillow was installed only because `pdfplumber` requires it
+for rendering pages as images, which this application never does. PDF text is now read with
+`pdfminer.six` directly (the library `pdfplumber` itself uses for text), so `pdfplumber`, `pillow` and
+`pypdfium2` are no longer installed and CVE-2026-137940 no longer applies. On a generated two-page PDF the
+extracted text is identical to the previous output; résumés with multi-column layouts were not compared.
 
-On Python 3.10 the fixed `pillow` and `filelock` releases are not installable; CI and the Docker image
-use Python 3.11, where they are pinned.
+Python 3.11 is the supported version (Docker image, CI, local virtual environment). On Python 3.10 the
+fixed `filelock` release is not installable.
 
 ## Scan results (2026-12-25, `secscan`: gitleaks, semgrep, osv-scanner, trivy, ruff security rules)
 
@@ -67,8 +83,8 @@ use Python 3.11, where they are pinned.
   editor code in `frontend/dist`). No secret is committed.
 - **trivy** (Dockerfile, compose): clean at the time of the scan. The compose file was changed afterwards.
 - **osv-scanner:** `PyJWT 2.3.0` (critical advisories) upgraded to 2.15.1; `pytest` upgraded to 9.0.3.
-  **Still open:** `litellm 1.80.0` (24 advisories) and `pillow`, both pulled in by the Future AGI SDK
-  `ai-evaluation 1.1.0`. The first fixed `litellm` needs `openai>=2.20` while the SDK requires
+  **Still open:** `litellm 1.80.0` (24 advisories), pulled in by the Future AGI SDK
+  `ai-evaluation 1.1.0`. `pillow` was removed on 2026-12-25 (see above). The first fixed `litellm` needs `openai>=2.20` while the SDK requires
   `openai<2`, so it cannot be upgraded without dropping the SDK. This code never calls `litellm`
   directly; it uses the SDK's local evaluators and guard scanners.
 - **semgrep:** warnings only: GitHub Actions pinned by tag rather than commit, two `urlopen` calls with

@@ -1,11 +1,11 @@
 # Testing
 
-All numbers below were observed on 2026-12-25 (Linux, Python 3.10.12, Node 22, 8 CPU cores, no GPU).
+All numbers below were observed on 2026-12-25 (Linux, Python 3.11.18, Node 22, 8 CPU cores, no GPU).
 
 ## Commands
 
 ```bash
-python3 -m pytest tests -q --ignore=tests/browser   # 83 passed, 2 skipped
+python3 -m pytest tests -q --ignore=tests/browser   # 88 passed, 2 skipped
 THENEWHR_TEST_OLLAMA=1 THENEWHR_TEST_GITHUB=1 python3 -m pytest tests/test_agentic.py -q   # the 2 skipped live tests
 python3 -m unittest -q                               # legacy prototype: 15 OK
 python3 evaluate_cases.py                            # legacy extraction: 12/12
@@ -32,6 +32,7 @@ PYTHONPATH=. python3 scripts/load_test.py --base-url http://127.0.0.1:8099 --app
 | `tests/test_judge_worker.py`, `test_durability.py`, `test_interviews.py`, `test_rubric.py`, `test_observability.py` | pass | Judge worker boundaries; crash and resume in each stage; interview conflicts and feedback; rubric scoring; trace redaction |
 | `tests/test_migrations.py` | 2 pass | Alembic upgrade, downgrade, adopting an existing database without data loss |
 | `tests/browser/test_workflows.py` | 26/26 | The whole HR and candidate journey in Chromium, including a 360 px pass |
+| `tests/browser/test_written_answers.py` | 5/5 | HR writes a question and rubric, it is published, the candidate answers, HR confirms with the quoted evidence, the report shows it |
 | `tests/browser/test_webrtc.py` | 6/6 | Two candidates in separate contexts: connected peers, live remote media, reconnect after reload, chat |
 | `tests/browser/test_accessibility.py` | 0 violations on 42 page/width checks | axe-core WCAG 2.0–2.2 A/AA rules and horizontal overflow at 360, 768, 1280, 1920 px |
 | `scripts/benchmark.py` | see `BENCHMARK_REPORT.md` | 1,430 synthetic cases against product code |

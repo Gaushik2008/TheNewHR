@@ -1,36 +1,36 @@
-# Release readiness — 2026-12-25 (third pass)
+# Release readiness — 2026-12-25 (release candidate)
 
 **Not 10/10.** Scores are what the evidence supports.
 
 ## Weighted rubric
 
-| Category | Weight | Before | Now | Evidence | Main gap |
+| Category | Weight | Third pass | Now | Evidence | Main gap |
 | --- | ---: | ---: | ---: | --- | --- |
-| Core functionality | 15% | 7.5 | 8.0 | Full lifecycle, interviews with conflicts and feedback, durable autopilot, audio/video room | Real email and calendar never used; autopilot is started by a button |
-| AI intelligence and innovation | 15% | 6.5 | 7.0 | Model planning from a tool catalog, feedback retry, second-opinion reply reading, model-checked rubric evidence | Model paths rebuilt in this pass were not measured; one small local model overall |
-| Assessment reliability | 15% | 7.5 | 8.0 | Independent solver, correction loop, rubric scoring with verbatim evidence, 700 assessment cases | Paraphrased free text needs a model; MCQ keys not independently solved; rubric scoring is an API, not yet a paper question type |
-| Security, privacy and fairness | 15% | 7.0 | 8.0 | Judge isolated in its own worker, token revocation, TOTP, retention, production config checks, scans in CI | `litellm` advisories open; token in localStorage; no external audit |
-| Testing and benchmarks | 10% | 8.0 | 8.5 | 83 pytest, 3 browser suites in CI, 1,430 benchmark cases, 6 CI jobs | Synthetic data; reply target not met |
-| Future AGI integration | 10% | 6.0 | 6.5 | Evaluate and Guard in the workflow; redacted trace events; observability screen; verification script | Cloud export never run |
-| UI/UX and accessibility | 10% | 6.0 | 7.5 | Redesign with before and after screenshots; 0 axe violations on 42 checks | No manual screen-reader pass; no user feedback; candidate exam and coding screens restyled only through shared components |
-| Deployment and performance | 5% | 6.0 | 7.0 | Full Compose stack verified in CI incl. restart and persistence | No public URL; no load test after this pass |
-| Documentation and submission | 5% | 6.5 | 7.0 | This set, screenshots, demo script | No video; no Future AGI screenshots |
-| **Weighted total** | | **6.9** | **7.6** | | |
+| Core functionality | 15% | 8.0 | 8.2 | Full lifecycle, interviews, durable autopilot, audio/video room; written-answer questions from rubric to confirmed report | Real email and calendar never used; autopilot is started by a button |
+| AI intelligence and innovation | 15% | 7.0 | 7.0 | Model planning from a tool catalog, feedback retry, second-opinion reply reading, model-checked rubric evidence; bounded retries and availability status | Model-assisted accuracy still not measured (see blockers); one small local model |
+| Assessment reliability | 15% | 8.0 | 8.5 | Independent solver, correction loop, written answers scored with verbatim evidence inside published papers, mandatory human confirmation, 700 assessment cases | Paraphrased answers earn marks only with a model; MCQ keys not independently solved |
+| Security, privacy and fairness | 15% | 8.0 | 8.2 | Isolated judge, token revocation, TOTP, retention, scans in CI; Pillow removed; LiteLLM proxy code proven unloaded by a test | 24 `litellm` advisories still installed; token in localStorage; no external audit |
+| Testing and benchmarks | 10% | 8.5 | 8.6 | 88 pytest, 4 browser suites in CI, 1,430 benchmark cases, 6 CI jobs, crash tests for report compilation | Synthetic data; reply target not met |
+| Future AGI integration | 10% | 6.5 | 6.5 | Evaluate and Guard in the workflow; redacted trace events; observability screen; verification script | Cloud export never run: no keys |
+| UI/UX and accessibility | 10% | 7.5 | 7.6 | Redesign; 0 axe violations and no overflow on 42 checks; model availability shown; written-answer editor and review panel | No manual screen-reader pass; no user feedback |
+| Deployment and performance | 5% | 7.0 | 7.0 | Full Compose stack verified in CI incl. restart and persistence; restart policies and judge resource caps added | No public URL; Compose not runnable on the development machine; no load test after this pass |
+| Documentation and submission | 5% | 7.0 | 7.2 | This set, screenshots, one-scenario demo script with a reproducible fixture and a labelled offline fallback | No video; no Future AGI screenshots |
+| **Weighted total** | | **7.6** | **7.8** | | |
 
 ## Original rubric
 
-| Category | Max | Start | Pass 2 | Now |
-| --- | ---: | ---: | ---: | ---: |
-| Genuine agentic intelligence | 2.0 | 1.4 | 1.45 | 1.5 |
-| Complete recruitment operations | 2.0 | 1.4 | 1.5 | 1.65 |
-| Future AGI integration | 1.5 | 0.7 | 0.9 | 1.0 |
-| Assessment reliability | 1.0 | 0.7 | 0.75 | 0.8 |
-| Security and privacy | 1.0 | 0.6 | 0.75 | 0.82 |
-| UI/UX and accessibility | 1.0 | 0.6 | 0.65 | 0.78 |
-| Testing and scalability | 0.75 | 0.4 | 0.6 | 0.65 |
-| Deployment and affordability | 0.5 | 0.15 | 0.3 | 0.35 |
-| Documentation and demonstration | 0.25 | 0.15 | 0.18 | 0.19 |
-| **Total** | **10.0** | **6.1** | **7.1** | **7.7** |
+| Category | Max | Start | Pass 2 | Pass 3 | Now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Genuine agentic intelligence | 2.0 | 1.4 | 1.45 | 1.5 | 1.5 |
+| Complete recruitment operations | 2.0 | 1.4 | 1.5 | 1.65 | 1.7 |
+| Future AGI integration | 1.5 | 0.7 | 0.9 | 1.0 | 1.0 |
+| Assessment reliability | 1.0 | 0.7 | 0.75 | 0.8 | 0.87 |
+| Security and privacy | 1.0 | 0.6 | 0.75 | 0.82 | 0.85 |
+| UI/UX and accessibility | 1.0 | 0.6 | 0.65 | 0.78 | 0.79 |
+| Testing and scalability | 0.75 | 0.4 | 0.6 | 0.65 | 0.67 |
+| Deployment and affordability | 0.5 | 0.15 | 0.3 | 0.35 | 0.35 |
+| Documentation and demonstration | 0.25 | 0.15 | 0.18 | 0.19 | 0.2 |
+| **Total** | **10.0** | **6.1** | **7.1** | **7.7** | **7.9** |
 
 ## Official judging criteria (25% each, +10 bonus)
 
@@ -42,17 +42,41 @@
 | Agent design | Planning, tools, memory, checkpoints, retries with feedback, recovery after a crash, human approval at both decisions. |
 | Bonus: Future AGI tracing and evals in the demo | Evals and Guard can be shown now. Tracing needs keys and has never been run against the cloud. |
 
+## What changed in the release candidate
+
+- Written-answer questions are a paper question type: HR writes the question and rubric, it is published, the
+  candidate answers, marks are suggested with quoted sentences, HR confirms, the report shows it.
+  Unconfirmed marks are hidden from the candidate and block final outcomes.
+- Two defects found by new crash tests: a retried report compilation listed a candidate twice, and a failed
+  compilation left one candidate marked "assessed". Both fixed.
+- Model providers: bounded retries, configurable timeout, per-provider availability with the reason, and
+  an explicit "model" or "rules" execution state. `scripts/benchmark_model.py` refuses to run without a
+  provider that really answers.
+- Pillow removed (PDF text through `pdfminer.six`). LiteLLM: no compatible fixed version exists; see `SECURITY.md`.
+- Python 3.11 is the one supported version.
+
+## Not done, and why
+
+- **Model-assisted benchmark: not measured.** The local Ollama server was in use by another application's
+  model for the whole session; on this 16 GB CPU-only machine two models do not fit, and that process was
+  not stopped. No NVIDIA NIM key exists. Two attempts were started and stopped before any section finished.
+  The 98% reply target and the 95% free-text target therefore remain **unverified**; the rules-only results
+  (73–74% and 90%) are the only measured ones.
+- **Future AGI cloud:** `scripts/verify_future_agi_cloud.py` exits with "FI_API_KEY and FI_SECRET_KEY are not
+  set. Nothing was sent."
+- **Public deployment:** no hosting account was authorised. **Local Compose:** the Docker socket is not
+  accessible to this user; the stack is verified by the CI `compose` job only.
+
 ## CI
 
 Jobs: backend, postgres, compose, browser, dependency-scan, frontend. Check the latest run for the final
-commit with `gh run list -L 1`. During this pass every job passed at least once; the dependency scan
-failed on three commits (a stale exception list, then a non-existent action version) before it was fixed.
+commit with `gh run list -L 1`.
 
 ## External blockers and how to clear them
 
 | Blocker | What is needed |
 | --- | --- |
-| Model-assisted benchmark rows | A free local model server, then `THENEWHR_LLM_PROVIDER=ollama PYTHONPATH=. python3 scripts/benchmark.py --llm` |
+| Model-assisted benchmark | A free local model server or a NIM key, then `THENEWHR_LLM_PROVIDER=ollama THENEWHR_LLM_TIMEOUT=180 PYTHONPATH=. python3 scripts/benchmark_model.py` (writes `benchmarks/model_benchmark_results.json`) |
 | Future AGI cloud tracing | `export FI_API_KEY=... FI_SECRET_KEY=...`, then `PYTHONPATH=. python3 scripts/verify_future_agi_cloud.py` |
 | Hosted model | `export NVIDIA_NIM_API_KEY=...` and `THENEWHR_LLM_PROVIDER=nvidia_nim,ollama` |
 | Real email | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` (or a Gmail or Graph token) and an authorised recipient |
