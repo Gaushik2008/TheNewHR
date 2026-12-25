@@ -36,6 +36,17 @@ def _llm_metadata(response: llm.LLMResponse | None) -> dict:
     return response.as_dict() if response else {}
 
 
+def _feedback(task: dict) -> str:
+    """Second attempt: tell the model why the validator rejected its first answer."""
+    return f"\nYour previous answer was rejected: {task['feedback']} Correct it." if task.get("feedback") else ""
+
+
+def _retry_first(exc: Exception, task: dict) -> None:
+    """A rejected model answer is retried once with feedback before the deterministic fallback is used."""
+    if isinstance(exc, HandlerError) and not task.get("feedback"):
+        raise exc
+
+
 def handle_extract_requirements(ctx: dict, _task: dict) -> dict:
     extracted = screening.extract_requirements(ctx["objective"], None, None)
     if not extracted:
@@ -43,11 +54,12 @@ def handle_extract_requirements(ctx: dict, _task: dict) -> dict:
     return {"output": {"requirements": extracted[:30], "count": len(extracted)}}
 
 
-def handle_plan_question_topics(ctx: dict, _task: dict) -> dict:
+def handle_plan_question_topics(ctx: dict, task: dict) -> dict:
     allowed = questions.APTITUDE_TOPICS
     prompt = (
         f"Objective: {ctx['objective']}\nRole: {ctx['campaign'].job_title}\n"
         "Choose the best aptitude topics for this role. Allowed topics: " + ", ".join(allowed) + "."
+        + _feedback(task)
     )
     schema = {"topics": ["percentages"], "difficulty_mix": {"easy": 0.3, "medium": 0.5, "hard": 0.2}}
     try:
@@ -64,19 +76,21 @@ def handle_plan_question_topics(ctx: dict, _task: dict) -> dict:
         total = sum(mix.values()) or 1.0
         mix = {k: round(v / total, 3) for k, v in mix.items()}
         return {"output": {"topics": topics[:6], "difficulty_mix": mix}, "llm": _llm_metadata(response)}
-    except llm.LLMUnavailable as exc:
+    except (llm.LLMUnavailable, HandlerError) as exc:
+        _retry_first(exc, task)
         # Deterministic fallback keeps the workflow useful without inference.
         fallback = allowed[:4]
         return {"output": {"topics": fallback, "difficulty_mix": {"easy": 0.3, "medium": 0.5, "hard": 0.2},
                            "fallback": True, "reason": str(exc)[:200]}}
 
 
-def handle_generate_technical_topics(ctx: dict, _task: dict) -> dict:
+def handle_generate_technical_topics(ctx: dict, task: dict) -> dict:
     profile = questions.role_profile(ctx["campaign"].job_title)
     prompt = (
         f"Role: {ctx['campaign'].job_title}\nObjective: {ctx['objective']}\n"
         f"Base topics: {', '.join(profile['topics'])}\n"
-        "Return six specific technical interview topics. Every topic must be checkable in a written exam."
+        "Return six specific technical topics as short noun phrases (at most eight words each). "
+        "Every topic must be checkable in a written exam." + _feedback(task)
     )
     try:
         raw, response = llm.chat_json(
@@ -85,11 +99,13 @@ def handle_generate_technical_topics(ctx: dict, _task: dict) -> dict:
             required=["topics"], schema_hint={"topics": [""]}, purpose="technical_topics",
         )
         topics = [t.strip() for t in raw.get("topics", []) if isinstance(t, str)]
-        topics = [t for t in topics if 2 <= len(t) <= 60]
-        if not topics:
-            raise HandlerError("No valid technical topics were proposed.")
+        longest = max((len(t) for t in topics), default=0)
+        topics = [t for t in topics if 2 <= len(t) <= 80]
+        if len(topics) < 3:
+            raise HandlerError(f"Need at least three topics of 2-80 characters; the longest was {longest} characters.")
         return {"output": {"topics": topics[:6], "source": "llm"}, "llm": _llm_metadata(response)}
-    except llm.LLMUnavailable as exc:
+    except (llm.LLMUnavailable, HandlerError) as exc:
+        _retry_first(exc, task)
         return {"output": {"topics": profile["topics"], "source": "deterministic", "fallback": True,
                            "reason": str(exc)[:200]}}
 
@@ -103,11 +119,11 @@ def handle_plan_coding(ctx: dict, _task: dict) -> dict:
     return {"output": {"problems": problems, "count": len(problems)}}
 
 
-def handle_gd_topics(ctx: dict, _task: dict) -> dict:
+def handle_gd_topics(ctx: dict, task: dict) -> dict:
     prompt = (
         f"Role: {ctx['campaign'].job_title}\nObjective: {ctx['objective']}\n"
         "Write three neutral, open group-discussion topics. Each must have trade-offs, no single right answer, "
-        "and must not ask candidates for personal disclosures."
+        "and must not ask candidates for personal disclosures." + _feedback(task)
     )
     try:
         raw, response = llm.chat_json(
@@ -126,7 +142,8 @@ def handle_gd_topics(ctx: dict, _task: dict) -> dict:
         if not valid:
             raise HandlerError("The model proposed no balanced topics.")
         return {"output": {"topics": valid[:3], "source": "llm"}, "llm": _llm_metadata(response)}
-    except llm.LLMUnavailable as exc:
+    except (llm.LLMUnavailable, HandlerError) as exc:
+        _retry_first(exc, task)
         fallback = gd.generate_topics(ctx["campaign"], count=3)
         return {"output": {"topics": [t["topic"] for t in fallback], "source": "deterministic",
                            "fallback": True, "reason": str(exc)[:200]}}
@@ -153,7 +170,7 @@ def handle_audit_security(ctx: dict, _task: dict) -> dict:
                        "status": "needs_human_review" if injection or forbidden else "passed"}}
 
 
-def handle_draft_communication(ctx: dict, _task: dict) -> dict:
+def handle_draft_communication(ctx: dict, task: dict) -> dict:
     prompt = (
         f"Campaign: {ctx['campaign'].job_title} at {ctx['campaign'].company_name}\n"
         f"Objective: {ctx['objective']}\n"
@@ -170,7 +187,8 @@ def handle_draft_communication(ctx: dict, _task: dict) -> dict:
         if not text:
             raise HandlerError("The model returned an empty draft.")
         return {"output": {"draft": text[:900], "source": "llm"}, "llm": _llm_metadata(response)}
-    except llm.LLMUnavailable as exc:
+    except (llm.LLMUnavailable, HandlerError) as exc:
+        _retry_first(exc, task)
         draft = (
             f"The {ctx['campaign'].job_title} process uses the assessment stages shown in your invitation. "
             "You will receive a separate email for each stage. Reply to this message if you need an adjustment."
@@ -391,8 +409,10 @@ def _safe_handler(ctx: dict, task: dict) -> dict:
     while attempts < 2:
         attempts += 1
         try:
-            out = handler(ctx, task)
+            out = handler(ctx, {**task, "feedback": last_error} if last_error else task)
             out.setdefault("output", {})
+            if last_error and out.get("llm") and not out["output"].get("fallback"):
+                out["output"]["self_corrected"] = {"rejected": last_error, "attempt": attempts}
             out["attempts"] = attempts
             out["latency_ms"] = round((time.perf_counter() - started) * 1000, 1)
             out["tool"] = task.get("tool")

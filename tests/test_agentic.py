@@ -325,3 +325,26 @@ def test_new_api_endpoints(client, hr):
     health = client.get("/api/health").json()
     assert health["sandbox"]["available"] is True
     assert health["llm"]["deterministic_fallback"] is True
+
+
+def test_rejected_model_answer_is_retried_with_feedback_then_falls_back(monkeypatch):
+    from types import SimpleNamespace
+    ctx = {"objective": "Hire a backend developer", "campaign": SimpleNamespace(job_title="Backend Developer")}
+    task = {"id": "technical_plan", "tool": "generate_topics", "agent": "question_generator"}
+    prompts: list[str] = []
+    good = {"topics": ["REST API design", "SQL joins", "Python debugging"]}
+    answers = [{"topics": ["x" * 200]}, good]
+
+    def fake(messages, **_k):
+        prompts.append(messages[-1]["content"])
+        return answers[len(prompts) - 1], llm.LLMResponse(text="", provider="fake", model="fake-1")
+
+    monkeypatch.setattr(workflow.llm, "chat_json", fake)
+    out = workflow._safe_handler(ctx, task)
+    assert out["attempts"] == 2 and out["output"]["topics"] == good["topics"]
+    assert "previous answer was rejected" in prompts[1] and "200 characters" in prompts[1]
+    assert out["output"]["self_corrected"]["attempt"] == 2
+    prompts.clear()
+    answers[:] = [{"topics": []}, {"topics": []}]
+    out = workflow._safe_handler(ctx, task)  # still invalid after feedback: labelled deterministic fallback
+    assert not out.get("error") and out["output"]["fallback"] is True and out["output"]["source"] == "deterministic"
