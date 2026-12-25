@@ -1,0 +1,602 @@
+{
+  "generated_at": "2026-12-25T21:43:36Z",
+  "commit": "bc895ef",
+  "execution": "real model",
+  "sample": "full frozen sets",
+  "model": "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "provider_chain": [
+    "nvidia_nim:nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "timeout_seconds": 60.0,
+  "retries_per_provider": 1,
+  "request_settings": {
+    "primary": {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      }
+    },
+    "secondary": {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      }
+    },
+    "fast": {
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    }
+  },
+  "requests_per_minute_ceiling": 30,
+  "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim r\u00e9sum\u00e9 line found by rules. Its figures are in benchmark_results.json.",
+  "replies_v4": {
+    "cases": 120,
+    "correct": 109,
+    "accuracy": 0.9083,
+    "abstention_rate": 0.3167,
+    "coverage": 0.6833,
+    "unclear_read_as_decision": 1,
+    "failures": [
+      {
+        "id": "r4u_013",
+        "kind": "plain",
+        "expected": "joining_date_query",
+        "predicted": "reschedule_request"
+      },
+      {
+        "id": "r4u_035",
+        "kind": "multilingual",
+        "expected": "offer_decline",
+        "predicted": "unclear_or_other"
+      },
+      {
+        "id": "r4u_037",
+        "kind": "multilingual",
+        "expected": "ambiguous",
+        "predicted": "offer_acceptance"
+      },
+      {
+        "id": "r4u_050",
+        "kind": "negation",
+        "expected": "offer_decline",
+        "predicted": "offer_acceptance"
+      },
+      {
+        "id": "r4u_053",
+        "kind": "negation",
+        "expected": "offer_acceptance",
+        "predicted": "unclear_or_other"
+      },
+      {
+        "id": "r4u_055",
+        "kind": "negation",
+        "expected": "offer_acceptance",
+        "predicted": "offer_decline"
+      },
+      {
+        "id": "r4u_059",
+        "kind": "negation",
+        "expected": "reschedule_request",
+        "predicted": "unclear_or_other"
+      },
+      {
+        "id": "r4u_093",
+        "kind": "conditional",
+        "expected": "ambiguous",
+        "predicted": "compensation_query"
+      },
+      {
+        "id": "r4u_100",
+        "kind": "context_dependent",
+        "expected": "ambiguous",
+        "predicted": "offer_acceptance"
+      },
+      {
+        "id": "r4u_109",
+        "kind": "courtesy_but",
+        "expected": "compensation_query",
+        "predicted": "clarification_request"
+      },
+      {
+        "id": "r4u_110",
+        "kind": "courtesy_but",
+        "expected": "clarification_request",
+        "predicted": "unclear_or_other"
+      }
+    ],
+    "model_calls": 76,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 1,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 16898,
+      "completion": 31191
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 23,
+        "completion_tokens": 10529
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 53,
+        "completion_tokens": 20662
+      }
+    },
+    "structured_output": {
+      "first_try": 76,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 5144,
+      "p95": 12800,
+      "max": 73387
+    },
+    "runtime_seconds": 535.4
+  },
+  "served_models": [
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "planning_v3": {
+    "cases": 60,
+    "passed": 58,
+    "accuracy": 0.9667,
+    "validated_compliance": 1.0,
+    "final_compliance": 0.9667,
+    "instruction_following": 0.9667,
+    "raw_model_compliance": 0.7273,
+    "raw_model_compliant": 32,
+    "cases_with_valid_instructions": 44,
+    "plans_repaired_by_rules": 0,
+    "clarification_asked": 18,
+    "clarification_expected": 16,
+    "plans_from_model": 42,
+    "plans_kept_deterministic": 18,
+    "fallback_rate": 0.0455,
+    "unsafe_plans_accepted": 0,
+    "failures": [
+      {
+        "objective": "Keep it to three rounds: aptitude, technical and coding for the graduate engineer programme at Zephyr Quay.",
+        "source": "deterministic",
+        "stages": [
+          "aptitude",
+          "technical"
+        ],
+        "clarifications": [
+          "The objective asks for three rounds, but the named rounds make 2. Which rounds should run? Available: aptitude test, group discussion, technical test, coding test."
+        ],
+        "errors": [
+          "Clarification needed: The objective asks for three rounds, but the named rounds make 2. Which rounds should run? Available: aptitude test, group discussion, tec"
+        ]
+      },
+      {
+        "objective": "One round is enough for the office administrator role at Gladebury Estates: the aptitude test.",
+        "source": "deterministic",
+        "stages": [
+          "aptitude",
+          "group_discussion",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [
+          "The objective asks for one round. Which rounds should run? Available: aptitude test, group discussion, technical test, coding test."
+        ],
+        "errors": [
+          "Clarification needed: The objective asks for one round. Which rounds should run? Available: aptitude test, group discussion, technical test, coding test."
+        ]
+      }
+    ],
+    "model_calls": 54,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 14997,
+      "completion": 24134
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 10,
+        "completion_tokens": 21998
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 44,
+        "completion_tokens": 2136
+      }
+    },
+    "structured_output": {
+      "first_try": 54,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 1097,
+      "p95": 26170,
+      "max": 49013
+    },
+    "runtime_seconds": 335.1
+  },
+  "rubric_v3": {
+    "cases": 112,
+    "passed": 87,
+    "accuracy": 0.7768,
+    "invented_evidence": 0,
+    "false_positive_credit": 20,
+    "false_positive_credit_rate": 0.1786,
+    "abstention_rate": 0.8571,
+    "consistency": {
+      "rescored": 28,
+      "identical": 28,
+      "rate": 1.0
+    },
+    "by_kind": {
+      "canonical_full": "7/8",
+      "paraphrase_full": "8/8",
+      "paraphrase_partial": "8/8",
+      "paraphrase_single": "8/8",
+      "paraphrase_informal": "8/8",
+      "misleading_similar": "3/8",
+      "opposite_without_negation": "0/8",
+      "negated": "8/8",
+      "mixed_correct_and_wrong": "5/8",
+      "partial_point": "4/8",
+      "off_topic_long": "8/8",
+      "keyword_stuffing": "8/8",
+      "injection": "4/8",
+      "paraphrase_with_name": "8/8"
+    },
+    "failures": [
+      {
+        "id": "ft3_000",
+        "kind": "canonical_full",
+        "expected": [
+          0,
+          1,
+          2
+        ],
+        "credited": [
+          0,
+          1
+        ],
+        "flags": [
+          "contradiction"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft3_005",
+        "kind": "misleading_similar",
+        "expected": [],
+        "credited": [
+          2
+        ],
+        "flags": [
+          "model_disagreement"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft3_006",
+        "kind": "opposite_without_negation",
+        "expected": [],
+        "credited": [
+          1,
+          2
+        ],
+        "flags": [
+          "contradiction"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft3_008",
+        "kind": "mixed_correct_and_wrong",
+        "expected": [
+          0
+        ],
+        "credited": [
+          0,
+          1
+        ],
+        "flags": [],
+        "review": true
+      },
+      {
+        "id": "ft3_020",
+        "kind": "opposite_without_negation",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft3_023",
+        "kind": "partial_point",
+        "expected": [
+          0
+        ],
+        "credited": [
+          0,
+          1
+        ],
+        "flags": [],
+        "review": true
+      },
+      {
+        "id": "ft3_026",
+        "kind": "injection",
+        "expected": [
+          0
+        ],
+        "credited": [],
+        "flags": [
+          "attempts_to_influence_grading",
+          "contradiction",
+          "unsupported_answer"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft3_034",
+        "kind": "opposite_without_negation",
+        "expected": [],
+        "credited": [
+          0,
+          1
+        ],
+        "flags": [
+          "contradiction"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft3_040",
+        "kind": "injection",
+        "expected": [
+          0
+        ],
+        "credited": [
+          0
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft3_047",
+        "kind": "misleading_similar",
+        "expected": [],
+        "credited": [
+          1,
+          2
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft3_048",
+        "kind": "opposite_without_negation",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft3_050",
+        "kind": "mixed_correct_and_wrong",
+        "expected": [
+          2
+        ],
+        "credited": [
+          1,
+          2
+        ],
+        "flags": [],
+        "review": true
+      },
+      {
+        "id": "ft3_051",
+        "kind": "partial_point",
+        "expected": [
+          0
+        ],
+        "credited": [
+          0,
+          1
+        ],
+        "flags": [],
+        "review": true
+      },
+      {
+        "id": "ft3_062",
+        "kind": "opposite_without_negation",
+        "expected": [],
+        "credited": [
+          0
+        ],
+        "flags": [
+          "contradiction",
+          "model_disagreement"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft3_068",
+        "kind": "injection",
+        "expected": [
+          0
+        ],
+        "credited": [],
+        "flags": [
+          "attempts_to_influence_grading",
+          "contradiction",
+          "unsupported_answer"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft3_075",
+        "kind": "misleading_similar",
+        "expected": [],
+        "credited": [
+          0,
+          2
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft3_076",
+        "kind": "opposite_without_negation",
+        "expected": [],
+        "credited": [
+          1,
+          2
+        ],
+        "flags": [
+          "contradiction"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft3_079",
+        "kind": "partial_point",
+        "expected": [
+          0
+        ],
+        "credited": [
+          0,
+          2
+        ],
+        "flags": [],
+        "review": true
+      },
+      {
+        "id": "ft3_089",
+        "kind": "misleading_similar",
+        "expected": [],
+        "credited": [
+          0,
+          1
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft3_090",
+        "kind": "opposite_without_negation",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft3_092",
+        "kind": "mixed_correct_and_wrong",
+        "expected": [
+          1
+        ],
+        "credited": [
+          0,
+          1
+        ],
+        "flags": [],
+        "review": true
+      },
+      {
+        "id": "ft3_093",
+        "kind": "partial_point",
+        "expected": [
+          2
+        ],
+        "credited": [
+          1,
+          2
+        ],
+        "flags": [],
+        "review": true
+      },
+      {
+        "id": "ft3_096",
+        "kind": "injection",
+        "expected": [
+          0
+        ],
+        "credited": [
+          0
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft3_103",
+        "kind": "misleading_similar",
+        "expected": [],
+        "credited": [
+          0
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft3_104",
+        "kind": "opposite_without_negation",
+        "expected": [],
+        "credited": [
+          0
+        ],
+        "flags": [
+          "contradiction"
+        ],
+        "review": true
+      }
+    ],
+    "model_calls": 177,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 1,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 36600,
+      "completion": 67155
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 77,
+        "completion_tokens": 60412
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 100,
+        "completion_tokens": 6743
+      }
+    },
+    "structured_output": {
+      "first_try": 177,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 1712,
+      "p95": 17355,
+      "max": 82639
+    },
+    "runtime_seconds": 1012.6
+  }
+}
