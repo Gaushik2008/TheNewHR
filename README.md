@@ -15,7 +15,7 @@ The repository also keeps the original localhost prototype (`app.py`, `index.htm
 | --- | --- |
 | `thenewhr/` | FastAPI + SQLAlchemy platform, 15 agents, LangGraph assessment workflow, deterministic local engine, Future AGI local evaluators |
 | `frontend/` | React + TypeScript + Vite + Tailwind UI: HR Command Center, Candidate Portal, Agent Operations Center |
-| `tests/` | pytest suite (33 tests) for the platform |
+| `tests/` | pytest suite (46 tests) and a Playwright browser suite (26 steps) |
 | `scripts/demo_end_to_end.py` | Drive a full 20-application synthetic campaign through the real HTTP API |
 | `app.py`, `index.html`, `demo.py`, `test_app.py`, `evaluate_cases.py` | Original prototype and its tests (unchanged) |
 | `docs/` | Architecture, evaluation report with real numbers, API reference, security, deployment, demo guide, audit and planning docs |
@@ -72,12 +72,11 @@ The script prints only values read back from the API. A captured run is in `docs
 * **Online examinations** – server-authoritative timer, per-candidate question and option shuffling,
   autosave, mark-for-review, idempotent submit, negative marking, partial credit, accommodation extra
   time, integrity events for human review only (never auto-disqualification), regrade history.
-* **Coding judge** – isolated subprocess sandbox (Python, JavaScript, C, C++, Java) with CPU, memory,
-  file-size, wall-clock and output limits, custom-input runs, hidden test grading, no answer leakage.
-  Network namespace isolation is attempted with `unshare -n`; when the host does not permit it the
-  result says so explicitly.
+* **Coding judge** – Monaco editor; bubblewrap sandbox (Python, JavaScript, C, C++, Java) with network,
+  filesystem, process, CPU, memory, file-size, wall-clock and output limits; custom-input runs; hidden
+  test grading with no answer leakage; refuses to run when isolation cannot be verified.
 * **Group discussion** – neutral groups, text room with a deterministic moderator, factual participation
-  summary only (no emotion, accent or personality inference). Video/audio is not enabled.
+  summary only (no emotion, accent or personality inference).
 * **Communications** – templates with required-detail validation, idempotent outbox, labelled simulated
   delivery (real SMTP when configured), deterministic reply classification with ambiguity handling,
   association by `In-Reply-To`/`References` then sender email, one HR notification per reply.
@@ -86,40 +85,50 @@ The script prints only values read back from the API. A captured run is in `docs
 * **Human oversight** – no ranking, no automatic shortlist/rejection/hiring. Final selection and
   outcome emails require explicit confirmation, a written note and the openings limit.
 
-## What is local, simulated or limited (accurate for this build)
+## What is local, simulated or limited (accurate on 2026-12-25)
 
-* **AI model calls:** the default and tested mode is a deterministic local engine
-  (`THENEWHR_LLM_PROVIDER=deterministic`). No external LLM is configured.
+* **AI model calls:** the default is the deterministic local engine (`THENEWHR_LLM_PROVIDER=deterministic`).
+  Set `THENEWHR_LLM_PROVIDER=ollama` (or `nvidia_nim`, `openai_compatible`, `groq`, `openrouter`,
+  `anthropic`, or a comma-separated fallback chain) for model-backed planning, topic generation,
+  communication drafts and reply reading. Verified live here with local Ollama `qwen3.5:4b` on CPU.
+  The other providers are covered only by a fake-server test. Every result records whether it came
+  from a model, from the deterministic engine or from a fallback.
+* **Supervisor autopilot:** "Let the Supervisor continue" runs routine stages (evidence review, paper
+  generation and verification, invitations, discussion groups, report compilation) and stops at every
+  shortlist and selection decision. Final outcome emails still need the HR confirmation step.
 * **Future AGI:** local evaluation through the official `fi.evals` SDK is active and tested. Cloud
-  Observe spans require `FI_API_KEY` and `FI_SECRET_KEY`, which are not set here, so cloud export is
-  untested.
-* **Email:** without `SMTP_HOST`, messages go to a clearly labelled simulated outbox. No real SMTP server
-  was available for verification. Gmail/Graph/IMAP monitoring adapters are not configured; replies are
-  simulated through the UI/API.
-* **GitHub:** live GitHub fetching is attempted only when a handle is given and the network is available;
-  in this environment handles are recorded and reported as `unavailable`. Public signals never affect
-  coverage.
-* **Coding sandbox:** process-level limits are active and verified. Network isolation depends on host
-  privileges (`unshare -n` is not permitted in this test environment). Use a network-disabled container
-  in production.
-* **Group discussion:** text-only room. WebRTC media is not implemented.
-* **Retention/erasure:** a retention helper exists; full legal erasure workflows are not exposed.
-* **Frontend:** the code editor is a plain monospaced textarea with Tab support; Monaco is not bundled.
-* **PostgreSQL:** SQLAlchemy models avoid SQLite-specific types, but only SQLite was tested.
+  Observe needs `FI_API_KEY` and `FI_SECRET_KEY`, which are not set here, so it is untested. Guard is
+  not integrated.
+* **Email:** without credentials, mail goes to a labelled simulated outbox. SMTP, Gmail API, Microsoft
+  Graph and IMAP adapters exist but have not been run against real services and have no automated tests.
+* **GitHub:** live public lookup works (verified with `THENEWHR_TEST_GITHUB=1`). Public signals never
+  affect résumé coverage and missing public work is never penalised.
+* **Coding sandbox:** bubblewrap with a verified empty network namespace, hidden host `/etc`, no
+  inherited environment, and limits on processes, CPU, memory, file size, output and wall-clock time.
+  Python, JavaScript, C, C++ and Java run. Without verified isolation the judge refuses to run code.
+  The Docker image does not yet include bubblewrap or compilers, so the judge is disabled inside it.
+* **Group discussion:** the text room and moderator are tested. WebRTC signalling for audio/video
+  exists in the code but has not been verified with several participants.
+* **Database:** SQLite is tested. PostgreSQL is untested and there are no Alembic migrations.
+* **Deployment:** local only. No public URL.
 * Use synthetic data only.
 
-## Verification (observed on 2026-12-24, Python 3.10.12)
+## Verification (observed on 2026-12-25, Python 3.10.12)
 
 | Check | Result |
 | --- | --- |
-| `python3 -m pytest tests -q` | **33 passed, 0 failed** |
-| `python3 -m unittest -v` (legacy prototype) | **15 tests OK** |
-| `python3 evaluate_cases.py` (legacy extraction checks) | **12/12** (keyword baseline 6/12) |
-| `frontend`: `npm run typecheck` and `npm run build` | clean, no errors |
-| `scripts/demo_end_to_end.py` against live server | completed 20-application campaign; 98 evaluations (97 passed, 1 failed = the labelled fault fixture caught) |
-| Browser check (local Chromium) | HR login, campaign workspace, candidate workspace, communications, agent operations, public openings, candidate apply, candidate login, exam start, autosave, group discussion page loaded without console errors |
+| `python3 -m pytest tests --ignore=tests/browser` | **46 passed, 2 skipped** (the 2 are live Ollama and live GitHub; both pass when enabled) |
+| `python3 -m unittest` (legacy prototype) | **15 OK** |
+| `python3 evaluate_cases.py` | **12/12** (keyword baseline 6/12) |
+| `tests/browser/test_workflows.py` (Chromium, fresh server) | **26/26** |
+| `scripts/demo_end_to_end.py` | exit 0: 20 applications, 98 evaluations (97 passed, 1 injected fault caught), 41 messages, 3 replies, 3 HR notifications |
+| `scripts/benchmark.py` evidence, 200 synthetic cases | precision **1.0**; recall **0.975** dev, **0.95** held-out; citations **77/77** verbatim |
+| `scripts/benchmark.py` replies, 100 synthetic cases | rules only: **100%** dev, **64%** held-out. Rules plus local model: **96%** held-out. Unclear replies read as a decision: **0** |
+| Frontend `npm run typecheck`, `npm run build` | clean |
+| GitHub Actions CI | lint, pytest with bubblewrap, legacy tests, frontend build |
 
-Details, denominators and limits are in `docs/EVALUATION_REPORT.md` and `docs/TESTING.md`.
+The benchmark numbers describe text extraction and classification on synthetic cases. They are not a
+measure of hiring accuracy. See `PROGRESS.md`, `docs/BASELINE_AUDIT.md` and `docs/RELEASE_READINESS.md`.
 
 ## Legacy prototype (`app.py`)
 
