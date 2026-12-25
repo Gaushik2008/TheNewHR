@@ -34,6 +34,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+import httpx
+
 from .config import settings
 
 MAX_OUTPUT_BYTES = 64 * 1024
@@ -164,7 +166,7 @@ def _docker_works() -> bool:
 
 
 @lru_cache(maxsize=1)
-def isolation_status() -> dict:
+def _local_status() -> dict:
     """Verified isolation capabilities for this host. Cached for the process lifetime."""
     runtime = settings.sandbox_runtime
     bwrap_ok = runtime in {"auto", "bwrap"} and _bwrap_works()
@@ -196,6 +198,9 @@ def isolation_status() -> dict:
 
 
 def available_languages() -> dict[str, bool]:
+    if settings.judge_url:
+        status = isolation_status()
+        return {name: bool(status.get("available") and status.get("languages", {}).get(name)) for name in LANGUAGE_SPECS}
     tools = _which_all()
     available = {name: bool(tool) for name, tool in tools.items()}
     if not isolation_status()["available"]:
@@ -382,6 +387,14 @@ def _tool_present(language: str) -> str:
 
 def run_code(language: str, code: str, *, stdin: str = "", timeout: float | None = None,
              memory_mb: int | None = None, custom_input: str | None = None) -> ExecutionResult:
+    """Run untrusted code in the judge worker when one is configured, otherwise in the local sandbox."""
+    if settings.judge_url:
+        return _run_remote(language, code, stdin if custom_input is None else custom_input, timeout, memory_mb)
+    return _run_local(language, code, stdin=stdin, timeout=timeout, memory_mb=memory_mb, custom_input=custom_input)
+
+
+def _run_local(language: str, code: str, *, stdin: str = "", timeout: float | None = None,
+               memory_mb: int | None = None, custom_input: str | None = None) -> ExecutionResult:
     """Compile and run untrusted code inside verified isolation, or refuse."""
     language = (language or "").lower().strip()
     if language not in LANGUAGE_SPECS:
@@ -423,5 +436,56 @@ def run_code(language: str, code: str, *, stdin: str = "", timeout: float | None
         return result
 
 
+def local_summary() -> dict:
+    return {**_local_status(), "languages": {name: bool(path) for name, path in _which_all().items()}}
+
+
 def isolation_summary() -> dict:
-    return {**isolation_status(), "languages": {name: bool(path) for name, path in _which_all().items()}}
+    return isolation_status() if settings.judge_url else local_summary()
+
+
+# ---------------------------------------------------------------------------
+# Remote judge worker: the application never executes candidate code itself.
+# ---------------------------------------------------------------------------
+_remote_cache: dict = {"at": 0.0, "status": None}
+_UNREACHABLE = {
+    "runtime_requested": "remote_worker", "mode": "none", "available": False, "network_isolated": False,
+    "filesystem_isolated": False, "policy": "strict", "fail_closed": True, "languages": {},
+}
+
+
+def _judge_headers() -> dict:
+    return {"Authorization": f"Bearer {settings.judge_token}"}
+
+
+def _remote_status() -> dict:
+    """Isolation as verified by the worker itself. Cached for 15 s; unreachable means unavailable."""
+    if _remote_cache["status"] is not None and time.monotonic() - _remote_cache["at"] < 15:
+        return _remote_cache["status"]
+    try:
+        response = httpx.get(settings.judge_url + "/status", headers=_judge_headers(), timeout=5)
+        response.raise_for_status()
+        status = {**response.json(), "mode": "remote_worker:" + str(response.json().get("mode")), "worker": settings.judge_url}
+    except Exception as exc:
+        status = {**_UNREACHABLE, "detail": f"Judge worker is unreachable ({type(exc).__name__}). Code execution is refused."}
+    _remote_cache.update(at=time.monotonic(), status=status)
+    return status
+
+
+def isolation_status() -> dict:
+    return _remote_status() if settings.judge_url else _local_status()
+
+
+def _run_remote(language: str, code: str, stdin: str, timeout: float | None, memory_mb: int | None) -> ExecutionResult:
+    payload = {"language": language, "code": code, "stdin": stdin or "", "timeout": timeout, "memory_mb": memory_mb}
+    try:
+        response = httpx.post(settings.judge_url + "/run", json=payload, headers=_judge_headers(),
+                              timeout=(timeout or settings.sandbox_timeout_seconds) + 45)
+        response.raise_for_status()
+        data = response.json()
+        return ExecutionResult(**{k: v for k, v in data.items() if k in ExecutionResult.__dataclass_fields__})
+    except Exception as exc:  # fail closed: never fall back to running the code in this process
+        _remote_cache["status"] = None
+        return ExecutionResult(status="unavailable", language=language, isolation="none",
+                               error=f"Code execution is blocked: the judge worker did not answer ({type(exc).__name__}). "
+                                     "No insecure fallback is used.")

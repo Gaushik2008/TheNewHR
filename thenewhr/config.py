@@ -128,6 +128,15 @@ class Settings:
         return float(os.getenv("GITHUB_TIMEOUT", "10"))
 
     @property
+    def judge_url(self) -> str:
+        """Base URL of the dedicated judge worker. When set, this process never executes candidate code."""
+        return os.getenv("THENEWHR_JUDGE_URL", "").rstrip("/")
+
+    @property
+    def judge_token(self) -> str:
+        return os.getenv("THENEWHR_JUDGE_TOKEN", "")
+
+    @property
     def sandbox_policy(self) -> str:
         """strict (default): refuse to execute without verified isolation. permissive: local dev only."""
         return os.getenv("THENEWHR_SANDBOX_POLICY", "strict").lower()
@@ -221,6 +230,31 @@ class Settings:
     def demo_mode(self) -> bool:
         # Demo accounts are never seeded in production unless explicitly requested.
         return _bool("THENEWHR_DEMO_MODE", os.getenv("THENEWHR_ENV", "development").lower() != "production")
+
+
+def production_config_errors(env: dict | None = None) -> list[str]:
+    """Reasons this configuration must not serve production traffic. Empty outside production."""
+    env = os.environ if env is None else env
+    if env.get("THENEWHR_ENV", "development").lower() != "production":
+        return []
+    errors = []
+    secret = env.get("THENEWHR_JWT_SECRET", "")
+    if len(secret) < 32 or secret.startswith("replace-with"):
+        errors.append("THENEWHR_JWT_SECRET must be set to a random value of at least 32 characters.")
+    if env.get("THENEWHR_DEMO_MODE", "0").lower() in {"1", "true", "yes"}:
+        errors.append("THENEWHR_DEMO_MODE must be off: it seeds accounts with a published password.")
+    if not env.get("THENEWHR_DB_URL", "").startswith("postgresql"):
+        errors.append("THENEWHR_DB_URL must point to PostgreSQL.")
+    if "thenewhr-local-only" in env.get("THENEWHR_DB_URL", ""):
+        errors.append("The database password is the published local default.")
+    if not env.get("THENEWHR_JUDGE_URL"):
+        errors.append("THENEWHR_JUDGE_URL must be set so candidate code runs in the judge worker, not in this process.")
+    token = env.get("THENEWHR_JUDGE_TOKEN", "")
+    if len(token) < 32 or "change-me" in token:
+        errors.append("THENEWHR_JUDGE_TOKEN must be a random value of at least 32 characters.")
+    if env.get("THENEWHR_SANDBOX_POLICY", "strict").lower() != "strict":
+        errors.append("THENEWHR_SANDBOX_POLICY must be strict.")
+    return errors
 
 
 settings = Settings()

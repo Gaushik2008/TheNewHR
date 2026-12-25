@@ -237,3 +237,17 @@ def test_candidate_data_erasure_removes_personal_data_and_blocks_sign_in(client,
     assert login.status_code == 401
     other_org = client.post("/api/candidates/cand_does_not_exist/erase", json={"confirm": True, "reason": "x reason"}, headers=H)
     assert other_org.status_code == 404
+
+
+def test_production_refuses_demo_and_default_configuration():
+    from thenewhr.config import production_config_errors
+    assert production_config_errors({"THENEWHR_ENV": "development"}) == []
+    compose_defaults = {"THENEWHR_ENV": "production", "THENEWHR_DEMO_MODE": "1", "THENEWHR_JWT_SECRET": "",
+                        "THENEWHR_DB_URL": "postgresql+psycopg://thenewhr:thenewhr-local-only@db/thenewhr",
+                        "THENEWHR_JUDGE_URL": "http://judge:8090", "THENEWHR_JUDGE_TOKEN": "local-only-judge-token-change-me"}
+    assert len(production_config_errors(compose_defaults)) == 4  # secret, demo mode, default password, default token
+    good = {"THENEWHR_ENV": "production", "THENEWHR_JWT_SECRET": "x" * 40, "THENEWHR_JUDGE_TOKEN": "y" * 40,
+            "THENEWHR_DB_URL": "postgresql+psycopg://u:strong@db/thenewhr", "THENEWHR_JUDGE_URL": "http://judge:8090"}
+    assert production_config_errors(good) == []
+    assert any("PostgreSQL" in e for e in production_config_errors({**good, "THENEWHR_DB_URL": "sqlite:///x"}))
+    assert any("judge worker" in e for e in production_config_errors({**good, "THENEWHR_JUDGE_URL": ""}))

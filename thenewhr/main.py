@@ -22,6 +22,7 @@ from . import comms, email_providers, evalsuite, exams, gd, github as github_cli
 from .config import settings
 from .db import SessionLocal, get_db, init_db
 from .documents import parse_document, safe_extract_zip
+from .config import production_config_errors
 from .evaluation import FI_EVALS_AVAILABLE, guard_scan
 from .models import (
     AgentRun, AgentTask, Application, AssessmentBlueprint, AssessmentResult, Campaign, Candidate, DiscussionGroup, DiscussionMember, DiscussionSession, EmailMessage, EmailThread,
@@ -39,6 +40,9 @@ app = FastAPI(title="TheNewHR API", version="0.2.0", docs_url="/api/docs", opena
 
 @app.on_event("startup")
 def _startup() -> None:
+    problems = production_config_errors()
+    if problems:  # refuse to start rather than run production with demo or default settings
+        raise RuntimeError("Unsafe production configuration: " + " ".join(problems))
     init_db()
     if settings.demo_mode:
         from .seed import ensure_demo_users

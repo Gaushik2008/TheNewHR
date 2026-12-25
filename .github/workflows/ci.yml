@@ -53,28 +53,46 @@ jobs:
       - run: alembic upgrade head && alembic check
       - run: python -m pytest tests -q --ignore=tests/browser --deselect tests/test_migrations.py
 
-  docker:
+  compose:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t thenewhr:ci .
-      - name: Run the container and check health and sandbox isolation
+      - name: Start the full stack (app, PostgreSQL, judge worker)
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          docker run -d --name app -p 8080:8080 -e THENEWHR_DEMO_MODE=1 \
-            --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
-            --security-opt systempaths=unconfined thenewhr:ci
-          for i in $(seq 40); do curl -sf http://127.0.0.1:8080/api/live && break; sleep 2; done
+          docker compose up -d --build
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8080/api/live && break; sleep 2; done
+      - name: Health, isolation and service boundaries
+        run: |
           curl -sf http://127.0.0.1:8080/api/health | tee health.json
           python3 - <<'PY'
           import json
           h = json.load(open("health.json"))
+          assert h["sandbox"]["mode"] == "remote_worker:bwrap", h["sandbox"]
           assert h["sandbox"]["available"] and h["sandbox"]["network_isolated"], h["sandbox"]
           assert all(h["sandbox_languages"].values()), h["sandbox_languages"]
           PY
-          docker exec app python scripts/benchmark.py
+          # The application container runs with default container security.
+          test "$(docker inspect -f '{{.HostConfig.SecurityOpt}}' "$(docker compose ps -q app)")" = "[]"
+          # The judge holds no database URL or application secret, and cannot reach the database or the internet.
+          ! docker compose exec -T judge env | grep -E "THENEWHR_DB|JWT|FI_|SMTP|POSTGRES"
+          ! docker compose exec -T judge python -c "import socket; socket.create_connection(('db', 5432), 3)"
+          ! docker compose exec -T judge python -c "import socket; socket.create_connection(('1.1.1.1', 443), 3)"
+      - name: Full recruitment workflow through the stack
+        run: docker compose exec -T app python scripts/demo_end_to_end.py --base-url http://127.0.0.1:8080
+      - name: Benchmark inside the stack (code runs in the judge worker)
+        run: docker compose exec -T app python scripts/benchmark.py
+      - name: Restart recovery and persistent storage
+        run: |
+          before=$(docker compose exec -T db psql -U thenewhr -tAc "select count(*) from applications")
+          docker compose restart db app judge
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8080/api/health > /dev/null && break; sleep 2; done
+          after=$(docker compose exec -T db psql -U thenewhr -tAc "select count(*) from applications")
+          echo "applications before=$before after=$after"
+          test "$before" = "$after" && test "$before" -ge 20
+          curl -sf http://127.0.0.1:8080/api/health | python3 -c "import json,sys; assert json.load(sys.stdin)['sandbox']['available']"
       - if: always()
-        run: docker logs app | tail -50
+        run: docker compose logs --tail 60
 
   frontend:
     runs-on: ubuntu-latest

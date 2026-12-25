@@ -1,4 +1,5 @@
-# Local demonstration stack: app + PostgreSQL. Synthetic demo accounts are enabled here on purpose.
+# Full local stack: app (API + built frontend), PostgreSQL, and the judge worker.
+# Synthetic demo accounts are enabled here on purpose. Set real secrets in .env for anything else.
 services:
   db:
     image: postgres:16-alpine
@@ -13,31 +14,55 @@ services:
       interval: 5s
       retries: 10
 
+  # The only service that executes candidate code. It has no database URL and no application
+  # secrets, and sits on an internal network with no route to the database or the internet.
+  judge:
+    build: .
+    command: ["python", "-m", "uvicorn", "thenewhr.judge_service:app", "--host", "0.0.0.0", "--port", "8090"]
+    environment:
+      THENEWHR_JUDGE_TOKEN: "${THENEWHR_JUDGE_TOKEN:-local-only-judge-token-change-me}"
+    networks: [judge_net]
+    # bubblewrap needs user namespaces and a fresh /proc; these relaxations apply to this container only.
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/live', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      retries: 12
+
   app:
     build: .
     depends_on:
       db:
         condition: service_healthy
+      judge:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
+    networks: [default, judge_net]
     environment:
       THENEWHR_ENV: "${THENEWHR_ENV:-development}"
       THENEWHR_DEMO_MODE: "${THENEWHR_DEMO_MODE:-1}"
       THENEWHR_DB_URL: "postgresql+psycopg://thenewhr:${POSTGRES_PASSWORD:-thenewhr-local-only}@db:5432/thenewhr"
       THENEWHR_JWT_SECRET: "${THENEWHR_JWT_SECRET:-}"
+      THENEWHR_JUDGE_URL: "http://judge:8090"
+      THENEWHR_JUDGE_TOKEN: "${THENEWHR_JUDGE_TOKEN:-local-only-judge-token-change-me}"
       THENEWHR_LLM_PROVIDER: "${THENEWHR_LLM_PROVIDER:-deterministic}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
       FI_API_KEY: "${FI_API_KEY:-}"
       FI_SECRET_KEY: "${FI_SECRET_KEY:-}"
       SMTP_HOST: "${SMTP_HOST:-}"
       SMTP_PORT: "${SMTP_PORT:-465}"
       SMTP_USER: "${SMTP_USER:-}"
       SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
-    # bubblewrap needs to create user namespaces for the coding sandbox. Without these two options the
-    # judge detects that isolation is unavailable and refuses to run code (it never runs code unisolated).
-    security_opt:
-      - seccomp=unconfined
-      - apparmor=unconfined
-      - systempaths=unconfined  # bubblewrap mounts a fresh /proc for the sandbox
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # optional local model on the host
+
+networks:
+  judge_net:
+    internal: true
 
 volumes:
   thenewhr_pg:
