@@ -1,0 +1,230 @@
+{
+  "360px login": {
+    "violations": [],
+    "passes": 20,
+    "horizontal_overflow_px": 0,
+    "heading": "TheNewHR"
+  },
+  "360px portal/openings": {
+    "violations": [],
+    "passes": 17,
+    "horizontal_overflow_px": 0,
+    "heading": "Open roles"
+  },
+  "360px hr/overview": {
+    "violations": [],
+    "passes": 23,
+    "horizontal_overflow_px": 0,
+    "heading": "Overview"
+  },
+  "360px hr/campaigns": {
+    "violations": [],
+    "passes": 23,
+    "horizontal_overflow_px": 0,
+    "heading": "Campaigns"
+  },
+  "360px hr/candidates": {
+    "violations": [],
+    "passes": 25,
+    "horizontal_overflow_px": 0,
+    "heading": "Candidates"
+  },
+  "360px hr/assessments": {
+    "violations": [],
+    "passes": 23,
+    "horizontal_overflow_px": 0,
+    "heading": "Assessment studio"
+  },
+  "360px hr/communications": {
+    "violations": [],
+    "passes": 25,
+    "horizontal_overflow_px": 0,
+    "heading": "Communication center"
+  },
+  "360px hr/agents": {
+    "violations": [],
+    "passes": 26,
+    "horizontal_overflow_px": 0,
+    "heading": "Agent Operations Center"
+  },
+  "360px hr/evaluations": {
+    "violations": [],
+    "passes": 28,
+    "horizontal_overflow_px": 0,
+    "heading": "Evaluation dashboard"
+  },
+  "360px hr/workspace": {
+    "violations": [],
+    "passes": 23,
+    "horizontal_overflow_px": 0,
+    "heading": "Supervisor plan"
+  },
+  "360px hr/settings": {
+    "violations": [],
+    "passes": 22,
+    "horizontal_overflow_px": 0,
+    "heading": "Settings & system status"
+  },
+  "360px hr/campaigns/:id": {
+    "violations": [],
+    "passes": 27,
+    "horizontal_overflow_px": 0,
+    "heading": "Software Developer"
+  },
+  "360px portal dashboard": {
+    "violations": [],
+    "passes": 17,
+    "horizontal_overflow_px": 0,
+    "heading": "Welcome, Access Check"
+  },
+  "768px login": {
+    "violations": [],
+    "passes": 20,
+    "horizontal_overflow_px": 0,
+    "heading": "TheNewHR"
+  },
+  "768px portal/openings": {
+    "violations": [],
+    "passes": 17,
+    "horizontal_overflow_px": 0,
+    "heading": "Open roles"
+  },
+  "768px hr/overview": {
+    "violations": [],
+    "passes": 23,
+    "horizontal_overflow_px": 0,
+    "heading": "Overview"
+  },
+  "768px hr/campaigns": {
+    "violations": [],
+    "passes": 23,
+    "horizontal_overflow_px": 0,
+    "heading": "Campaigns"
+  },
+  "768px hr/candidates": {
+    "violations": [],
+    "passes": 25,
+    "horizontal_overflow_px": 0,
+    "heading": "Candidates"
+  },
+  "768px portal dashboard": {
+    "violations": [],
+    "passes": 17,
+    "horizontal_overflow_px": 0,
+    "heading": "Welcome, Access Check"
+  },
+  "1280px login": {
+    "violations": [],
+    "passes": 20,
+    "horizontal_overflow_px": 0,
+    "heading": "TheNewHR"
+  },
+  "1280px portal/openings": {
+    "violations": [],
+    "passes": 17,
+    "horizontal_overflow_px": 0,
+    "heading": "Open roles"
+  },
+  "1280px hr/overview": {
+    "violations": [],
+    "passes": 22,
+    "horizontal_overflow_px": 0,
+    "heading": "Overview"
+  },
+  "1280px hr/campaigns": {
+    "violations": [],
+    "passes": 22,
+    "horizontal_overflow_px": 0,
+    "heading": "Campaigns"
+  },
+  "1280px hr/candidates": {
+    "violations": [],
+    "passes": 24,
+    "horizontal_overflow_px": 0,
+    "heading": "Candidates"
+  },
+  "1280px hr/assessments": {
+    "violations": [],
+    "passes": 22,
+    "horizontal_overflow_px": 0,
+    "heading": "Assessment studio"
+  },
+  "1280px hr/communications": {
+    "violations": [],
+    "passes": 24,
+    "horizontal_overflow_px": 0,
+    "heading": "Communication center"
+  },
+  "1280px hr/agents": {
+    "violations": [],
+    "passes": 26,
+    "horizontal_overflow_px": 0,
+    "heading": "Agent Operations Center"
+  },
+  "1280px hr/evaluations": {
+    "violations": [],
+    "passes": 27,
+    "horizontal_overflow_px": 0,
+    "heading": "Evaluation dashboard"
+  },
+  "1280px hr/workspace": {
+    "violations": [],
+    "passes": 23,
+    "horizontal_overflow_px": 0,
+    "heading": "Supervisor plan"
+  },
+  "1280px hr/settings": {
+    "violations": [],
+    "passes": 21,
+    "horizontal_overflow_px": 0,
+    "heading": "Settings & system status"
+  },
+  "1280px hr/campaigns/:id": {
+    "violations": [],
+    "passes": 26,
+    "horizontal_overflow_px": 0,
+    "heading": "Software Developer"
+  },
+  "1280px portal dashboard": {
+    "violations": [],
+    "passes": 17,
+    "horizontal_overflow_px": 0,
+    "heading": "Welcome, Access Check"
+  },
+  "1920px login": {
+    "violations": [],
+    "passes": 20,
+    "horizontal_overflow_px": 0,
+    "heading": "TheNewHR"
+  },
+  "1920px portal/openings": {
+    "violations": [],
+    "passes": 17,
+    "horizontal_overflow_px": 0,
+    "heading": "Open roles"
+  },
+  "1920px hr/overview": {
+    "violations": [],
+    "passes": 22,
+    "horizontal_overflow_px": 0,
+    "heading": "Overview"
+  },
+  "1920px hr/campaigns": {
+    "violations": [],
+    "passes": 22,
+    "horizontal_overflow_px": 0,
+    "heading": "Campaigns"
+  },
+  "1920px hr/candidates": {
+    "violations": [],
+    "passes": 24,
+    "horizontal_overflow_px": 0,
+    "heading": "Candidates"
+  },
+  "1920px portal dashboard": {
+    "violations": [],
+    "passes": 17,
+    "horizontal_overflow_px": 0,
+    "heading": "Welcome, Access Check"
+  }
+}

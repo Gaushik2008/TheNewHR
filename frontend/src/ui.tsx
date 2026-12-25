@@ -19,7 +19,7 @@ export function Card({ title, actions, children, className = '' }: { title?: Rea
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
-      <div className="p-4">{children}</div>
+      <div className="min-w-0 p-4">{children}</div>
     </section>
   );
 }

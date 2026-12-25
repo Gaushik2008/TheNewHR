@@ -25,7 +25,7 @@ export function HrApp({ me, route, navigate, onLogout }: { me: any; route: strin
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-neutral-200 bg-white">
         <div className="mx-auto flex max-w-[1500px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
-          <button className="flex items-center gap-2 text-left" onClick={() => navigate('hr/overview')} aria-label="TheNewHR home">
+          <button className="flex items-center gap-2 text-left" onClick={() => navigate('hr/overview')}>
             <span className="inline-block h-5 w-5 rounded-sm bg-blue-700" aria-hidden="true" />
             <span className="text-[15px] font-semibold tracking-tight">TheNewHR</span>
             <span className="hidden text-[12px] text-neutral-500 sm:inline">HR Command Center</span>
@@ -33,7 +33,7 @@ export function HrApp({ me, route, navigate, onLogout }: { me: any; route: strin
           <div className="ml-auto flex flex-wrap items-center gap-2 text-[12px]">
             <Badge tone={frontend.smtp_live ? 'badge-green' : 'badge-amber'}>{frontend.smtp_live ? 'SMTP live' : 'Local outbox (simulated)'}</Badge>
             <Badge tone={frontend.future_agi_observe ? 'badge-green' : 'badge-blue'}>{frontend.future_agi_observe ? 'Future AGI Observe on' : 'Future AGI local evaluation'}</Badge>
-            <span className="text-neutral-600">{me.name} <span className="text-neutral-400">({me.role.replace('_', ' ')})</span></span>
+            <span className="text-neutral-600">{me.name} <span className="text-neutral-600">({me.role.replace('_', ' ')})</span></span>
             <button className="btn" onClick={onLogout}>Sign out</button>
           </div>
           <nav aria-label="Primary" className="-mx-1 flex w-full gap-1 overflow-x-auto pb-0.5">
@@ -88,9 +88,9 @@ function CampaignSelect({ value, onChange, allowAll = false }: { value: string; 
     if (!value && campaigns.length && !allowAll) onChange(campaigns[0].id);
   }, [campaigns, value, allowAll, onChange]);
   return (
-    <label className="flex items-center gap-2 text-[12.5px] text-neutral-600">
+    <label className="flex min-w-0 max-w-full items-center gap-2 text-[12.5px] text-neutral-600">
       Campaign
-      <select className="input !w-auto min-w-[220px]" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Select campaign">
+      <select className="input !w-auto min-w-0 max-w-[calc(100vw-8rem)] sm:max-w-full sm:min-w-[220px]" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Select campaign">
         {allowAll && <option value="">All campaigns</option>}
         {campaigns.map((c: any) => (
           <option key={c.id} value={c.id}>{c.job_title} · {c.company_name} ({label(c.state)})</option>
@@ -125,7 +125,7 @@ function OverviewPage({ navigate }: { navigate: (p: string) => void }) {
           {data.active_campaigns.length === 0 ? (
             <Empty title="No active campaigns">Create a campaign from a natural-language objective in Campaigns.</Empty>
           ) : (
-            <table className="w-full">
+            <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content"><table className="w-full">
               <thead><tr><th className="th">Role</th><th className="th">State</th><th className="th">Applications</th><th className="th">Openings</th><th className="th">Replies</th><th className="th" /></tr></thead>
               <tbody>
                 {data.active_campaigns.map((c: any) => (
@@ -139,12 +139,12 @@ function OverviewPage({ navigate }: { navigate: (p: string) => void }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </Card>
         <Card title="Recent agent runs">
           {data.recent_runs.length === 0 ? <Empty title="No agent runs yet" /> : (
-            <table className="w-full">
+            <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content"><table className="w-full">
               <thead><tr><th className="th">Trigger</th><th className="th">Status</th><th className="th">Started</th><th className="th">Finished</th></tr></thead>
               <tbody>
                 {data.recent_runs.map((r: any) => (
@@ -156,7 +156,7 @@ function OverviewPage({ navigate }: { navigate: (p: string) => void }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
           <div className="mt-3 text-[12px] text-neutral-500">Agent activity comes from the database. Open a campaign to see the full execution trace in Agent Operations.</div>
         </Card>
@@ -248,7 +248,7 @@ function CampaignsPage({ navigate }: { navigate: (p: string) => void }) {
         {list.isLoading ? <Loading /> : (list.data?.campaigns || []).length === 0 ? (
           <Empty title="No campaigns yet">Use New campaign to convert a recruitment objective into an editable plan.</Empty>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
             <table className="w-full min-w-[720px]">
               <thead><tr><th className="th">Campaign</th><th className="th">Role</th><th className="th">State</th><th className="th">Openings</th><th className="th">Deadline</th><th className="th">Created</th><th className="th" /></tr></thead>
               <tbody>
@@ -535,7 +535,7 @@ function CampaignCandidatesTable({ campaignId, navigate }: { campaignId: string;
   const apps = data?.applications || [];
   if (apps.length === 0) return null;
   return (
-    <div className="overflow-x-auto">
+    <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
       <table className="w-full min-w-[680px]">
         <thead><tr><th className="th">Reference</th><th className="th">Candidate</th><th className="th">Status</th><th className="th">Evidence</th><th className="th">Assessments</th><th className="th" /></tr></thead>
         <tbody>
@@ -609,7 +609,7 @@ function ExceptionsPanel({ campaignId }: { campaignId: string }) {
   return (
     <Card title="Pending exceptions">
       {items.length === 0 ? <Empty title="No exceptions" /> : (
-        <table className="w-full">
+        <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content"><table className="w-full">
           <thead><tr><th className="th">Type</th><th className="th">Reference</th><th className="th">Detail</th></tr></thead>
           <tbody>
             {items.map((e: any, i: number) => (
@@ -620,7 +620,7 @@ function ExceptionsPanel({ campaignId }: { campaignId: string }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </Card>
   );
@@ -644,7 +644,7 @@ function CandidatesPage({ navigate }: { navigate: (p: string) => void }) {
       </PageHead>
       <Card>
         {!campaignId ? <Empty title="Select a campaign" /> : isLoading ? <Loading /> : (data?.applications || []).length === 0 ? <Empty title="No candidates in this campaign" /> : (
-          <div className="overflow-x-auto">
+          <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
             <table className="w-full min-w-[720px]">
               <thead><tr><th className="th">Reference</th><th className="th">Candidate</th><th className="th">Status</th><th className="th">Coverage</th><th className="th">Assessments</th><th className="th">Updated</th><th className="th" /></tr></thead>
               <tbody>
@@ -788,7 +788,7 @@ function CandidatePage({ id, navigate }: { id: string; navigate: (p: string) => 
             <ScoreNote label="Clarification">{data.evidence.coverage.requires_clarification}</ScoreNote>
             <ScoreNote label="No evidence">{data.evidence.coverage.no_evidence}</ScoreNote>
           </div>
-          <div className="overflow-x-auto">
+          <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
             <table className="w-full min-w-[720px]">
               <thead><tr><th className="th">Requirement</th><th className="th">Status</th><th className="th">Verbatim evidence</th><th className="th">Source</th><th className="th">Clarification</th></tr></thead>
               <tbody>
@@ -827,7 +827,7 @@ function CandidatePage({ id, navigate }: { id: string; navigate: (p: string) => 
       {tab === 'assessments' && (
         <div className="space-y-4">
           <Card title="Assessment components">
-            <div className="overflow-x-auto">
+            <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
               <table className="w-full min-w-[560px]">
                 <thead><tr><th className="th">Component</th><th className="th">Score</th><th className="th">Weight</th><th className="th">Status</th></tr></thead>
                 <tbody>
@@ -850,7 +850,7 @@ function CandidatePage({ id, navigate }: { id: string; navigate: (p: string) => 
           </Card>
           <Card title="Examination sessions">
             {data.sessions.length === 0 ? <Empty title="No sessions yet">Sessions are created when HR authorizes assessment invitations.</Empty> : (
-              <table className="w-full min-w-[720px]">
+              <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content"><table className="w-full min-w-[720px]">
                 <thead><tr><th className="th">Assessment</th><th className="th">Status</th><th className="th">Started</th><th className="th">Submitted</th><th className="th">Score</th><th className="th">Integrity events</th><th className="th">Session ID</th></tr></thead>
                 <tbody>
                   {data.sessions.map((s: any) => (
@@ -865,13 +865,13 @@ function CandidatePage({ id, navigate }: { id: string; navigate: (p: string) => 
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
             <p className="mt-2 text-[12px] text-neutral-500">Integrity events are recorded for human review only. No automatic disqualification exists.</p>
           </Card>
           <Card title="Coding submissions">
             {data.coding_submissions.length === 0 ? <Empty title="No coding submissions" /> : (
-              <table className="w-full min-w-[680px]">
+              <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content"><table className="w-full min-w-[680px]">
                 <thead><tr><th className="th">Time</th><th className="th">Language</th><th className="th">Status</th><th className="th">Tests</th><th className="th">Runtime</th><th className="th">Memory</th></tr></thead>
                 <tbody>
                   {data.coding_submissions.map((s: any) => (
@@ -885,7 +885,7 @@ function CandidatePage({ id, navigate }: { id: string; navigate: (p: string) => 
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Card>
         </div>
@@ -953,7 +953,7 @@ function CandidatePage({ id, navigate }: { id: string; navigate: (p: string) => 
       {tab === 'events' && (
         <Card title="Audit trail">
           {data.events.length === 0 ? <Empty title="No events" /> : (
-            <table className="w-full">
+            <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content"><table className="w-full">
               <thead><tr><th className="th">Time</th><th className="th">Action</th><th className="th">Actor</th><th className="th">Detail</th></tr></thead>
               <tbody>
                 {data.events.map((e: any) => (
@@ -965,7 +965,7 @@ function CandidatePage({ id, navigate }: { id: string; navigate: (p: string) => 
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </Card>
       )}
@@ -1045,7 +1045,7 @@ function AssessmentsPage() {
                   ))}
                 </div>
               )}
-              <div className="overflow-x-auto">
+              <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
                 <table className="w-full min-w-[760px]">
                   <thead><tr><th className="th">#</th><th className="th">Question</th><th className="th">Topic / type</th><th className="th">Marks</th><th className="th">Answer key</th><th className="th">Validation</th></tr></thead>
                   <tbody>
@@ -1085,7 +1085,7 @@ function AssessmentsPage() {
           ))}
           <Card title="Blueprints">
             {data.blueprints.length === 0 ? <Empty title="No blueprints yet" /> : (
-              <table className="w-full">
+              <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content"><table className="w-full">
                 <thead><tr><th className="th">Kind</th><th className="th">Version</th><th className="th">Created</th><th className="th">Configuration</th></tr></thead>
                 <tbody>
                   {data.blueprints.map((b: any) => (
@@ -1097,7 +1097,7 @@ function AssessmentsPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Card>
         </div>
@@ -1296,7 +1296,7 @@ function AgentsPage() {
             </Card>
             <Card title="Evaluation results (latest 200)" className="lg:col-span-2">
               {evaluations.length === 0 ? <Empty title="No evaluations recorded yet" /> : (
-                <div className="overflow-x-auto">
+                <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
                   <table className="w-full min-w-[560px]">
                     <thead><tr><th className="th">Time</th><th className="th">Evaluator</th><th className="th">Subject</th><th className="th">Score</th><th className="th">Result</th></tr></thead>
                     <tbody>
@@ -1341,7 +1341,7 @@ function AgentsPage() {
                   )}
                 </div>
               )}
-              <div className="mb-3 overflow-x-auto">
+              <div className="mb-3 scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
                 <table className="w-full min-w-[760px]">
                   <thead><tr><th className="th">Agent</th><th className="th">Task</th><th className="th">Status</th><th className="th">Attempt</th><th className="th">Tool calls</th><th className="th">Error</th></tr></thead>
                   <tbody>
@@ -1529,7 +1529,7 @@ function WorkspacePage() {
               {data.plan_validation?.valid === false && <Badge tone="badge-red">Validation failed</Badge>}
             </div>
             {plan?.model_rationale && <p className="mb-3 text-[12.5px] text-neutral-600"><span className="font-medium">Model rationale:</span> {plan.model_rationale}</p>}
-            <div className="flex gap-3 overflow-x-auto pb-2">
+            <div className="flex gap-3 scroll-x pb-2" tabIndex={0} role="region" aria-label="Scrollable content">
               {planLevels(plan?.tasks || []).map((level, i) => (
                 <div key={i} className="min-w-[210px] flex-1 space-y-2">
                   <div className="text-[11px] font-medium uppercase tracking-wide text-neutral-500">Stage {i + 1}</div>
@@ -1558,7 +1558,7 @@ function WorkspacePage() {
                 <span>{latest.run.state?.replans?.length || 0} recovery notes</span>
                 <span>${(latest.run.state?.cost_usd ?? 0).toFixed(4)} inference cost</span>
               </div>
-              <div className="overflow-x-auto">
+              <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
                 <table className="w-full min-w-[720px]">
                   <thead><tr><th className="th">Agent</th><th className="th">Tool</th><th className="th">Status</th><th className="th">Provider / model</th><th className="th">Error</th></tr></thead>
                   <tbody>
@@ -1652,7 +1652,7 @@ function EvaluationsPage() {
           <div className="mb-4 grid gap-4 lg:grid-cols-2">
             <Card title="Results by evaluator">
               {data.by_evaluator.length === 0 ? <Empty title="No evaluations stored yet" /> : (
-                <div className="overflow-x-auto">
+                <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
                   <table className="w-full min-w-[480px]">
                     <thead><tr><th className="th">Evaluator</th><th className="th">Mode</th><th className="th">Total</th><th className="th">Passed</th><th className="th">Failed</th><th className="th">Avg score</th></tr></thead>
                     <tbody>

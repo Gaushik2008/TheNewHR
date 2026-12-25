@@ -22,7 +22,15 @@
 
 @layer components {
   .card {
-    @apply rounded-md border border-neutral-200 bg-white;
+    @apply min-w-0 max-w-full rounded-md border border-neutral-200 bg-white;
+  }
+  /* Grid items default to min-width:auto, which lets a wide table push the page past the viewport. */
+  .grid > * {
+    min-width: 0;
+  }
+  /* Scrollable regions are keyboard-focusable (tabIndex=0); show where focus is. */
+  .scroll-x {
+    @apply overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700;
   }
   .btn {
     @apply inline-flex items-center justify-center gap-1.5 rounded border border-neutral-300 bg-white px-2.5 py-1.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 disabled:hover:bg-white;

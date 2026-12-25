@@ -119,7 +119,8 @@ export default function App() {
     }
     get('/auth/me')
       .then((data) => { if (!cancelled) setMe(data); })
-      .catch(() => { clearSession(); if (!cancelled) setMe(null); })
+      // api.ts clears the session on a real 401. An aborted or failed request must not sign the user out.
+      .catch(() => { if (!cancelled) setMe(null); })
       .finally(() => { if (!cancelled) setChecking(false); });
     return () => { cancelled = true; };
   }, [route, checking]);
@@ -131,7 +132,7 @@ export default function App() {
   const refreshAuth = useCallback(() => {
     setChecking(true);
     if (getToken()) {
-      get('/auth/me').then(setMe).catch(() => { clearSession(); setMe(null); }).finally(() => setChecking(false));
+      get('/auth/me').then(setMe).catch(() => setMe(null)).finally(() => setChecking(false));
     }
   }, []);
 
