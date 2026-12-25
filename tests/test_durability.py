@@ -133,3 +133,101 @@ def test_time_budget_and_no_progress_guard(client, hr, monkeypatch):
     monkeypatch.setattr(orch, "run_evidence_review", lambda *a, **k: {"processed": 0})  # a step that changes nothing
     stuck = _advance(client, hr, cid).json()
     assert [s["action"] for s in stuck["steps"]] == ["evidence_review"] and stuck["stopped_at"]["action"] == "no_progress"
+
+
+@pytest.mark.parametrize("failure", ["worker_dies_mid_compilation", "database_fails_at_commit"])
+def test_interrupted_report_compilation_resumes_without_duplicates(client, hr, monkeypatch, failure):
+    """Reports are compiled for all candidates or for none; a restart finishes the job once and keeps HR's approvals."""
+    from sqlalchemy.exc import OperationalError
+
+    from thenewhr.agents import EvaluationAgent
+    cid = _setup(client, hr)
+    H = hr["headers"]
+    _advance(client, hr, cid)
+    _shortlist_all(client, hr, cid)
+    assert _advance(client, hr, cid).json()["state"] == "assessments_in_progress"
+    for a in client.get(f"/api/campaigns/{cid}/applications", headers=H).json()["applications"]:
+        C = {"Authorization": "Bearer " + client.post("/api/auth/candidate-login", json={
+            "email": a["candidate"]["email"], "reference": a["reference"]}).json()["token"]}
+        for s in client.get("/api/portal/dashboard", headers=C).json()["sessions"]:
+            client.post(f"/api/portal/sessions/{s['id']}/start", headers=C)
+            assert client.post(f"/api/portal/sessions/{s['id']}/submit", headers=C).status_code == 200
+
+    def snapshot():
+        with SessionLocal() as db:
+            return {
+                "emails": db.scalar(select(func.count()).select_from(models.EmailMessage).where(models.EmailMessage.campaign_id == cid)),
+                "shortlist_approvals": _count(models.AuthorizedDecision, campaign_id=cid, stage="evidence"),
+                "final_decisions": _count(models.AuthorizedDecision, campaign_id=cid, stage="final"),
+                "results": _count(models.AssessmentResult, campaign_id=cid),
+                "statuses": sorted(a.status for a in db.scalars(select(models.Application).where(models.Application.campaign_id == cid))),
+                "state": db.get(models.Campaign, cid).state,
+            }
+
+    before = snapshot()
+    real_compile, real_checkpoint = EvaluationAgent.compile_report, orch.checkpoint
+    calls = {"n": 0}
+    if failure == "worker_dies_mid_compilation":
+        def dying(db, application, campaign):
+            calls["n"] += 1
+            if calls["n"] >= 2:  # stays down until the restart, so the task's own retry cannot finish the job
+                raise Crash("died while compiling the second report")
+            return real_compile(db, application, campaign)
+        monkeypatch.setattr(EvaluationAgent, "compile_report", staticmethod(dying))
+        expected = Crash
+    else:
+        def failing(db, run, node, state):
+            if node == "compile_reports":
+                raise OperationalError("COMMIT", {}, Exception("database is unavailable"))
+            return real_checkpoint(db, run, node, state)
+        monkeypatch.setattr(orch, "checkpoint", failing)
+        expected = OperationalError
+    if failure == "worker_dies_mid_compilation":
+        # The task retries, fails again and the Supervisor hands the problem to a person instead of spinning.
+        stopped = _advance(client, hr, cid).json()
+        assert stopped["stopped_at"]["action"] == "exception" and stopped["steps"][0]["status"] == "failed", stopped
+    else:
+        with pytest.raises(expected):
+            _advance(client, hr, cid)
+    with SessionLocal() as db:  # what a restart does
+        orch.recover_interrupted_runs(db)
+        db.commit()
+    # Nothing half-done is visible: no candidate is marked assessed, the campaign has not moved, nothing was sent.
+    assert snapshot() == before and before["state"] == "assessments_in_progress"
+    assert _count(models.AgentRun, campaign_id=cid, status="running") == 0
+    assert _count(models.AgentRun, campaign_id=cid, trigger="compile_reports", status="completed") == 0
+
+    # After the restart one more transient failure is retried inside the task; no candidate may be listed twice.
+    calls["n"] = -10
+
+    def flaky(db, application, campaign):
+        calls["n"] += 1
+        if calls["n"] == -8:
+            raise RuntimeError("transient failure on the second report")
+        return real_compile(db, application, campaign)
+    monkeypatch.setattr(EvaluationAgent, "compile_report", staticmethod(flaky))
+    monkeypatch.setattr(orch, "checkpoint", real_checkpoint)
+    resumed = _advance(client, hr, cid).json()
+    assert resumed["steps"][0]["note"] == "Assessment reports compiled for 3 candidate(s)."
+    monkeypatch.setattr(EvaluationAgent, "compile_report", staticmethod(real_compile))
+    assert resumed["state"] == "final_review" and resumed["stopped_at"]["waiting_for"] == "human", resumed
+    after = snapshot()
+    assert after["statuses"] == ["assessed"] * 3
+    assert {k: after[k] for k in ("emails", "shortlist_approvals", "final_decisions", "results")} == \
+           {k: before[k] for k in ("emails", "shortlist_approvals", "final_decisions", "results")}
+    assert before["shortlist_approvals"] == 3 and after["final_decisions"] == 0  # HR's gates: kept, and none invented
+    assert _count(models.AgentRun, campaign_id=cid, trigger="compile_reports", status="completed") == 1
+    # The compiled report and a later read of the same candidate agree, and running again compiles nothing new.
+    with SessionLocal() as db:
+        run = db.scalar(select(models.AgentRun).where(models.AgentRun.campaign_id == cid, models.AgentRun.trigger == "compile_reports",
+                                                      models.AgentRun.status == "completed"))
+        task = db.scalar(select(models.AgentTask).where(models.AgentTask.run_id == run.id))
+        compiled = {r["application_id"]: r for r in orch.loads(task.output, {})["reports"]}
+    assert len(compiled) == 3
+    for app_id, report in compiled.items():
+        again = client.get(f"/api/applications/{app_id}", headers=H).json()
+        assert again["objective_total"] == report["objective_total"]
+        assert [(c["kind"], c["score"]) for c in again["components"]] == [(c["kind"], c["score"]) for c in report["components"]]
+    assert _advance(client, hr, cid).json()["steps"] == []
+    assert _count(models.AgentRun, campaign_id=cid, trigger="compile_reports", status="completed") == 1
+    assert snapshot() == after

@@ -323,24 +323,29 @@ def chat(
     max_tokens = settings.llm_max_tokens if max_tokens is None else max_tokens
     timeout = settings.llm_timeout_seconds if timeout is None else timeout
     errors: list[str] = []
-    last_error = ""
-    for attempt_no, spec in enumerate(specs, start=1):
-        started = time.perf_counter()
-        try:
-            result = _ADAPTERS[spec.kind](
-                spec, messages, tools=tools, temperature=temperature,
-                max_tokens=max_tokens, timeout=timeout,
-            )
-            result.attempts = attempt_no
-            result.fallback_used = attempt_no > 1
-            result.errors = list(errors)
-            _record(db, org_id, campaign_id, task_id, purpose, result, errors)
-            return result
-        except Exception as exc:  # transport error, timeout or bad payload: try the next provider
-            last_error = str(exc)[:300]
-            errors.append(f"{spec.name}: {last_error}")
-            _record_error(db, org_id, campaign_id, task_id, purpose, spec, last_error,
-                          round((time.perf_counter() - started) * 1000, 1), attempt_no)
+    attempt_no = 0
+    for position, spec in enumerate(specs):
+        # Bounded retries per provider (THENEWHR_LLM_RETRIES), then the next provider in the chain.
+        for retry in range(settings.llm_retries + 1):
+            attempt_no += 1
+            started = time.perf_counter()
+            try:
+                result = _ADAPTERS[spec.kind](
+                    spec, messages, tools=tools, temperature=temperature,
+                    max_tokens=max_tokens, timeout=timeout,
+                )
+                result.attempts = attempt_no
+                result.fallback_used = position > 0
+                result.errors = list(errors)
+                _record(db, org_id, campaign_id, task_id, purpose, result, errors)
+                return result
+            except Exception as exc:  # transport error, timeout or bad payload
+                last_error = str(exc)[:300] or type(exc).__name__
+                errors.append(f"{spec.name}: {last_error}")
+                _record_error(db, org_id, campaign_id, task_id, purpose, spec, last_error,
+                              round((time.perf_counter() - started) * 1000, 1), attempt_no)
+                if retry < settings.llm_retries:
+                    time.sleep(min(2.0, 0.5 * (retry + 1)))
     raise LLMUnavailable("All configured LLM providers failed. " + " | ".join(errors[-3:]))
 
 
@@ -432,17 +437,53 @@ def chat_json(
     raise LLMUnavailable("The provider did not return valid JSON: " + last_text[:200])
 
 
+def _ollama_models(path: str) -> set[str] | None:
+    """Model names the Ollama server lists at /api/tags (installed) or /api/ps (loaded). None: not reachable."""
+    try:
+        response = httpx.get(settings.ollama_base_url + path, timeout=1.5)
+        response.raise_for_status()
+        return {m.get("name", "") for m in response.json().get("models", [])}
+    except Exception:
+        return None
+
+
+def provider_availability(spec: ProviderSpec) -> dict:
+    """Cheap check, no generation: is this provider likely to answer? Hosted providers are only checked for a key."""
+    if spec.kind != "ollama":
+        return {"available": bool(spec.api_key), "reason": "key present, not probed" if spec.api_key else "no API key"}
+    installed = _ollama_models("/api/tags")
+    if installed is None:
+        return {"available": False, "reason": "Ollama server not reachable"}
+    names = {spec.model, spec.model + ":latest"}
+    if not installed & names:
+        return {"available": False, "reason": f"model {spec.model} is not installed"}
+    loaded = _ollama_models("/api/ps") or set()
+    others = sorted(loaded - names)
+    return {"available": True, "loaded": bool(loaded & names),
+            "reason": "loaded" if loaded & names else "installed, loads on first call",
+            "other_loaded_models": others}  # another application's model may be using the memory
+
+
 def provider_status() -> dict:
     """Health summary for the UI and deployment checks. No secrets are returned."""
     specs = provider_specs()
+    resolved = [{"name": s.name, "kind": s.kind, "model": s.model,
+                 "base_url": s.base_url, "cost_input_per_million": s.cost_input,
+                 "cost_output_per_million": s.cost_output, **provider_availability(s)} for s in specs]
+    active = next((r for r in resolved if r["available"]), None)
     status = {
         "configured_chain": settings.llm_chain,
-        "resolved": [{"name": s.name, "kind": s.kind, "model": s.model,
-                      "base_url": s.base_url, "cost_input_per_million": s.cost_input,
-                      "cost_output_per_million": s.cost_output} for s in specs],
+        "resolved": resolved,
         "ollama_reachable": _ollama_reachable(),
         "nvidia_nim_key_present": bool(settings.nim_api_key),
         "deterministic_fallback": True,
+        "timeout_seconds": settings.llm_timeout_seconds,
+        "retries_per_provider": settings.llm_retries,
+        # "model" means a real provider is expected to answer; "rules" means no model is in use.
+        "execution": "model" if active else "rules",
+        "active_model": f"{active['name']}:{active['model']}" if active else "",
+        "fallback_reason": "" if active else (
+            "; ".join(f"{r['name']}: {r['reason']}" for r in resolved) or "no model provider configured"),
     }
     return status
 

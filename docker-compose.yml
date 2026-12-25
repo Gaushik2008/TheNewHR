@@ -3,6 +3,7 @@
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: thenewhr
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-thenewhr-local-only}"
@@ -21,6 +22,11 @@ services:
     command: ["python", "-m", "uvicorn", "thenewhr.judge_service:app", "--host", "0.0.0.0", "--port", "8090"]
     environment:
       THENEWHR_JUDGE_TOKEN: "${THENEWHR_JUDGE_TOKEN:-local-only-judge-token-change-me}"
+    restart: unless-stopped
+    # Candidate code runs here: cap what the whole container can use, on top of the per-run sandbox limits.
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 512
     networks: [judge_net]
     # bubblewrap needs user namespaces and a fresh /proc; these relaxations apply to this container only.
     security_opt:
@@ -39,6 +45,7 @@ services:
         condition: service_healthy
       judge:
         condition: service_healthy
+    restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
     networks: [default, judge_net]
@@ -50,6 +57,8 @@ services:
       THENEWHR_JUDGE_URL: "http://judge:8090"
       THENEWHR_JUDGE_TOKEN: "${THENEWHR_JUDGE_TOKEN:-local-only-judge-token-change-me}"
       THENEWHR_LLM_PROVIDER: "${THENEWHR_LLM_PROVIDER:-deterministic}"
+      THENEWHR_LLM_TIMEOUT: "${THENEWHR_LLM_TIMEOUT:-60}"
+      THENEWHR_LLM_RETRIES: "${THENEWHR_LLM_RETRIES:-1}"
       OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
       FI_API_KEY: "${FI_API_KEY:-}"
       FI_SECRET_KEY: "${FI_SECRET_KEY:-}"

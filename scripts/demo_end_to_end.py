@@ -99,6 +99,17 @@ class Api:
         return res.json()
 
 
+WRITTEN_QUESTION = "Why add a database index, and what does it cost?"
+WRITTEN_RUBRIC = {"criteria": [
+    {"id": "reads", "description": "An index makes reads faster", "max_points": 2, "key_points": [
+        {"id": "kp1", "text": "An index makes lookups and reads faster", "keywords": ["faster", "speeds up"]}]},
+    {"id": "writes", "description": "Writes become slower", "max_points": 2, "key_points": [
+        {"id": "kp2", "text": "Writes become slower because the index must be updated", "keywords": ["slower", "slows"]}]},
+]}
+WRITTEN_GOOD = "An index speeds up lookups on the indexed column. Writes get slower because the index is updated on every insert."
+WRITTEN_WRONG = "An index does not make reads faster. It only uses memory."
+
+
 def solve_exam(api: Api, hr: dict, cid: str, session: dict, cand: dict, *, complete: bool = True, correct: bool = True):
     """Start and finish an examination. Returns the submission response."""
     state = api.request("POST", f"/portal/sessions/{session['id']}/start", cand)
@@ -121,7 +132,9 @@ def solve_exam(api: Api, hr: dict, cid: str, session: dict, cand: dict, *, compl
             state.setdefault("_coding", []).append(res)
             continue
         key = keys[q["id"]]
-        if not complete:
+        if q["qtype"] == "subjective":  # written answer: full, or one that states the opposite (flagged for HR)
+            answer = None if not complete else (WRITTEN_GOOD if correct else WRITTEN_WRONG)
+        elif not complete:
             answer = None
         elif correct:
             answer = key
@@ -227,6 +240,9 @@ def main() -> int:
         entry = apt["correction_log"][0]
         print(f"  detected: {entry['detected_issue']}")
         print(f"  key change: {entry['original_answer_key']!r} -> {entry['corrected_answer_key']!r}")
+    written = api.request("POST", f"/campaigns/{cid}/assessments/free-text-questions", token, json={
+        "kind": "technical", "text": WRITTEN_QUESTION, "rubric": WRITTEN_RUBRIC})
+    print(f"Written-answer question added by HR with a rubric: {written['marks']} marks")
     tech = api.request("POST", f"/campaigns/{cid}/assessments/generate", token, json={"kind": "technical"})
     print(f"Technical paper published: exam={tech['exam_id']}")
 
@@ -259,7 +275,9 @@ def main() -> int:
                 continue  # candidates 5 and 6 do not take assessments in this demo
             result = solve_exam(api, hr, cid, s, cand, complete=idx < 2 or (idx == 2 and s["kind"] == "aptitude"),
                                 correct=idx != 2)
-            score_lines.append((refs[a["reference"]]["name"], s["kind"], result["score"], result["max_score"]))
+            score_lines.append((refs[a["reference"]]["name"], s["kind"],
+                                "awaiting review of the written answer" if result.get("review_pending") else result["score"],
+                                result["max_score"]))
     for name, kind, score, max_score in score_lines:
         print(f"  {name} · {kind}: {score}/{max_score}")
 
@@ -284,6 +302,18 @@ def main() -> int:
         summary = ended["summary"]
         print(f"Group discussion {g['name']} ended: {summary.get('total_contributions')} contribution(s) · without contribution: {summary.get('participants_without_contribution')}")
     print(f"GD messages posted by candidates: {posted}; sessions: {len(groups)}")
+
+    # 7b. HR reads the suggested written-answer marks with their evidence and confirms them.
+    pending = api.request("GET", f"/campaigns/{cid}/free-text-reviews", token)["reviews"]
+    for r in pending:
+        item = r["items"][0]
+        quotes = [kp["evidence"] for c in item["evaluation"]["criteria"] for kp in c["key_points"] if kp["covered"]]
+        done = api.request("POST", f"/exam-sessions/{r['session_id']}/free-text/confirm", token, json={
+            "confirm": True, "note": "Demo HR: read the answer and the quoted sentences.",
+            "scores": {item["question_id"]: {c["id"]: c["points"] for c in item["evaluation"]["criteria"]}}})
+        print(f"  Written answer {r['candidate']}: suggested {item['awarded']}/{item['marks']} "
+              f"flags={item['evaluation']['flags']} quoted={len(quotes)} -> confirmed, result {done['score']}/{done['max_score']}")
+    print(f"Written answers confirmed by HR: {len(pending)}")
 
     # 8. Compile reports and open final review.
     review = api.request("POST", f"/campaigns/{cid}/final-review", token)

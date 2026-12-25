@@ -57,6 +57,7 @@ def test_openai_compatible_adapter_retries_and_falls_back(monkeypatch):
         "usage": {"prompt_tokens": 20, "completion_tokens": 10},
     })])
     try:
+        monkeypatch.setenv("THENEWHR_LLM_RETRIES", "0")  # this test is about fallback; retries are tested below
         monkeypatch.setenv("NVIDIA_NIM_API_KEY", "test-key")
         monkeypatch.setenv("NVIDIA_NIM_BASE_URL", bad_url)
         monkeypatch.setenv("NVIDIA_NIM_MODEL", "fake-nim")
@@ -90,6 +91,33 @@ def test_openai_compatible_adapter_retries_and_falls_back(monkeypatch):
     finally:
         bad.shutdown()
         good.shutdown()
+
+
+def test_retries_are_bounded_and_status_reports_rules_when_no_model(monkeypatch):
+    calls = []
+
+    def flaky(spec, messages, **_k):
+        calls.append(spec.name)
+        if len(calls) < 2:
+            raise RuntimeError("HTTP 503")
+        return llm.LLMResponse(text="ok", provider=spec.name, model=spec.model)
+
+    monkeypatch.setattr(llm.time, "sleep", lambda _s: None)
+    monkeypatch.setitem(llm._ADAPTERS, "openai", flaky)
+    monkeypatch.setenv("NVIDIA_NIM_API_KEY", "test-key")
+    monkeypatch.setenv("THENEWHR_LLM_RETRIES", "1")
+    response = llm.chat([{"role": "user", "content": "hi"}], chain=["nvidia_nim"])
+    assert response.attempts == 2 and response.fallback_used is False and "HTTP 503" in response.errors[0]
+    calls.clear()
+    monkeypatch.setitem(llm._ADAPTERS, "openai", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))
+    monkeypatch.setenv("THENEWHR_LLM_RETRIES", "9")  # clamped to 3 extra attempts
+    with pytest.raises(llm.LLMUnavailable) as failure:
+        llm.chat([{"role": "user", "content": "hi"}], chain=["nvidia_nim"])
+    assert str(failure.value).count("nvidia_nim: down") == 3  # message keeps the last three of four errors
+    monkeypatch.delenv("NVIDIA_NIM_API_KEY")
+    monkeypatch.setenv("THENEWHR_LLM_PROVIDER", "nvidia_nim")
+    status = llm.provider_status()
+    assert status["execution"] == "rules" and status["active_model"] == "" and status["fallback_reason"]
 
 
 def test_structured_json_repair(monkeypatch):

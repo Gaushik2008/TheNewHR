@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import rubric as rubric_engine
 from .models import (
     AssessmentResult,
     CandidateAnswer,
@@ -22,6 +23,8 @@ from .models import (
 from .utils import dumps, loads, new_id, now, now_iso, parse_iso
 
 LETTERS = "ABCDEFGH"
+FREE_TEXT = "subjective"  # written answer, marked against a rubric stored in Question.params
+NEEDS_REVIEW = "needs_review"  # suggested written-answer marks wait for a person
 
 
 def hash_token(token: str) -> str:
@@ -338,18 +341,23 @@ def submit_session(db: Session, session: ExaminationSession, auto: bool = False)
         max_score += q.marks
         answer = answers.get(q.id)
         correct, awarded = grade_answer(q, answer)
+        item = {
+            "question_id": q.id,
+            "topic": q.topic,
+            "qtype": q.qtype,
+            "answered": answer not in (None, "", []),
+            "correct": correct,
+            "marks": q.marks,
+            "awarded": awarded,
+        }
+        if q.qtype == FREE_TEXT:
+            # Suggested marks with verbatim evidence. They count only once a person has confirmed them.
+            item["evaluation"] = rubric_engine.evaluate(str(answer or ""), free_text_rubric(q))
+            item["awarded"] = awarded = item["evaluation"]["score"]
+            item["confirmed"] = None
         score += awarded
-        breakdown.append(
-            {
-                "question_id": q.id,
-                "topic": q.topic,
-                "qtype": q.qtype,
-                "answered": answer not in (None, "", []),
-                "correct": correct,
-                "marks": q.marks,
-                "awarded": awarded,
-            }
-        )
+        breakdown.append(item)
+    needs_review = any(i["qtype"] == FREE_TEXT for i in breakdown)
     session.status = "graded" if auto or session.status == "in_progress" else session.status
     session.status = "graded"
     session.submitted_at = session.submitted_at or now_iso()
@@ -375,7 +383,7 @@ def submit_session(db: Session, session: ExaminationSession, auto: bool = False)
             score=session.score,
             max_score=session.max_score,
             breakdown=dumps({"auto_submitted": auto, "items": breakdown}),
-            status="final",
+            status=NEEDS_REVIEW if needs_review else "final",
             regrade_history="[]",
             graded_at=now_iso(),
         )
@@ -385,7 +393,61 @@ def submit_session(db: Session, session: ExaminationSession, auto: bool = False)
         "auto_submitted": auto,
         "score": session.score,
         "max_score": session.max_score,
+        "needs_review": needs_review,
     }
+
+
+def free_text_rubric(question: Question) -> dict:
+    return (loads(question.params, {}) or {}).get("rubric") or {}
+
+
+def free_text_spec(text: str, rubric: dict, topic: str = "written answer") -> dict:
+    """Question spec for a written-answer question. The marks are the rubric's marks."""
+    errors = rubric_engine.validate_rubric(rubric)
+    if errors:
+        raise ValueError("Invalid rubric: " + " ".join(errors))
+    if len((text or "").strip()) < 10:
+        raise ValueError("The question text is too short.")
+    return {"qtype": FREE_TEXT, "text": text.strip(), "topic": topic.strip() or "written answer",
+            "marks": float(sum(c["max_points"] for c in rubric["criteria"])), "params": {"rubric": rubric}}
+
+
+def confirm_free_text(db: Session, result: AssessmentResult, scores: dict[str, dict[str, float]],
+                      reviewer: str, note: str = "") -> AssessmentResult:
+    """A person confirms the written-answer marks, optionally changing criterion marks. Suggested values stay on record."""
+    breakdown = loads(result.breakdown, {}) or {}
+    items = breakdown.get("items") or []
+    pending = [i for i in items if i.get("qtype") == FREE_TEXT]
+    if not pending:
+        raise ValueError("This result has no written answers to confirm.")
+    known = {i["question_id"] for i in pending}
+    if set(scores) - known:
+        raise ValueError("A score refers to a question that is not a written answer in this paper.")
+    for item in pending:
+        criteria = {c["id"]: c for c in item["evaluation"]["criteria"]}
+        changed = scores.get(item["question_id"]) or {}
+        if item["evaluation"]["needs_human_review"] and item["question_id"] not in scores:
+            # A doubtful suggestion cannot be waved through: the reviewer has to enter the marks for it.
+            raise ValueError("A flagged written answer must be read and marked by the reviewer before confirmation.")
+        if set(changed) - set(criteria):
+            raise ValueError("A score refers to a criterion that is not in the rubric.")
+        final = {}
+        for cid, c in criteria.items():
+            points = float(changed.get(cid, c["points"]))
+            if not 0 <= points <= c["max_points"]:
+                raise ValueError(f"Marks for {cid} must be between 0 and {c['max_points']}.")
+            final[cid] = round(points, 2)
+        item["confirmed"] = {"by": reviewer, "at": now_iso(), "note": note, "criteria": final,
+                             "suggested": item["evaluation"]["score"],
+                             "changed": any(final[cid] != c["points"] for cid, c in criteria.items())}
+        item["awarded"] = round(sum(final.values()), 2)
+    result.score = round(sum(i["awarded"] for i in items), 4)
+    result.breakdown = dumps(breakdown)
+    result.status = "final"
+    session = db.get(ExaminationSession, result.session_id)
+    if session:
+        session.score = result.score
+    return result
 
 
 def regrade_result(db: Session, result: AssessmentResult, corrected: dict[str, Any], reason: str, reviewer: str) -> AssessmentResult:
@@ -412,10 +474,15 @@ def regrade_result(db: Session, result: AssessmentResult, corrected: dict[str, A
     score = 0.0
     max_score = 0.0
     items = []
+    previous = {i["question_id"]: i for i in (loads(result.breakdown, {}) or {}).get("items", [])}
     for q in questions.values():
         if q.qtype == "coding":
             continue
         max_score += q.marks
+        if q.qtype == FREE_TEXT and q.id in previous:  # answer keys do not apply; keep the rubric marks and review state
+            items.append(previous[q.id])
+            score += previous[q.id]["awarded"]
+            continue
         correct, awarded = grade_answer(q, answers.get(q.id))
         score += awarded
         items.append({"question_id": q.id, "correct": correct, "awarded": awarded})

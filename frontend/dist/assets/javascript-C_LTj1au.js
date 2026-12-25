@@ -1,4 +1,4 @@
-import{conf as t,language as e}from"./typescript-yfMmqAVK.js";import"./CodeEditor-Dh-96o3P.js";import"./index-CVGCPhP4.js";/*!-----------------------------------------------------------------------------
+import{conf as t,language as e}from"./typescript-BeRXzW_r.js";import"./CodeEditor-Ba2410gM.js";import"./index-Ovb6S3Tr.js";/*!-----------------------------------------------------------------------------
  * Copyright (c) Microsoft Corporation. All rights reserved.
  * Version: 0.52.2(404545bded1df6ffa41ea0af4e8ddb219018c6c1)
  * Released under the MIT license

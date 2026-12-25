@@ -1143,6 +1143,7 @@ class EvaluationAgent:
                 "breakdown": loads(r.breakdown, {}),
                 "graded_at": r.graded_at,
                 "regrade_history": loads(r.regrade_history, []),
+                "status": r.status,
             }
         # Discussion component comes from the factual summary (no subjective marks inferred).
         gd_rows = db.execute(
@@ -1178,10 +1179,22 @@ class EvaluationAgent:
                 pct = comp["score"] / comp["max_score"]
                 if pct < -0.0001 or pct > 1.0001:
                     arithmetic_errors.append(f"{kind} score is outside 0..max.")
+                written = [
+                    {"question_id": i["question_id"], "awarded": i["awarded"], "marks": i["marks"],
+                     "confirmed": i.get("confirmed"), "flags": i["evaluation"]["flags"], "method": i["evaluation"]["method"],
+                     "criteria": [{"id": c["id"], "description": c["description"], "max_points": c["max_points"],
+                                   "points": (i.get("confirmed") or {}).get("criteria", {}).get(c["id"], c["points"]),
+                                   "evidence": [kp["evidence"] for kp in c["key_points"] if kp["covered"]]}
+                                  for c in i["evaluation"]["criteria"]]}
+                    for i in comp["breakdown"].get("items", []) if i.get("evaluation")]
+                pending = comp["status"] == "needs_review"
+                if pending:
+                    arithmetic_errors.append(f"{kind}: written-answer marks are suggestions until a person confirms them.")
                 weighted_available += pct * weight
                 weight_available_sum += weight
                 component_rows.append({"kind": kind, "score": comp["score"], "max_score": comp["max_score"],
-                                       "weight": weight, "weighted_points": round(pct * weight, 4), "status": "available"})
+                                       "weight": weight, "weighted_points": round(pct * weight, 4),
+                                       "status": "awaiting_review" if pending else "available", "written_answers": written})
             else:
                 component_rows.append({"kind": kind, "score": None, "max_score": None, "weight": weight,
                                        "weighted_points": None, "status": "missing"})

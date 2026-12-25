@@ -9,7 +9,7 @@ python-multipart==0.0.32
 argon2-cffi==25.1.0
 PyJWT==2.15.1
 python-docx==1.2.0
-pdfplumber==0.11.10
+pdfminer.six==20260107  # PDF text only; pdfplumber is not used because it requires Pillow
 alembic==1.20.1
 psycopg[binary]==3.3.11
 
@@ -22,9 +22,8 @@ fi-instrumentation-otel==1.5.2
 scikit-learn==1.7.2
 httpx==0.28.1
 
-# Security pins for transitive dependencies. The fixed releases need Python 3.11+, which the Docker image
-# and CI use; on Python 3.10 the older versions remain (see SECURITY.md).
-pillow==13.0.0; python_version >= "3.11"
+# Security pin for a transitive dependency. The fixed release needs Python 3.11+, the supported version
+# (Docker image and CI). See SECURITY.md.
 filelock==4.3.0; python_version >= "3.11"
 
 # Development and tests

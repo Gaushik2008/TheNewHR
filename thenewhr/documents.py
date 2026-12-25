@@ -78,18 +78,21 @@ def parse_document(filename: str, data: bytes, content_type: str = "") -> Parsed
         if ext == ".pdf" or data.startswith(PDF_MAGIC):
             doc.kind = "pdf"
             doc.content_type = "application/pdf"
-            import pdfplumber  # lazy import
+            # pdfminer.six only: text extraction needs no image library (pdfplumber pulled in Pillow for rendering).
+            from pdfminer.high_level import extract_pages  # lazy import
+            from pdfminer.layout import LTTextContainer
 
             pages: list[dict] = []
             chunks: list[str] = []
-            with pdfplumber.open(io.BytesIO(data)) as pdf:
-                if len(pdf.pages) > 40:
-                    doc.error = "The PDF has too many pages (limit 40)."
-                    return doc
-                for i, page in enumerate(pdf.pages, start=1):
-                    page_text = page.extract_text() or ""
-                    pages.append({"page": i, "text": page_text, "lines": _count_lines(page_text)})
-                    chunks.append(page_text)
+            layouts = list(extract_pages(io.BytesIO(data), maxpages=41))
+            if len(layouts) > 40:
+                doc.error = "The PDF has too many pages (limit 40)."
+                return doc
+            for i, layout in enumerate(layouts, start=1):
+                raw = "".join(el.get_text() for el in layout if isinstance(el, LTTextContainer))
+                page_text = "\n".join(line.rstrip() for line in raw.splitlines() if line.strip())
+                pages.append({"page": i, "text": page_text, "lines": _count_lines(page_text)})
+                chunks.append(page_text)
             doc.pages = pages
             doc.text = "\n".join(chunks).strip()
         elif ext == ".docx" or data.startswith(ZIP_MAGIC):

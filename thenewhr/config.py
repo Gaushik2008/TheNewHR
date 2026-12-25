@@ -84,6 +84,14 @@ class Settings:
         return float(os.getenv("THENEWHR_LLM_TIMEOUT", "60"))
 
     @property
+    def llm_retries(self) -> int:
+        """Extra attempts per provider after a failure, 0 to 3."""
+        try:
+            return max(0, min(3, int(os.getenv("THENEWHR_LLM_RETRIES", "1"))))
+        except ValueError:
+            return 1
+
+    @property
     def llm_max_tokens(self) -> int:
         return int(os.getenv("THENEWHR_LLM_MAX_TOKENS", "1200"))
 

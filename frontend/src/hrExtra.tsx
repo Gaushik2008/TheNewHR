@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { get, label, post } from './api';
+import { api, get, label, post } from './api';
 import { Card, Empty, ErrorBox, Field, KeyValue, Loading, Modal, Notice, Stat, StatusBadge, useToast } from './ui';
 
 const ZONES = ['UTC', 'Asia/Kolkata', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Asia/Singapore', 'Australia/Sydney'];
@@ -262,5 +262,138 @@ export function ObservabilityPage() {
         </Card>
       </div>
     </>
+  );
+}
+
+type KeyPoint = { text: string; keywords: string; marks: string };
+const emptyPoint = (): KeyPoint => ({ text: '', keywords: '', marks: '2' });
+
+/** Written-answer questions: HR writes the question and what a good answer says; marks are confirmed by a person. */
+export function WrittenAnswers({ campaignId, drafts }: { campaignId: string; drafts: any[] }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [kind, setKind] = useState('technical');
+  const [text, setText] = useState('');
+  const [points, setPoints] = useState<KeyPoint[]>([emptyPoint()]);
+  const [busy, setBusy] = useState(false);
+  const reviews = useQuery({ queryKey: ['free-text-reviews', campaignId], queryFn: () => get(`/campaigns/${campaignId}/free-text-reviews`) });
+  const setPoint = (i: number, change: Partial<KeyPoint>) => setPoints(points.map((p, j) => (j === i ? { ...p, ...change } : p)));
+  const ready = text.trim().length >= 10 && points.every((p) => p.text.trim() && p.keywords.trim() && Number(p.marks) > 0);
+
+  async function run(action: () => Promise<any>, done: string) {
+    setBusy(true);
+    try { await action(); toast(done); await qc.invalidateQueries(); } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
+  }
+  const save = () => run(async () => {
+    await post(`/campaigns/${campaignId}/assessments/free-text-questions`, {
+      kind, text,
+      rubric: { criteria: points.map((p, i) => ({
+        id: `c${i + 1}`, description: p.text.trim(), max_points: Number(p.marks),
+        key_points: [{ id: `kp${i + 1}`, text: p.text.trim(), keywords: p.keywords.split(',').map((k) => k.trim()).filter(Boolean) }],
+      })) },
+    });
+    setText(''); setPoints([emptyPoint()]);
+  }, 'Question saved. Generate the paper to publish it.');
+
+  return (
+    <>
+      <Card title="Written-answer questions">
+        <p className="mb-3 text-[12.5px] text-neutral-600">Add a question, say what a good answer contains, then generate the paper. Saved questions go into every new paper of that kind until you remove them. Marks are suggested from the candidate's own sentences and count only after you confirm them.</p>
+        <div className="grid gap-3 md:grid-cols-[180px_1fr]">
+          <Field label="Paper">
+            <select className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="technical">Technical</option><option value="aptitude">Aptitude</option>
+            </select>
+          </Field>
+          <Field label="Question">
+            <textarea className="input min-h-[64px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Why add a database index, and what does it cost?" />
+          </Field>
+        </div>
+        {points.map((p, i) => (
+          <div key={i} className="mt-2 grid gap-2 md:grid-cols-[1fr_1fr_90px_auto] md:items-end">
+            <Field label={`Key point ${i + 1}`}><input className="input" value={p.text} onChange={(e) => setPoint(i, { text: e.target.value })} placeholder="An index makes reads faster" /></Field>
+            <Field label="Words that show it (comma separated)"><input className="input" value={p.keywords} onChange={(e) => setPoint(i, { keywords: e.target.value })} placeholder="faster, speeds up" /></Field>
+            <Field label="Marks"><input className="input" type="number" min="0.5" step="0.5" value={p.marks} onChange={(e) => setPoint(i, { marks: e.target.value })} /></Field>
+            <button className="btn" disabled={points.length === 1} onClick={() => setPoints(points.filter((_, j) => j !== i))}>Remove</button>
+          </div>
+        ))}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button className="btn" onClick={() => setPoints([...points, emptyPoint()])}>Add key point</button>
+          <button className="btn btn-primary" disabled={!ready || busy} onClick={save}>Save question</button>
+        </div>
+        {drafts.length > 0 && (
+          <ul className="mt-4 space-y-2">
+            {drafts.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-neutral-200 p-2 text-[13px]">
+                <span><span className="badge mr-2 capitalize">{d.kind}</span>{d.text} <span className="text-neutral-500">· {d.marks} marks · added to every new {d.kind} paper</span></span>
+                <button className="btn" disabled={busy} onClick={() => run(() => api(`/campaigns/${campaignId}/assessments/free-text-questions/${d.id}`, { method: 'DELETE' }), 'Question removed.')}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {reviews.data?.reviews.length > 0 && (
+        <Card title={`Written answers to confirm (${reviews.data.pending} waiting)`}>
+          <div className="space-y-4">
+            {reviews.data.reviews.map((r: any) => <ReviewRow key={r.session_id} review={r} busy={busy} run={run} />)}
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function ReviewRow({ review, busy, run }: { review: any; busy: boolean; run: (action: () => Promise<any>, done: string) => void }) {
+  const [marks, setMarks] = useState<Record<string, Record<string, string>>>({});
+  const [note, setNote] = useState('');
+  const done = review.status !== 'needs_review';
+  const value = (item: any, c: any) => marks[item.question_id]?.[c.id] ?? String(item.confirmed?.criteria?.[c.id] ?? c.points);
+  const confirm = () => run(() => post(`/exam-sessions/${review.session_id}/free-text/confirm`, {
+    confirm: true, note,
+    scores: Object.fromEntries(review.items.map((item: any) => [item.question_id,
+      Object.fromEntries(item.evaluation.criteria.map((c: any) => [c.id, Number(value(item, c))]))])),
+  }), 'Marks confirmed.');
+  return (
+    <div className="rounded border border-neutral-200 p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-[13px]">
+        <span className="font-medium">{review.candidate}</span><span className="text-neutral-500">{review.reference}</span>
+        <span className="badge capitalize">{review.kind}</span><StatusBadge status={done ? 'confirmed' : 'needs_review'} />
+        <span className="ml-auto tabular-nums">{review.score} / {review.max_score}</span>
+      </div>
+      {review.items.map((item: any) => (
+        <div key={item.question_id} className="mb-3">
+          <div className="text-[13px] font-medium">{item.text}</div>
+          <p className="my-1 whitespace-pre-wrap rounded bg-neutral-50 p-2 text-[13px]">{item.answer || 'No answer given.'}</p>
+          {item.evaluation.flags.length > 0 && <Notice tone="amber">Read this answer in full: {item.evaluation.flags.map((f: string) => label(f)).join(', ')}.</Notice>}
+          <div className="scroll-x" tabIndex={0} role="region" aria-label="Marks for this answer">
+            <table className="mt-1 w-full min-w-[520px]">
+              <thead><tr><th className="th">Key point</th><th className="th">Sentence it rests on</th><th className="th">Marks</th></tr></thead>
+              <tbody>
+                {item.evaluation.criteria.map((c: any) => (
+                  <tr key={c.id}>
+                    <td className="td">{c.description || c.id}</td>
+                    <td className="td text-[12.5px]">{c.key_points.filter((k: any) => k.evidence).map((k: any) => (
+                      <div key={k.id}>“{k.evidence}” <span className="text-neutral-500">({k.contradicted ? 'says the opposite' : k.source === 'model' ? 'matched by the model' : 'matched by rules'})</span></div>
+                    ))}{!c.key_points.some((k: any) => k.evidence) && <span className="text-neutral-500">Not found in the answer</span>}</td>
+                    <td className="td whitespace-nowrap">
+                      <input className="input w-20" type="number" min="0" max={c.max_points} step="0.5" disabled={done} aria-label={`Marks for ${c.description || c.id}`}
+                        value={value(item, c)} onChange={(e) => setMarks({ ...marks, [item.question_id]: { ...marks[item.question_id], [c.id]: e.target.value } })} /> / {c.max_points}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+      {done ? (
+        <div className="text-[12.5px] text-neutral-600">Confirmed{review.items[0]?.confirmed?.note ? `: ${review.items[0].confirmed.note}` : '.'}</div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-[220px] flex-1"><Field label="Note (optional)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field></div>
+          <button className="btn btn-primary" disabled={busy} onClick={confirm}>Confirm marks</button>
+        </div>
+      )}
+    </div>
   );
 }

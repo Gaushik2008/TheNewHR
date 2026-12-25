@@ -201,7 +201,10 @@ function Dashboard({ me, navigate }: { me: any; navigate: (p: string) => void })
                 <div className="mt-1 text-[12.5px] text-neutral-600">Duration: {s.duration_minutes} minutes (includes any approved extra time).</div>
                 {s.status === 'scheduled' && <button className="btn btn-primary mt-2" onClick={() => { if (window.confirm(`Start "${s.title}" now? The ${s.duration_minutes}-minute timer starts and cannot be paused.`)) startExam(s); }}>Start assessment</button>}
                 {s.status === 'in_progress' && <button className="btn btn-primary mt-2" onClick={() => navigate(`portal/exam/${s.id}`)}>Continue assessment</button>}
-                {(s.status === 'graded' || s.status === 'submitted') && (
+                {(s.status === 'graded' || s.status === 'submitted') && s.review_pending && (
+                  <div className="mt-2 text-[13px]">Submitted. Your written answers are being read by the hiring team; your score appears after that.</div>
+                )}
+                {(s.status === 'graded' || s.status === 'submitted') && !s.review_pending && (
                   <div className="mt-2 text-[13px]"><strong>Score:</strong> {s.score} / {s.max_score} <span className="text-[12px] text-neutral-500">(objective sections; coding is reported separately)</span></div>
                 )}
               </div>
@@ -453,7 +456,7 @@ function ExamPage({ sessionId, navigate }: { sessionId: string; navigate: (p: st
           <Notice tone="blue">This assessment is submitted. You cannot change your answers.</Notice>
           <KeyValue rows={[
             ['Submitted', formatDate(data.submitted_at)],
-            ['Objective score', receipt.score === null || receipt.score === undefined ? '—' : `${receipt.score} / ${receipt.max_score}`],
+            ['Objective score', receipt.review_pending ? 'After your written answers are reviewed' : receipt.score === null || receipt.score === undefined ? '—' : `${receipt.score} / ${receipt.max_score}`],
             ['Note', 'Coding submissions are graded separately and appear in HR review. A human makes all decisions.'],
           ]} />
           <button className="btn btn-primary" onClick={() => navigate('portal')}>Back to dashboard</button>

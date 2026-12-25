@@ -647,6 +647,12 @@ def _assessment_graph(db: Session, campaign: Campaign, run: AgentRun, blueprint_
     graph.add_edge("reject", END)
 
     def _publish(campaign: Campaign, blueprint_id: str, state: GenState, title: str, duration: int, negative: float) -> dict:
+        # Written-answer questions that HR added for this paper kind; the rubric was validated when it was saved.
+        drafts = db.scalars(select(Question).where(
+            Question.campaign_id == campaign.id, Question.kind == state["kind"], Question.examination_id.is_(None),
+            Question.qtype == exams.FREE_TEXT, Question.status == "draft").order_by(Question.created_at)).all()
+        state = {**state, "specs": state["specs"] + [
+            exams.free_text_spec(q.text, exams.free_text_rubric(q), q.topic) for q in drafts]}
         exam = exams.publish_examination(
             db,
             org_id=campaign.org_id,
@@ -882,9 +888,8 @@ def compile_and_open_final_review(db: Session, campaign: Campaign, principal) ->
     ).all()
     if not apps:
         raise ValueError("No candidates in the assessment stage.")
-    reports = []
-
     def _work(rec: Recorder) -> dict:
+        reports = []  # per attempt: a retried attempt must not list a candidate twice
         for app in apps:
             report = EvaluationAgent.compile_report(db, app, campaign)
             reports.append({
@@ -895,8 +900,6 @@ def compile_and_open_final_review(db: Session, campaign: Campaign, principal) ->
                 "objective_total": report["objective_total"],
                 "assessment_exceptions": report["assessment_exceptions"],
             })
-            if app.status == "shortlisted":
-                app.status = "assessed"
             # Validate totals deterministically through Future AGI equals (sanity check).
             total = report["objective_total"]
             if total is not None and not 0.0 <= total <= 1.0:
@@ -906,6 +909,9 @@ def compile_and_open_final_review(db: Session, campaign: Campaign, principal) ->
     try:
         out, _ = run_task(db, run, "evaluation", "compile_assessment_reports", _work,
                           input_data={"applications": len(apps)})
+        for app in apps:  # only once every report compiled: a failed attempt leaves no candidate half-moved
+            if app.status == "shortlisted":
+                app.status = "assessed"
         campaign.state = "final_review"
         campaign.updated_at = now_iso()
         checkpoint(db, run, "compile_reports", {"applications": len(apps)})

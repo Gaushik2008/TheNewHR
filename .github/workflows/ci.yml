@@ -119,6 +119,8 @@ jobs:
           for i in $(seq 60); do curl -sf http://127.0.0.1:8099/api/live && break; sleep 1; done
       - name: Workflow suite (HR and candidate journey)
         run: THENEWHR_BASE_URL=http://127.0.0.1:8099 PYTHONPATH=. python tests/browser/test_workflows.py
+      - name: Written-answer suite (rubric, candidate answer, HR confirmation, report)
+        run: cd tests/browser && THENEWHR_BASE_URL=http://127.0.0.1:8099 python test_written_answers.py
       - name: Two-participant WebRTC suite
         run: THENEWHR_BASE_URL=http://127.0.0.1:8099 python tests/browser/test_webrtc.py
       - name: Accessibility and overflow audit on populated pages

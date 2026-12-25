@@ -895,6 +895,11 @@ def campaign_exceptions(campaign_id: str, principal: Principal = Depends(require
     return {"exceptions": exceptions}
 
 
+def _sessions_awaiting_review(db: Session, session_ids: list[str]) -> set[str]:
+    return set(db.scalars(select(AssessmentResult.session_id).where(
+        AssessmentResult.session_id.in_(session_ids), AssessmentResult.status == exams.NEEDS_REVIEW)).all()) if session_ids else set()
+
+
 def application_detail(db: Session, application: Application, as_candidate: bool = False) -> dict:
     campaign = db.get(Campaign, application.campaign_id)
     report = __import__("thenewhr.agents", fromlist=["EvaluationAgent"]).EvaluationAgent.compile_report(db, application, campaign)
@@ -981,6 +986,13 @@ def application_detail(db: Session, application: Application, as_candidate: bool
         "state": campaign.state if campaign else "",
     }
     if as_candidate:
+        # Reviewer-facing marking detail stays internal; unconfirmed written-answer marks are not shown as a score.
+        base["components"] = [{k: (None if k in {"score", "weighted_points"} and c["status"] == "awaiting_review" else v)
+                               for k, v in c.items() if k != "written_answers"} for c in base["components"]]
+        base["objective_total"] = None if any(c["status"] == "awaiting_review" for c in base["components"]) else base["objective_total"]
+        for row in base["sessions"]:
+            if row["id"] in _sessions_awaiting_review(db, [row["id"]]):
+                row["score"], row["review_pending"] = None, True
         base.pop("notifications", None)
         base.pop("reviews", None)
         base.pop("events", None)
@@ -1054,6 +1066,7 @@ def campaign_assessments(campaign_id: str, principal: Principal = Depends(requir
                 "marks": q.marks, "status": q.status, "version": q.version, "validation": loads(q.validation, {}),
                 "tests": [{"input": c.input_data, "expected": c.expected_output, "hidden": c.hidden}
                           for c in exams.coding_cases(db, q.id, include_hidden=True)] if q.qtype == "coding" else [],
+                "rubric": exams.free_text_rubric(q) if q.qtype == exams.FREE_TEXT else None,
             } for q in qs],
         })
     sessions = db.scalars(select(ExaminationSession).where(ExaminationSession.campaign_id == campaign.id)).all()
@@ -1073,6 +1086,11 @@ def campaign_assessments(campaign_id: str, principal: Principal = Depends(requir
         "blueprints": [{"id": b.id, "kind": b.kind, "version": b.version, "config": loads(b.config, {}),
                         "created_at": b.created_at} for b in blueprints],
         "examinations": exams_out,
+        "free_text_drafts": [{"id": q.id, "kind": q.kind, "topic": q.topic, "text": q.text, "marks": q.marks,
+                              "rubric": exams.free_text_rubric(q)}
+                             for q in db.scalars(select(Question).where(
+                                 Question.campaign_id == campaign.id, Question.examination_id.is_(None),
+                                 Question.qtype == exams.FREE_TEXT, Question.status == "draft")).all()],
         "sessions": [{"id": s.id, "application_id": s.application_id, "examination_id": s.examination_id,
                       "status": s.status, "started_at": s.started_at, "submitted_at": s.submitted_at,
                       "score": s.score, "max_score": s.max_score} for s in sessions],
@@ -1125,6 +1143,99 @@ def regrade(session_id: str, body: RegradeBody, principal: Principal = Depends(r
     db.commit()
     return {"result_id": result.id, "score": result.score, "max_score": result.max_score,
             "regrade_history": loads(result.regrade_history, [])}
+
+
+class FreeTextQuestionBody(BaseModel):
+    kind: str
+    text: str
+    topic: str = "written answer"
+    rubric: dict
+
+
+class FreeTextConfirmBody(BaseModel):
+    scores: dict[str, dict[str, float]] = {}
+    note: str = ""
+    confirm: bool = False
+
+
+@app.post("/api/campaigns/{campaign_id}/assessments/free-text-questions")
+def add_free_text_question(campaign_id: str, body: FreeTextQuestionBody, principal: Principal = Depends(require_hr),
+                           db: Session = Depends(get_db)):
+    """Save a written-answer question with its rubric. It is included in the next paper of that kind."""
+    campaign = _campaign(db, campaign_id, principal)
+    if body.kind not in {"aptitude", "technical"}:
+        raise ValueError("Assessment kind must be aptitude or technical.")
+    spec = exams.free_text_spec(body.text, body.rubric, body.topic)
+    question = Question(id=new_id("q_"), org_id=campaign.org_id, campaign_id=campaign.id, kind=body.kind,
+                        topic=spec["topic"], qtype=spec["qtype"], text=spec["text"], marks=spec["marks"],
+                        params=dumps(spec["params"]), status="draft", created_at=now_iso())
+    db.add(question)
+    audit(db, org_id=principal.org_id, campaign_id=campaign.id, actor_type="user", actor_id=principal.id,
+          action="free_text_question_added", entity_type="question", entity_id=question.id, detail={"kind": body.kind})
+    db.commit()
+    return {"id": question.id, "marks": question.marks, "status": question.status}
+
+
+@app.delete("/api/campaigns/{campaign_id}/assessments/free-text-questions/{question_id}")
+def remove_free_text_question(campaign_id: str, question_id: str, principal: Principal = Depends(require_hr),
+                              db: Session = Depends(get_db)):
+    campaign = _campaign(db, campaign_id, principal)
+    question = db.get(Question, question_id)
+    if not question or question.campaign_id != campaign.id or question.examination_id or question.status != "draft":
+        raise HTTPException(status_code=404, detail="Draft question not found.")  # published papers are immutable
+    question.status = "withdrawn"
+    db.commit()
+    return {"id": question.id, "status": question.status}
+
+
+def _free_text_result(db: Session, session_id: str, principal: Principal) -> tuple[ExaminationSession, AssessmentResult]:
+    session = db.get(ExaminationSession, session_id)
+    campaign = db.get(Campaign, session.campaign_id) if session else None
+    if not campaign or campaign.org_id != principal.org_id:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    result = db.scalar(select(AssessmentResult).where(AssessmentResult.session_id == session.id,
+                                                     AssessmentResult.kind.in_(["aptitude", "technical"])))
+    if not result:
+        raise HTTPException(status_code=404, detail="This session has no graded result.")
+    return session, result
+
+
+@app.get("/api/campaigns/{campaign_id}/free-text-reviews")
+def free_text_reviews(campaign_id: str, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    """Written answers with suggested marks and evidence, for a person to confirm."""
+    campaign = _campaign(db, campaign_id, principal)
+    out = []
+    for result in db.scalars(select(AssessmentResult).where(AssessmentResult.campaign_id == campaign.id,
+                                                            AssessmentResult.session_id.is_not(None))).all():
+        items = [i for i in (loads(result.breakdown, {}) or {}).get("items", []) if i.get("qtype") == exams.FREE_TEXT]
+        if not items:
+            continue
+        application = db.get(Application, result.application_id)
+        candidate = db.get(Candidate, application.candidate_id) if application else None
+        answers = {a.question_id: loads(a.answer) for a in db.scalars(
+            select(models.CandidateAnswer).where(models.CandidateAnswer.session_id == result.session_id)).all()}
+        out.append({
+            "session_id": result.session_id, "result_id": result.id, "kind": result.kind, "status": result.status,
+            "score": result.score, "max_score": result.max_score,
+            "reference": application.reference if application else "", "candidate": candidate.name if candidate else "",
+            "items": [{**i, "text": (db.get(Question, i["question_id"]) or Question(text="")).text,
+                       "answer": answers.get(i["question_id"]) or ""} for i in items],
+        })
+    return {"reviews": out, "pending": sum(1 for r in out if r["status"] == exams.NEEDS_REVIEW)}
+
+
+@app.post("/api/exam-sessions/{session_id}/free-text/confirm")
+def confirm_free_text(session_id: str, body: FreeTextConfirmBody, principal: Principal = Depends(require_hr),
+                      db: Session = Depends(get_db)):
+    if not body.confirm:
+        raise ValueError("Confirmation is required to finalise written-answer marks.")
+    session, result = _free_text_result(db, session_id, principal)
+    exams.confirm_free_text(db, result, body.scores, principal.id, body.note)
+    audit(db, org_id=principal.org_id, campaign_id=session.campaign_id, actor_type="user", actor_id=principal.id,
+          action="free_text_marks_confirmed", entity_type="assessment_result", entity_id=result.id,
+          detail={"changed_questions": sorted(body.scores), "note": body.note[:300]})
+    db.commit()
+    return {"result_id": result.id, "status": result.status, "score": result.score, "max_score": result.max_score}
 
 
 # ---------------------------------------------------------------------------
@@ -1470,6 +1581,7 @@ def portal_dashboard(principal: Principal = Depends(require_candidate), db: Sess
     app_ids = [a.id for a in apps]
     sessions = db.scalars(select(ExaminationSession).where(ExaminationSession.application_id.in_(app_ids))).all() if app_ids else []
     session_out = []
+    awaiting = _sessions_awaiting_review(db, [s.id for s in sessions])
     for s in sessions:
         exam = db.get(Examination, s.examination_id)
         session_out.append({
@@ -1477,7 +1589,8 @@ def portal_dashboard(principal: Principal = Depends(require_candidate), db: Sess
             "kind": exam.kind if exam else "", "title": exam.title if exam else "",
             "duration_minutes": (exam.duration_minutes if exam else 0) + s.accommodation_minutes,
             "status": s.status, "remaining_seconds": exams.remaining_seconds(s) if s.status == "in_progress" else 0,
-            "score": s.score if s.status in {"submitted", "graded"} else None,
+            "review_pending": s.id in awaiting,  # written answers wait for a person; no score is shown until then
+            "score": s.score if s.status in {"submitted", "graded"} and s.id not in awaiting else None,
             "max_score": s.max_score if s.status in {"submitted", "graded"} else None,
         })
     members = db.scalars(select(DiscussionMember).where(DiscussionMember.application_id.in_(app_ids))).all() if app_ids else []
@@ -1525,6 +1638,7 @@ def _candidate_session(db: Session, session_id: str, principal: Principal) -> Ex
 
 
 def _session_state(db: Session, session: ExaminationSession, exam: Examination) -> dict:
+    pending = session.id in _sessions_awaiting_review(db, [session.id])
     expired = exams.expire_if_needed(db, session)
     if expired:
         db.commit()
@@ -1545,7 +1659,8 @@ def _session_state(db: Session, session: ExaminationSession, exam: Examination) 
         "submitted_at": session.submitted_at,
         "server_time": now_iso(),
         "answers": answers,
-        "receipt": {"score": session.score, "max_score": session.max_score, "graded_at": session.graded_at}
+        "receipt": {"score": None if pending else session.score, "max_score": session.max_score,
+                    "graded_at": session.graded_at, "review_pending": pending}
         if session.status in {"submitted", "graded"} else None,
         "accommodation_minutes": session.accommodation_minutes,
     }
@@ -1590,8 +1705,10 @@ def submit_exam(session_id: str, principal: Principal = Depends(require_candidat
     session = _candidate_session(db, session_id, principal)
     out = exams.submit_session(db, session, auto=False)
     db.commit()
+    pending = session.id in _sessions_awaiting_review(db, [session.id])
     return {"submission_id": session.id, "status": session.status, "submitted_at": session.submitted_at,
-            "already_submitted": out["already_submitted"], "score": session.score, "max_score": session.max_score,
+            "already_submitted": out["already_submitted"], "score": None if pending else session.score,
+            "max_score": session.max_score, "review_pending": pending,
             "receipt": {"session_id": session.id, "submitted_at": session.submitted_at}}
 
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, formatDate, formatTime, get, label, post, patch } from './api';
-import { InterviewsPage, ObservabilityPage } from './hrExtra';
+import { InterviewsPage, ObservabilityPage, WrittenAnswers } from './hrExtra';
 import { Badge, Card, Empty, ErrorBox, Field, KeyValue, Loading, Modal, Notice, Stat, StatusBadge, Tabs, useToast } from './ui';
 
 const NAV: [string, string][] = [
@@ -854,6 +854,26 @@ function CandidatePage({ id, navigate }: { id: string; navigate: (p: string) => 
             </div>
             {data.missing_assessments.length > 0 && <div className="mt-2"><Notice tone="amber">Missing assessments: {data.missing_assessments.join(', ')}</Notice></div>}
           </Card>
+          {data.components.some((c: any) => c.written_answers?.length > 0) && (
+            <Card title="Written answers">
+              {data.components.filter((c: any) => c.written_answers?.length > 0).map((c: any) => c.written_answers.map((w: any) => (
+                <div key={w.question_id} className="mb-3 last:mb-0 text-[13px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium capitalize">{c.kind}</span>
+                    <span className="tabular-nums">{w.awarded} / {w.marks}</span>
+                    <StatusBadge status={w.confirmed ? 'confirmed' : 'awaiting_review'} />
+                    {w.confirmed?.changed && <span className="text-[12px] text-neutral-500">changed by the reviewer from {w.confirmed.suggested}</span>}
+                  </div>
+                  <ul className="mt-1 list-disc pl-5">
+                    {w.criteria.map((k: any) => (
+                      <li key={k.id}>{k.description || k.id}: {k.points} / {k.max_points}{k.evidence.map((e: string) => <span key={e} className="text-neutral-600"> — “{e}”</span>)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )))}
+              {data.components.some((c: any) => c.status === 'awaiting_review') && <Notice tone="amber">Suggested marks. Confirm them in the Assessment studio before the final decision.</Notice>}
+            </Card>
+          )}
           <Card title="Examination sessions">
             {data.sessions.length === 0 ? <Empty title="No sessions yet">Sessions are created when HR authorizes assessment invitations.</Empty> : (
               <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content"><table className="w-full min-w-[720px]">
@@ -1032,6 +1052,7 @@ function AssessmentsPage() {
       {isLoading && <Loading />}
       {data && (
         <div className="space-y-4">
+          <WrittenAnswers campaignId={campaignId} drafts={data.free_text_drafts} />
           {data.examinations.length === 0 && <Empty title="No examinations yet">Generate an aptitude or technical paper for this campaign.</Empty>}
           {data.examinations.map((exam: any) => (
             <Card key={exam.id} title={<span className="flex flex-wrap items-center gap-2">{exam.title} <StatusBadge status={exam.status} /> <Badge>v{exam.version}</Badge></span>}>
@@ -1080,7 +1101,7 @@ function AssessmentsPage() {
                         </td>
                         <td className="td">{q.topic}<div className="text-[12px] text-neutral-500">{q.difficulty} · {q.qtype}</div></td>
                         <td className="td tabular-nums">{q.marks}</td>
-                        <td className="td font-mono text-[12px]">{q.qtype === 'coding' ? 'sandbox' : JSON.stringify(q.answer)}</td>
+                        <td className="td font-mono text-[12px]">{q.qtype === 'coding' ? 'sandbox' : q.qtype === 'subjective' ? 'rubric, confirmed by a person' : JSON.stringify(q.answer)}</td>
                         <td className="td"><StatusBadge status={q.status} /><div className="mt-1 text-[11.5px] text-neutral-500">v{q.version}</div></td>
                       </tr>
                     ))}
@@ -1525,9 +1546,10 @@ function WorkspacePage() {
               <Badge tone={data.plan_source === 'llm' ? 'badge-green' : 'badge-blue'}>{data.plan_source === 'llm' ? 'LLM-drafted plan' : 'Deterministic plan'}</Badge>
               <span>Signature <span className="font-mono">{plan?.signature}</span></span>
               <span>Stages: {(plan?.stages || []).join(', ') || 'none'}</span>
-              <span>Providers: {providers.length ? providers.map((p: any) => `${p.name} (${p.model})`).join(', ') : 'none configured'}</span>
+              <span>Model: {providers.length ? providers.map((p: any) => `${p.name} (${p.model}) ${p.available ? 'available' : 'unavailable'}`).join(', ') : 'none configured'}</span>
               {data.plan_validation?.valid === false && <Badge tone="badge-red">Validation failed</Badge>}
             </div>
+            {providers.length > 0 && llmStatus.data?.status?.execution === 'rules' && <div className="mb-2"><Notice tone="amber">The configured model is not available ({llmStatus.data.status.fallback_reason}). Planning, drafting and written-answer checks use rules until it is.</Notice></div>}
             {providers.length === 0 && <div className="mb-2"><Notice tone="amber">No model provider is configured. Planning and drafting use the deterministic fallback. Set <code>THENEWHR_LLM_PROVIDER=ollama</code> or <code>nvidia_nim</code> to enable model reasoning.</Notice></div>}
             {plan?.model_rationale && <p className="mb-2 text-[12.5px] text-neutral-700"><span className="font-medium">Model rationale:</span> {plan.model_rationale}</p>}
             {restored.length > 0 && <p className="mb-2 text-[12.5px] text-neutral-700"><span className="font-medium">Validator restored</span> {restored.length} step(s) the model left out: <span className="font-mono text-[12px]">{restored.join(', ')}</span></p>}

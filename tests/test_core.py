@@ -149,3 +149,47 @@ def test_github_observation_invalid_handle_and_missing_work_does_not_penalize():
     assert "unverified" in result.limitations.lower() or "unavailable" in result.limitations.lower()
     after = screening.screen_resume(github_text, reqs)
     assert before[0]["quote"] == after[0]["quote"] and before[0]["status"] == after[0]["status"]
+
+
+def _make_pdf(pages: list[list[str]]) -> bytes:
+    """Minimal valid PDF: one Helvetica text line per entry, one page per list."""
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", None, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    kids = []
+    for lines in pages:
+        stream = "BT /F1 12 Tf 72 720 Td 16 TL " + " ".join(f"({line}) Tj T*" for line in lines) + " ET"
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {len(objects)} 0 R "
+                       "/Resources << /Font << /F1 3 0 R >> >> >>")
+        kids.append(f"{len(objects)} 0 R")
+    objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
+    out, offsets = b"%PDF-1.4\n", []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n{body}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    return out + f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+
+
+def test_pdf_text_is_extracted_line_by_line_without_an_image_library():
+    import subprocess
+    import sys
+
+    from thenewhr import documents
+    doc = documents.parse_document("resume.pdf", _make_pdf(
+        [["Asha Rao", "Built a Python API for order tracking.", "Wrote SQL queries."], ["Deployed services with Docker."]]))
+    assert doc.ok and doc.kind == "pdf"
+    assert doc.text == "Asha Rao\nBuilt a Python API for order tracking.\nWrote SQL queries.\nDeployed services with Docker."
+    assert [(p["page"], p["lines"]) for p in doc.pages] == [(1, 3), (2, 1)]
+    assert documents.parse_document("big.pdf", _make_pdf([["x"]] * 41)).error == "The PDF has too many pages (limit 40)."
+    # Dependency exposure. Pillow is gone. The Future AGI SDK loads the LiteLLM library for a local evaluation, but
+    # the LiteLLM proxy server, where its advisories are, is never loaded or started (see SECURITY.md).
+    probe = ("import sys, thenewhr.main, thenewhr.documents as d; from thenewhr import evaluation as e; "
+             "e.guard_scan('hello'); e.evaluate_equals('a', 'a'); d.parse_document('r.txt', b'Built a Python API.'); "
+             "print(sorted(m for m in sys.modules if m.split('.')[0] in {'PIL', 'pdfplumber'} "
+             "or m.startswith(('litellm.proxy.proxy_server', 'litellm.proxy.management_endpoints', "
+             "'litellm.proxy.auth', 'litellm.proxy._experimental'))))")
+    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=120,
+                         env={**__import__("os").environ, "PYTHONPATH": "."})
+    assert out.returncode == 0, out.stderr[-800:]
+    assert out.stdout.strip().splitlines()[-1] == "[]"
