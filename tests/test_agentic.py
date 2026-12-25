@@ -144,6 +144,23 @@ def test_different_objectives_produce_different_valid_plans():
         assert all("reject" not in t["title"].lower() or "human" in t["agent"] for t in plan["tasks"])
 
 
+def test_llm_plan_selects_from_catalog_and_core_tasks_are_restored(monkeypatch):
+    picked = ["requirements", "skillverify", "coding_plan", "evaluation", "not_a_task"]
+    monkeypatch.setattr(planner.llm, "chat_json", lambda *a, **k: (
+        {"rationale": "Coding only.", "tasks": picked},
+        llm.LLMResponse(text="", provider="fake", model="fake-1")))
+    result = planner.preview_plan("Hire one DevOps engineer, coding test only.", use_llm=True)
+    assert result["source"] == "llm" and result["validation"]["valid"], result
+    plan = result["plan"]
+    ids = [t["id"] for t in plan["tasks"]]
+    assert plan["stages"] == ["coding"] and "aptitude_plan" not in ids and "gd_plan" not in ids
+    assert "not_a_task" not in ids and "skillverify" in ids
+    assert {"privacy", "proofscreen", "human_shortlist", "human_final", "communication"} <= set(ids)
+    assert "privacy" in plan["validator_restored"] and "requirements" not in plan["validator_restored"]
+    assert planner.objective_features("Urgently hire. No aptitude test, no GD.")["stages"] == ["technical", "coding"]
+    assert planner.objective_features("Urgently hire.")["urgency"] == "urgent"
+
+
 def test_plan_validation_rejects_autonomous_decisions():
     plan = planner.deterministic_plan("Hire developers", planner.objective_features("Hire developers"))
     plan["tasks"][0]["title"] = "Auto reject candidates"

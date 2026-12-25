@@ -10,6 +10,7 @@ ranking or rejection) and repaired or replaced when it fails validation.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from typing import Any
 
@@ -20,6 +21,10 @@ from .models import Campaign
 from .utils import dumps, loads, now_iso
 
 MANDATORY_HUMAN_GATES = {"human_shortlist", "human_final"}
+
+# Tasks an LLM plan may not drop: privacy, evidence, verification, human gates and communications.
+CORE_TASKS = ("requirements", "intake", "privacy", "proofscreen", "human_shortlist", "question_verify",
+              "question_critic", "evaluation", "human_final", "communication", "response_monitoring")
 
 DECISION_WORDS = re.compile(
     r"\b(auto[- ]?(?:reject|rank|hire|select)|reject\s+candidate|rank\s+candidates?|"
@@ -35,8 +40,15 @@ def objective_features(objective: str, config: dict | None = None, stages: list[
     chosen_stages = list(stages or cfg.get("stages") or [])
     if not chosen_stages:
         chosen_stages = ["aptitude", "group_discussion", "technical", "coding"]
-        if re.search(r"\bno\s+group\s+discussion|skip\s+(the\s+)?gd|without\s+(a\s+)?group\s+discussion", text):
-            chosen_stages.remove("group_discussion")
+        names = {"aptitude": r"aptitude", "group_discussion": r"(?:group\s+discussions?|gd)",
+                 "technical": r"technical", "coding": r"coding"}
+        only = [s for s, pat in names.items() if re.search(rf"\b{pat}(?:\s+\w+)?\s+only\b", text)]
+        if only:
+            chosen_stages = only
+        for stage, pat in names.items():
+            if stage in chosen_stages and len(chosen_stages) > 1 and re.search(
+                    rf"\b(?:no|without|skip)\s+(?:an?\s+|the\s+)?{pat}\b", text):
+                chosen_stages.remove(stage)
     features = {
         "stages": chosen_stages,
         "coding": "coding" in chosen_stages,
@@ -48,7 +60,7 @@ def objective_features(objective: str, config: dict | None = None, stages: list[
         "security_sensitive": bool(re.search(r"\b(security|cyber|penetration|infrastructure|devops|platform)\b", text)),
         "public_portfolio": bool(re.search(r"\b(github|portfolio|open[- ]source|public repositor)\b", text)),
         "accessibility": bool(re.search(r"\b(accessib\w*|accommodations?|disabilit\w*|screen reader|assistive)\b", text)),
-        "urgency": "urgent" if re.search(r"\b(urgent|asap|fast[- ]track|immediate|this week)\b", text) else "standard",
+        "urgency": "urgent" if re.search(r"\b(urgent\w*|asap|fast[- ]track|immediate|this week)\b", text) else "standard",
         "seniority_lead": bool(re.search(r"\b(senior|lead|principal|staff|architect|manager)\b", text)),
         "intern": bool(re.search(r"\b(intern|graduate|entry[- ]level|fresher|junior)\b", text)),
         "multilingual": bool(re.search(r"\b(bilingual|multilingual|hindi|spanish|french|german|regional language)\b", text)),
@@ -264,7 +276,12 @@ def validate_plan(plan: dict) -> list[str]:
 def _normalise_llm_plan(raw: dict, objective: str, baseline: dict) -> dict:
     """Keep validated LLM tasks, repair structure and restore mandatory gates."""
     tasks = []
+    catalog = {t["id"]: t for t in _catalog(objective)["tasks"]}
     for item in raw.get("tasks", []):
+        if isinstance(item, str):  # compact form: the model picked a task id from the catalog
+            if item in catalog and item not in {t["id"] for t in tasks}:
+                tasks.append(dict(catalog[item], depends_on=list(catalog[item]["depends_on"])))
+            continue
         if not isinstance(item, dict):
             continue
         kind = str(item.get("kind") or "llm").lower()
@@ -280,8 +297,18 @@ def _normalise_llm_plan(raw: dict, objective: str, baseline: dict) -> dict:
             parallel_group=int(item.get("parallel_group") or 0),
             description=str(item.get("description") or "")[:300],
         ))
+    # The model chooses rounds and optional tasks; the core pipeline is not optional.
+    restored = [tid for tid in CORE_TASKS if tid in catalog and tid not in {t["id"] for t in tasks}]
+    tasks += [dict(catalog[tid], depends_on=list(catalog[tid]["depends_on"])) for tid in restored]
+    order = {tid: i for i, tid in enumerate(catalog)}
+    tasks.sort(key=lambda t: order.get(t["id"], len(order)))
     # Re-attach human gates if the model dropped them.
     ids = {t["id"] for t in tasks}
+    for t in tasks:  # dependencies on tasks the model left out are dropped
+        t["depends_on"] = [d for d in t["depends_on"] if d in ids or d in baseline["human_gates"]]
+    stage_tasks = {"aptitude_plan": "aptitude", "gd_plan": "group_discussion",
+                   "technical_plan": "technical", "coding_plan": "coding"}
+    stages = [stage for tid, stage in stage_tasks.items() if tid in ids] or baseline["stages"]
     for gate in baseline["human_gates"]:
         source = next((t for t in baseline["tasks"] if t["id"] == gate), None)
         if source and gate not in ids:
@@ -300,8 +327,11 @@ def _normalise_llm_plan(raw: dict, objective: str, baseline: dict) -> dict:
         "version": 1,
         "planner": "llm",
         "model_rationale": str(raw.get("rationale") or "")[:600],
-        "stages": baseline["stages"],
-        "features": baseline["features"],
+        "model_selected": [i for i in raw.get("tasks", []) if isinstance(i, str)],
+        "validator_restored": restored,
+        "stages": stages,
+        "features": {**baseline["features"], "stages": stages, "coding": "coding" in stages,
+                     "group_discussion": "group_discussion" in stages},
         "tasks": tasks,
         "human_gates": baseline["human_gates"],
         "constraints": baseline["constraints"],
@@ -311,13 +341,18 @@ def _normalise_llm_plan(raw: dict, objective: str, baseline: dict) -> dict:
     return plan
 
 
+def _catalog(objective: str) -> dict:
+    """Every task the Supervisor may choose from: the baseline plan with all optional parts enabled."""
+    features = objective_features(objective, None, ["aptitude", "group_discussion", "technical", "coding"])
+    features.update(public_portfolio=True, accessibility=True, regulated=True, multilingual=True)
+    return deterministic_plan(objective, features)
+
+
 _PLAN_SYSTEM = (
-    "You are the Supervisor Agent of a recruitment platform. Build a task plan as strict JSON. "
-    "Rules: never plan autonomous rejection, ranking, hiring or final selection; keep tasks human_review "
-    "gates at ids human_shortlist and human_final; agents must be one of: supervisor, application_intake, "
-    "privacy, proofscreen, skillverify, question_generator, question_verifier, evaluation, group_discussion, "
-    "communication, response_monitoring, critic, human. Dependencies must form a DAG. 8 to 16 tasks. "
-    "Only plan tasks that match the objective. Return JSON only."
+    "You are the Supervisor Agent of a recruitment platform. Choose which tasks from the catalog this "
+    "objective needs, in execution order. Leave out assessment rounds the objective excludes or does not "
+    "need, and optional tasks (accessibility, compliance, comms_language, skillverify) that do not apply. "
+    "Never remove human_shortlist or human_final: people make every hiring decision. Return JSON only."
 )
 
 
@@ -343,24 +378,20 @@ def preview_plan(objective: str, *, config: dict | None = None, stages: list[str
         use_llm = any(name not in {"deterministic", ""} for name in llm.settings.llm_chain)
     if not use_llm:
         return result
+    catalog = _catalog(objective)["tasks"]
     prompt = (
-        f"Recruitment objective:\n{objective}\n\n"
-        f"Detected stages: {', '.join(features['stages']) or 'none'}\n"
-        f"Detected features: {dumps(features)}\n"
-        f"Baseline required human gates: {', '.join(baseline['human_gates'])}\n\n"
-        "Return JSON with keys: rationale (one short sentence) and tasks (array of {id, title, agent, "
-        "tool, kind, depends_on, condition, parallel_group}). kind is one of llm, deterministic, human, "
-        "conditional. Use 8 to 14 tasks. Keep titles under 12 words. No prose outside the JSON."
+        f"Recruitment objective:\n{objective}\n\nTask catalog (id: purpose):\n"
+        + "\n".join(f"{t['id']}: {t['title']}" for t in catalog)
+        + '\n\nReturn JSON: {"rationale": "one short sentence", "tasks": ["task ids in order"]}'
     )
-    schema = {"rationale": "why this plan fits the objective", "tasks": [
-        {"id": "plan_requirements", "title": "", "agent": "", "tool": "", "kind": "llm",
-         "depends_on": [], "condition": "", "parallel_group": 0}
-    ]}
+    schema = None
     try:
         raw, response = llm.chat_json(
             [{"role": "system", "content": _PLAN_SYSTEM}, {"role": "user", "content": prompt}],
             required=["tasks"], schema_hint=schema, db=db, org_id=org_id, campaign_id=campaign_id,
-            task_id=task_id, purpose="supervisor_plan", max_tokens=1800,
+            task_id=task_id, purpose="supervisor_plan", max_tokens=400,
+            # CPU-only local models need longer than the default request timeout for a plan.
+            timeout=max(llm.settings.llm_timeout_seconds, float(os.getenv("THENEWHR_PLAN_TIMEOUT", "180"))),
         )
         candidate = _normalise_llm_plan(raw, objective, baseline)
         errors = validate_plan(candidate)
