@@ -7,9 +7,10 @@
     -webkit-text-size-adjust: 100%;
   }
   body {
-    @apply bg-neutral-50 text-neutral-950 antialiased;
-    font-size: 14px;
-    line-height: 1.5;
+    @apply bg-white text-neutral-950 antialiased;
+    font-size: 13px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
   }
   :focus-visible {
     outline: 2px solid #1d4ed8;
@@ -21,8 +22,9 @@
 }
 
 @layer components {
+  /* A section, not a box: content sits on the page and a rule under the heading separates it. */
   .card {
-    @apply min-w-0 max-w-full rounded-md border border-neutral-200 bg-white;
+    @apply min-w-0 max-w-full bg-white;
   }
   /* Grid items default to min-width:auto, which lets a wide table push the page past the viewport. */
   .grid > * {
@@ -33,42 +35,50 @@
     @apply overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700;
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded border border-neutral-300 bg-white px-2.5 py-1.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 disabled:hover:bg-white;
+    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[3px] border border-neutral-400 bg-white px-2.5 py-1 text-[13px] font-medium text-neutral-950 hover:bg-neutral-100 disabled:hover:bg-white;
   }
   .btn-primary {
     @apply border-blue-700 bg-blue-700 text-white hover:bg-blue-800;
   }
   .btn-danger {
-    @apply border-red-200 bg-white text-red-700 hover:bg-red-50;
+    @apply border-red-300 bg-white text-red-700 hover:bg-red-50;
   }
   .input {
-    @apply w-full rounded border border-neutral-300 bg-white px-2.5 py-1.5 text-[13px] text-neutral-950 placeholder:text-neutral-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600;
+    @apply w-full rounded-[3px] border border-neutral-400 bg-white px-2 py-1 text-[13px] text-neutral-950 placeholder:text-neutral-500 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700;
   }
   .label {
-    @apply mb-1 block text-[12px] font-medium text-neutral-700;
+    @apply mb-1 block text-[12px] font-medium text-neutral-800;
   }
+  /* Status is a coloured dot and plain text: readable without relying on a filled pill. */
   .badge {
-    @apply inline-flex items-center rounded-sm border border-neutral-200 bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-700;
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium text-neutral-800;
   }
-  .badge-blue {
-    @apply border-blue-200 bg-blue-50 text-blue-800;
+  .badge::before {
+    content: "";
+    @apply inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-neutral-400;
   }
-  .badge-green {
-    @apply border-emerald-200 bg-emerald-50 text-emerald-800;
+  .badge-blue::before {
+    @apply bg-blue-700;
   }
-  .badge-amber {
-    @apply border-amber-200 bg-amber-50 text-amber-800;
+  .badge-green::before {
+    @apply bg-emerald-600;
   }
-  .badge-red {
-    @apply border-red-200 bg-red-50 text-red-800;
+  .badge-amber::before {
+    @apply bg-amber-500;
+  }
+  .badge-red::before {
+    @apply bg-red-600;
   }
   .th {
-    @apply border-b border-neutral-200 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-neutral-500;
+    @apply border-b border-neutral-300 px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-neutral-600;
   }
   .td {
-    @apply border-b border-neutral-100 px-3 py-2 align-top text-[13px];
+    @apply border-b border-neutral-200 px-2 py-1.5 align-top text-[13px];
+  }
+  tbody tr:hover > .td {
+    @apply bg-neutral-50;
   }
   .link {
-    @apply text-blue-700 underline decoration-blue-200 underline-offset-2 hover:decoration-blue-700;
+    @apply text-blue-700 underline decoration-blue-300 underline-offset-2 hover:decoration-blue-700;
   }
 }

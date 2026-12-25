@@ -137,6 +137,8 @@ export default function App() {
   }, []);
 
   const logout = useCallback(() => {
+    // Revoke the token on the server; the browser copy is cleared either way.
+    post('/auth/logout').catch(() => {}).finally(() => clearSession());
     clearSession();
     setMe(null);
     navigate('login');

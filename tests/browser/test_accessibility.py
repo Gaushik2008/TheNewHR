@@ -18,7 +18,7 @@ BASE = os.getenv("THENEWHR_BASE_URL", "http://127.0.0.1:8099")
 AXE = Path(__file__).resolve().parents[2] / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
 TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 HR_PAGES = ["hr/overview", "hr/campaigns", "hr/candidates", "hr/assessments", "hr/communications",
-            "hr/agents", "hr/evaluations", "hr/workspace", "hr/settings"]
+            "hr/agents", "hr/evaluations", "hr/workspace", "hr/settings", "hr/interviews", "hr/observability"]
 WIDTHS = [360, 768, 1280, 1920]
 
 

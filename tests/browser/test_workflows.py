@@ -156,7 +156,10 @@ def main():
             hr_page.goto(f"{BASE}/#/hr/campaigns/{cid}")
             hr_page.get_by_role("tab", name="Controls & intake").click()
             hr_page.get_by_role("button", name="Run ProofScreen + SkillVerify evidence review").click()
-            hr_page.wait_for_timeout(2000)
+            for _ in range(40):  # wait for the review to finish instead of guessing how long it takes
+                if api("GET", f"/api/campaigns/{cid}", token=hr_token)["campaign"]["state"] == "evidence_review":
+                    break
+                hr_page.wait_for_timeout(500)
             apps = api("GET", f"/api/campaigns/{cid}/applications", token=hr_token)["applications"]
             for app in apps:
                 aid = app.get("application_id") or app.get("id")

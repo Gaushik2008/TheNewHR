@@ -1,4 +1,4 @@
 # Vulnerable dependencies that cannot be fixed yet. One package per line, then the reason.
-# Reviewed 2026-12-25. Details, exposure and mitigation: SECURITY.md.
+# Reviewed 2026-12-25 on Python 3.11 (the version CI and the Docker image use). Details: SECURITY.md.
 litellm   Required by the Future AGI SDK (ai-evaluation 1.1.0, latest). The fixed release (>=1.95.0) needs openai>=2.20; the SDK pins openai<2.
-orjson    Pulled in by langgraph-sdk and langsmith. No fixed release exists for the reported advisories.
+pillow    13.0.0 is the newest release and still has one advisory with no fixed version. Pulled in by pdfplumber.

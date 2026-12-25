@@ -55,15 +55,27 @@
   },
   "360px hr/workspace": {
     "violations": [],
-    "passes": 23,
+    "passes": 25,
     "horizontal_overflow_px": 0,
-    "heading": "Supervisor plan"
+    "heading": "Supervisor"
   },
   "360px hr/settings": {
     "violations": [],
     "passes": 22,
     "horizontal_overflow_px": 0,
     "heading": "Settings & system status"
+  },
+  "360px hr/interviews": {
+    "violations": [],
+    "passes": 20,
+    "horizontal_overflow_px": 0,
+    "heading": "Interviews"
+  },
+  "360px hr/observability": {
+    "violations": [],
+    "passes": 27,
+    "horizontal_overflow_px": 0,
+    "heading": "Future AGI observability"
   },
   "360px hr/campaigns/:id": {
     "violations": [],
@@ -127,7 +139,7 @@
   },
   "1280px hr/overview": {
     "violations": [],
-    "passes": 22,
+    "passes": 23,
     "horizontal_overflow_px": 0,
     "heading": "Overview"
   },
@@ -169,15 +181,27 @@
   },
   "1280px hr/workspace": {
     "violations": [],
-    "passes": 23,
+    "passes": 24,
     "horizontal_overflow_px": 0,
-    "heading": "Supervisor plan"
+    "heading": "Supervisor"
   },
   "1280px hr/settings": {
     "violations": [],
     "passes": 21,
     "horizontal_overflow_px": 0,
     "heading": "Settings & system status"
+  },
+  "1280px hr/interviews": {
+    "violations": [],
+    "passes": 19,
+    "horizontal_overflow_px": 0,
+    "heading": "Interviews"
+  },
+  "1280px hr/observability": {
+    "violations": [],
+    "passes": 26,
+    "horizontal_overflow_px": 0,
+    "heading": "Future AGI observability"
   },
   "1280px hr/campaigns/:id": {
     "violations": [],

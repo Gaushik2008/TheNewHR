@@ -14,31 +14,31 @@ export function Card({ title, actions, children, className = '' }: { title?: Rea
   return (
     <section className={`card ${className}`}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-4 py-3">
-          {title && <h2 className="text-[14px] font-semibold text-neutral-900">{title}</h2>}
+        <header className="flex flex-wrap items-end justify-between gap-2 border-b border-neutral-950 pb-1.5">
+          {title && <h2 className="text-[13px] font-semibold text-neutral-950">{title}</h2>}
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
-      <div className="min-w-0 p-4">{children}</div>
+      <div className="min-w-0 pt-2.5">{children}</div>
     </section>
   );
 }
 
 export function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
-    <div className="card px-4 py-3">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-neutral-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums text-neutral-950">{value}</div>
-      {hint && <div className="mt-0.5 text-[12px] text-neutral-500">{hint}</div>}
+    <div className="border-l border-neutral-300 py-0.5 pl-3">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-neutral-600">{label}</div>
+      <div className="text-[20px] font-semibold leading-tight tabular-nums text-neutral-950">{value}</div>
+      {hint && <div className="text-[12px] text-neutral-600">{hint}</div>}
     </div>
   );
 }
 
 export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="rounded border border-dashed border-neutral-300 px-4 py-8 text-center">
-      <div className="text-[13px] font-medium text-neutral-700">{title}</div>
-      {children && <div className="mx-auto mt-1 max-w-md text-[12px] text-neutral-500">{children}</div>}
+    <div className="py-2">
+      <div className="text-[13px] font-medium text-neutral-800">{title}</div>
+      {children && <div className="mt-0.5 max-w-xl text-[12.5px] text-neutral-600">{children}</div>}
     </div>
   );
 }
@@ -53,12 +53,8 @@ export function ErrorBox({ message }: { message?: string }) {
 }
 
 export function Notice({ children, tone = 'neutral' }: { children: React.ReactNode; tone?: 'neutral' | 'blue' | 'amber' }) {
-  const tones: Record<string, string> = {
-    neutral: 'border-neutral-200 bg-neutral-50 text-neutral-700',
-    blue: 'border-blue-200 bg-blue-50 text-blue-900',
-    amber: 'border-amber-200 bg-amber-50 text-amber-900',
-  };
-  return <div className={`rounded border px-3 py-2 text-[12.5px] ${tones[tone]}`}>{children}</div>;
+  const tones: Record<string, string> = { neutral: 'border-neutral-400', blue: 'border-blue-700', amber: 'border-amber-500' };
+  return <div className={`border-l-2 py-0.5 pl-3 text-[12.5px] text-neutral-800 ${tones[tone]}`}>{children}</div>;
 }
 
 export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
@@ -69,7 +65,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-neutral-950/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="w-full max-w-lg rounded-md border border-neutral-200 bg-white shadow-lg">
+      <div className="w-full max-w-lg rounded-[3px] border border-neutral-400 bg-white shadow-lg">
         <header className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
           <h2 className="text-[14px] font-semibold">{title}</h2>
           <button className="btn" onClick={onClose} aria-label="Close dialog">Close</button>

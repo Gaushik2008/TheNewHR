@@ -207,6 +207,7 @@ function Dashboard({ me, navigate }: { me: any; navigate: (p: string) => void })
               </div>
             ))}
           </Card>
+          <PortalInterviews />
           <Card title="Group discussions">
             {groups.length === 0 ? <Empty title="No group discussion assigned" /> : groups.map((g: any) => (
               <div key={g.id} className="mb-3 rounded border border-neutral-200 p-3 last:mb-0">
@@ -947,5 +948,32 @@ function GdPage({ groupId, navigate }: { groupId: string; navigate: (p: string) 
         </>
       )}
     </div>
+  );
+}
+
+
+function PortalInterviews() {
+  const toast = useToast();
+  const list = useQuery({ queryKey: ['portal-interviews'], queryFn: () => get('/portal/interviews') });
+  const rows = list.data?.interviews || [];
+  if (!rows.length) return null;
+  async function ask(id: string) {
+    const note = window.prompt('Why do you need another time? HR will choose a new slot.');
+    if (note === null) return;
+    try { await post(`/portal/interviews/${id}/reschedule-request`, { note }); toast('Request sent. Your interview stays as it is until HR confirms a new time.'); list.refetch(); } catch (e: any) { toast(e.message, 'error'); }
+  }
+  return (
+    <Card title="Interviews">
+      {rows.map((r: any) => (
+        <div key={r.id} className="border-b border-neutral-200 py-2 last:border-b-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[13px] font-medium">{r.starts_local}</div>
+            <StatusBadge status={r.status} />
+          </div>
+          <div className="text-[12.5px] text-neutral-700">{r.duration_minutes} minutes with {r.interviewer.name}</div>
+          {r.status === 'scheduled' && <button className="btn mt-1.5" onClick={() => ask(r.id)}>Request another time</button>}
+        </div>
+      ))}
+    </Card>
   );
 }

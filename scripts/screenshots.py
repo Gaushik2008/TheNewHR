@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 BASE = os.getenv("THENEWHR_BASE_URL", "http://127.0.0.1:8099")
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "docs/screenshots/after")
 PAGES = ["hr/overview", "hr/campaigns", "hr/candidates", "hr/assessments", "hr/communications",
-         "hr/agents", "hr/evaluations", "hr/workspace", "hr/settings"]
+         "hr/agents", "hr/evaluations", "hr/workspace", "hr/settings", "hr/interviews", "hr/observability"]
 
 
 def main() -> None:

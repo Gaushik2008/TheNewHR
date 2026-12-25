@@ -1,17 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, formatDate, formatTime, get, label, post, patch } from './api';
+import { InterviewsPage, ObservabilityPage } from './hrExtra';
 import { Badge, Card, Empty, ErrorBox, Field, KeyValue, Loading, Modal, Notice, Stat, StatusBadge, Tabs, useToast } from './ui';
 
 const NAV: [string, string][] = [
   ['overview', 'Overview'],
   ['campaigns', 'Campaigns'],
   ['candidates', 'Candidates'],
-  ['workspace', 'Supervisor plan'],
+  ['workspace', 'Supervisor'],
   ['evaluations', 'Evaluations'],
   ['assessments', 'Assessments'],
+  ['interviews', 'Interviews'],
   ['communications', 'Communications'],
   ['agents', 'Agent Operations'],
+  ['observability', 'Observability'],
   ['settings', 'Settings'],
 ];
 
@@ -22,41 +25,44 @@ export function HrApp({ me, route, navigate, onLogout }: { me: any; route: strin
   const overview = useQuery({ queryKey: ['overview'], queryFn: () => get('/overview') });
   const frontend = overview.data?.frontend || {};
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
-          <button className="flex items-center gap-2 text-left" onClick={() => navigate('hr/overview')}>
-            <span className="inline-block h-5 w-5 rounded-sm bg-blue-700" aria-hidden="true" />
-            <span className="text-[15px] font-semibold tracking-tight">TheNewHR</span>
-            <span className="hidden text-[12px] text-neutral-500 sm:inline">HR Command Center</span>
+    <div className="min-h-screen lg:pl-[212px]">
+      {/* Sidebar on laptop and desktop; a compact top bar with a scrolling nav below that. */}
+      <header className="sticky top-0 z-30 border-b border-neutral-300 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:w-[212px] lg:border-b-0 lg:border-r">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 lg:h-full lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-0 lg:px-0 lg:py-0">
+          <button className="flex items-center gap-2 text-left lg:border-b lg:border-neutral-300 lg:px-4 lg:py-3" onClick={() => navigate('hr/overview')}>
+            <span className="inline-block h-4 w-4 bg-blue-700" aria-hidden="true" />
+            <span className="text-[14px] font-semibold tracking-tight">TheNewHR</span>
+            <span className="hidden text-[12px] text-neutral-600 sm:inline lg:hidden">HR Command Center</span>
           </button>
-          <div className="ml-auto flex flex-wrap items-center gap-2 text-[12px]">
-            <Badge tone={frontend.smtp_live ? 'badge-green' : 'badge-amber'}>{frontend.smtp_live ? 'SMTP live' : 'Local outbox (simulated)'}</Badge>
-            <Badge tone={frontend.future_agi_observe ? 'badge-green' : 'badge-blue'}>{frontend.future_agi_observe ? 'Future AGI Observe on' : 'Future AGI local evaluation'}</Badge>
-            <span className="text-neutral-600">{me.name} <span className="text-neutral-600">({me.role.replace('_', ' ')})</span></span>
-            <button className="btn" onClick={onLogout}>Sign out</button>
-          </div>
-          <nav aria-label="Primary" className="-mx-1 flex w-full gap-1 overflow-x-auto pb-0.5">
+          <nav aria-label="Primary" className="order-last -mx-1 flex w-full gap-0.5 overflow-x-auto pb-0.5 lg:order-none lg:mx-0 lg:flex-1 lg:flex-col lg:overflow-y-auto lg:overflow-x-visible lg:px-2 lg:py-2">
             {NAV.map(([id, text]) => (
               <a
                 key={id}
                 href={`#/hr/${id}`}
                 aria-current={section === id ? 'page' : undefined}
-                className={`whitespace-nowrap rounded px-2.5 py-1.5 text-[13px] font-medium ${section === id ? 'bg-blue-50 text-blue-800' : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'}`}
+                className={`whitespace-nowrap rounded-[3px] px-2.5 py-1.5 text-[13px] font-medium lg:border-l-2 lg:rounded-none ${section === id ? 'bg-neutral-100 text-neutral-950 lg:border-blue-700' : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950 lg:border-transparent'}`}
               >
                 {text}
               </a>
             ))}
           </nav>
+          <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] lg:ml-0 lg:flex-col lg:items-start lg:gap-1.5 lg:border-t lg:border-neutral-300 lg:px-4 lg:py-3">
+            <Badge tone={frontend.smtp_live ? 'badge-green' : 'badge-amber'}>{frontend.smtp_live ? 'SMTP live' : 'Local outbox (simulated)'}</Badge>
+            <Badge tone={frontend.future_agi_observe ? 'badge-green' : 'badge-blue'}>{frontend.future_agi_observe ? 'Future AGI Observe on' : 'Future AGI local evaluation'}</Badge>
+            <span className="text-neutral-700">{me.name} <span className="text-neutral-600">({me.role.replace('_', ' ')})</span></span>
+            <button className="btn" onClick={onLogout}>Sign out</button>
+          </div>
         </div>
       </header>
-      <main className="mx-auto max-w-[1500px] px-4 py-5">
+      <main className="mx-auto max-w-[1400px] px-4 py-4 lg:px-6">
         {section === 'overview' && <OverviewPage navigate={navigate} />}
         {section === 'campaigns' && (subId ? <CampaignPage id={subId} navigate={navigate} /> : <CampaignsPage navigate={navigate} />)}
         {section === 'candidates' && (subId ? <CandidatePage id={subId} navigate={navigate} /> : <CandidatesPage navigate={navigate} />)}
         {section === 'workspace' && <WorkspacePage />}
         {section === 'evaluations' && <EvaluationsPage />}
         {section === 'assessments' && <AssessmentsPage />}
+        {section === 'interviews' && <InterviewsPage />}
+        {section === 'observability' && <ObservabilityPage />}
         {section === 'communications' && <CommunicationsPage />}
         {section === 'agents' && <AgentsPage />}
         {section === 'settings' && <SettingsPage />}
@@ -69,8 +75,8 @@ function PageHead({ title, subtitle, children }: { title: string; subtitle?: str
   return (
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight text-neutral-950">{title}</h1>
-        {subtitle && <p className="mt-0.5 max-w-3xl text-[13px] text-neutral-600">{subtitle}</p>}
+        <h1 className="text-[16px] font-semibold tracking-tight text-neutral-950">{title}</h1>
+        {subtitle && <p className="max-w-3xl text-[12.5px] text-neutral-600">{subtitle}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
@@ -544,7 +550,7 @@ function CampaignCandidatesTable({ campaignId, navigate }: { campaignId: string;
               <td className="td font-mono text-[12px]">{a.reference}</td>
               <td className="td"><div className="font-medium">{a.candidate?.name}</div><div className="text-[12px] text-neutral-500">{a.candidate?.email}</div></td>
               <td className="td"><StatusBadge status={a.status} /></td>
-              <td className="td tabular-nums">{a.coverage?.covered}/{a.coverage?.total} covered</td>
+              <td className="td whitespace-nowrap tabular-nums">{a.coverage?.covered}/{a.coverage?.total} covered</td>
               <td className="td">{a.assessments.length ? a.assessments.map((r: any) => <span key={r.kind} className="mr-1 badge">{r.kind} {r.score}/{r.max_score}</span>) : <span className="text-neutral-500">—</span>}</td>
               <td className="td"><button className="btn" onClick={() => navigate(`hr/candidates/${a.id}`)}>Open workspace</button></td>
             </tr>
@@ -1488,106 +1494,93 @@ function WorkspacePage() {
     }
   }
 
+  const byTool: Record<string, any> = {};
+  (latest?.tasks || []).forEach((t: any) => { byTool[t.task_type] = t; });
+  const order: Record<string, number> = {};
+  (plan?.tasks || []).forEach((t: any, i: number) => { order[t.id] = i + 1; });
+  const restored: string[] = plan?.validator_restored || [];
+
   return (
     <>
-      <PageHead title="Supervisor plan" subtitle="Dynamic task graph produced from the campaign objective. Models propose; deterministic validation and two human gates decide nothing automatically.">
+      <PageHead title="Supervisor" subtitle="The plan the Supervisor chose for this objective, what each agent ran, what was checked, and where a person decides.">
         <CampaignSelect value={campaignId} onChange={setCampaignId} />
       </PageHead>
-      <div className="mb-4 grid gap-3 md:grid-cols-2">
-        <Card title="Inference providers">
-          {providers.length === 0 ? (
-            <Notice tone="amber">No model provider is configured. Planning and drafting use the deterministic fallback. Set <code>THENEWHR_LLM_PROVIDER=ollama</code> or <code>nvidia_nim</code> to enable model reasoning.</Notice>
-          ) : (
-            <div className="space-y-2 text-[12.5px]">
-              {providers.map((p: any) => (
-                <div key={p.name} className="flex flex-wrap items-center justify-between gap-2 rounded border border-neutral-200 px-2 py-1.5">
-                  <span><Badge tone="badge-blue">{p.name}</Badge> <span className="font-mono text-[11.5px] text-neutral-600">{p.model}</span></span>
-                  <span className="text-neutral-500">${p.cost_input_per_million}/M input</span>
-                </div>
-              ))}
-              <label className="flex items-center gap-2"><input type="checkbox" checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} /> Use model reasoning for this planning run (fallback stays active).</label>
-            </div>
-          )}
-        </Card>
-        <Card title="Inference usage for this campaign">
-          <div className="grid grid-cols-2 gap-2 text-[12.5px] sm:grid-cols-4">
-            <div><div className="text-neutral-500">Calls</div><div className="text-lg font-semibold tabular-nums">{data?.llm_usage?.calls ?? 0}</div></div>
-            <div><div className="text-neutral-500">Tokens</div><div className="text-lg font-semibold tabular-nums">{data?.llm_usage?.total_tokens ?? 0}</div></div>
-            <div><div className="text-neutral-500">Cost (USD)</div><div className="text-lg font-semibold tabular-nums">${(data?.llm_usage?.cost_usd ?? 0).toFixed(4)}</div></div>
-            <div><div className="text-neutral-500">Fallbacks</div><div className="text-lg font-semibold tabular-nums">{data?.llm_usage?.fallbacks ?? 0}</div></div>
-          </div>
-        </Card>
-      </div>
       {!campaignId ? <Empty title="Select a campaign to inspect its plan" /> : workspace.isLoading ? <Loading /> : workspace.error ? <ErrorBox message={(workspace.error as any).message} /> : (
-        <div className="space-y-4">
-          <Card title="Execution plan" actions={<button className="btn btn-primary" disabled={busy || !campaignId} onClick={run}>{busy ? 'Running planning workflow…' : 'Build and run plan'}</button>}>
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-[12.5px] text-neutral-600">
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
+            <Stat label="Planner" value={data.plan_source === 'llm' ? 'Model' : 'Deterministic'} hint={data.plan_source === 'llm' ? 'validated before use' : 'no model configured or used'} />
+            <Stat label="Steps" value={plan?.tasks?.length ?? 0} hint={`${(plan?.human_gates || []).length} human gates`} />
+            <Stat label="Last run" value={latest ? label(latest.run.status) : 'Not run'} hint={latest ? `${latest.tasks.length} agent tasks` : undefined} />
+            <Stat label="Model calls" value={data?.llm_usage?.calls ?? 0} hint={`${data?.llm_usage?.total_tokens ?? 0} tokens`} />
+            <Stat label="Fallbacks" value={data?.llm_usage?.fallbacks ?? 0} hint="deterministic, labelled" />
+            <Stat label="Cost (USD)" value={`$${(data?.llm_usage?.cost_usd ?? 0).toFixed(4)}`} />
+          </div>
+          <Card title="Execution plan" actions={
+            <>
+              {providers.length > 0 && <label className="flex items-center gap-1.5 text-[12.5px]"><input type="checkbox" checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} /> Use model reasoning for this planning run (fallback stays active).</label>}
+              <button className="btn btn-primary" disabled={busy || !campaignId} onClick={run}>{busy ? 'Running planning workflow…' : 'Build and run plan'}</button>
+            </>
+          }>
+            <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-neutral-700">
               <Badge tone={data.plan_source === 'llm' ? 'badge-green' : 'badge-blue'}>{data.plan_source === 'llm' ? 'LLM-drafted plan' : 'Deterministic plan'}</Badge>
               <span>Signature <span className="font-mono">{plan?.signature}</span></span>
-              <span>{plan?.tasks?.length} tasks</span>
               <span>Stages: {(plan?.stages || []).join(', ') || 'none'}</span>
+              <span>Providers: {providers.length ? providers.map((p: any) => `${p.name} (${p.model})`).join(', ') : 'none configured'}</span>
               {data.plan_validation?.valid === false && <Badge tone="badge-red">Validation failed</Badge>}
             </div>
-            {plan?.model_rationale && <p className="mb-3 text-[12.5px] text-neutral-600"><span className="font-medium">Model rationale:</span> {plan.model_rationale}</p>}
-            <div className="flex gap-3 scroll-x pb-2" tabIndex={0} role="region" aria-label="Scrollable content">
-              {planLevels(plan?.tasks || []).map((level, i) => (
-                <div key={i} className="min-w-[210px] flex-1 space-y-2">
-                  <div className="text-[11px] font-medium uppercase tracking-wide text-neutral-500">Stage {i + 1}</div>
-                  {level.map((t: any) => {
-                    const status = t.agent === 'human' ? 'waiting_for_human' : statusByTool[t.tool] || 'planned';
+            {providers.length === 0 && <div className="mb-2"><Notice tone="amber">No model provider is configured. Planning and drafting use the deterministic fallback. Set <code>THENEWHR_LLM_PROVIDER=ollama</code> or <code>nvidia_nim</code> to enable model reasoning.</Notice></div>}
+            {plan?.model_rationale && <p className="mb-2 text-[12.5px] text-neutral-700"><span className="font-medium">Model rationale:</span> {plan.model_rationale}</p>}
+            {restored.length > 0 && <p className="mb-2 text-[12.5px] text-neutral-700"><span className="font-medium">Validator restored</span> {restored.length} step(s) the model left out: <span className="font-mono text-[12px]">{restored.join(', ')}</span></p>}
+            <div className="scroll-x" tabIndex={0} role="region" aria-label="Execution plan steps">
+              <table className="w-full min-w-[980px]">
+                <thead><tr>
+                  <th className="th w-8">#</th><th className="th">Step</th><th className="th">Agent</th><th className="th">Tool</th>
+                  <th className="th">Depends on</th><th className="th">Type</th><th className="th">Status</th><th className="th">Tries</th><th className="th">Check and outcome</th>
+                </tr></thead>
+                <tbody>
+                  {(plan?.tasks || []).map((t: any) => {
+                    const ran = byTool[t.tool];
+                    const gate = t.agent === 'human';
+                    const status = gate ? 'waiting_for_human' : ran?.status || 'planned';
+                    const out = ran?.output || {};
+                    const outcome = gate ? 'A person decides. No agent can shortlist, rank, reject or select.'
+                      : ran?.error ? ran.error
+                      : out.self_corrected ? `Corrected after the validator rejected the first answer: ${out.self_corrected.rejected}`
+                      : out.fallback ? `Deterministic fallback used${out.reason ? `: ${out.reason}` : ''}`
+                      : out.status === 'delegated' ? 'Runs from the campaign when its stage is reached'
+                      : ran?.llm?.provider ? `Model output validated (${ran.llm.provider} / ${ran.llm.model}, ${(ran.llm.prompt_tokens || 0) + (ran.llm.completion_tokens || 0)} tokens)`
+                      : ran ? 'Deterministic, checked' : (t.condition ? `Runs only when: ${t.condition}` : '');
                     return (
-                      <div key={t.id} className={`rounded border px-2 py-1.5 ${status === 'failed' ? 'border-red-300 bg-red-50' : status === 'waiting_for_human' ? 'border-amber-300 bg-amber-50' : status === 'completed' ? 'border-emerald-300 bg-emerald-50' : 'border-neutral-200 bg-white'}`}>
-                        <div className="text-[12px] font-medium leading-snug">{t.title}</div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-neutral-500">
-                          <span className="font-mono">{t.agent}</span><span>·</span><span>{t.tool}</span>
-                        </div>
-                        <div className="mt-1"><StatusBadge status={status} /></div>
-                      </div>
+                      <tr key={t.id} className={gate ? 'bg-amber-50' : ''}>
+                        <td className="td tabular-nums text-neutral-600">{order[t.id]}</td>
+                        <td className="td font-medium">{t.title}{restored.includes(t.id) && <span className="ml-1 font-normal text-neutral-600">(restored)</span>}</td>
+                        <td className="td">{gate ? 'Human' : label(t.agent)}</td>
+                        <td className="td font-mono text-[12px]">{t.tool}</td>
+                        <td className="td tabular-nums text-neutral-700">{(t.depends_on || []).map((d: string) => order[d]).filter(Boolean).join(', ') || '—'}</td>
+                        <td className="td">{gate ? 'Approval' : t.kind === 'llm' ? 'Model' : 'Rules'}</td>
+                        <td className="td"><StatusBadge status={status} /></td>
+                        <td className="td tabular-nums">{ran?.attempt ?? ''}</td>
+                        <td className={`td text-[12.5px] ${ran?.error ? 'text-red-700' : 'text-neutral-700'}`}>{outcome}</td>
+                      </tr>
                     );
                   })}
-                </div>
-              ))}
+                </tbody>
+              </table>
             </div>
-            <div className="mt-2 text-[11.5px] text-neutral-500">Conditional tasks skip when their condition is false. Dependencies of a failed task are skipped and the failure is recorded for recovery.</div>
+            {(latest?.run.state?.replans || []).length > 0 && (
+              <div className="mt-2 space-y-1">
+                {latest.run.state.replans.map((r: any, i: number) => (
+                  <Notice key={i} tone="amber">Recovery: {r.tool} failed ({r.error}). {r.action}</Notice>
+                ))}
+              </div>
+            )}
+            <p className="mt-2 text-[12px] text-neutral-600">Steps with the same dependencies run in parallel. A step whose dependency failed is skipped and the failure is recorded for recovery.</p>
           </Card>
-          {latest && (
-            <Card title="Latest planning run">
-              <div className="mb-2 flex flex-wrap items-center gap-3 text-[12.5px] text-neutral-600">
-                <StatusBadge status={latest.run.status} />
-                <span>{latest.tasks.length} agent tasks</span>
-                <span>{latest.run.state?.replans?.length || 0} recovery notes</span>
-                <span>${(latest.run.state?.cost_usd ?? 0).toFixed(4)} inference cost</span>
-              </div>
-              <div className="scroll-x" tabIndex={0} role="region" aria-label="Scrollable content">
-                <table className="w-full min-w-[720px]">
-                  <thead><tr><th className="th">Agent</th><th className="th">Tool</th><th className="th">Status</th><th className="th">Provider / model</th><th className="th">Error</th></tr></thead>
-                  <tbody>
-                    {latest.tasks.map((t: any) => (
-                      <tr key={t.id}>
-                        <td className="td">{label(t.agent)}</td>
-                        <td className="td font-mono text-[12px]">{t.task_type}</td>
-                        <td className="td"><StatusBadge status={t.status} /></td>
-                        <td className="td text-[12px]">{t.llm?.provider ? `${t.llm.provider} / ${t.llm.model} · ${t.llm.prompt_tokens + t.llm.completion_tokens} tokens` : 'deterministic'}</td>
-                        <td className="td text-[12px] text-red-700">{t.error || ''}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {(latest.run.state?.replans || []).length > 0 && (
-                <div className="mt-3 space-y-1">
-                  {latest.run.state.replans.map((r: any, i: number) => (
-                    <div key={i} className="rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-[12px] text-amber-900">Recovery: {r.tool} failed ({r.error}). {r.action}</div>
-                  ))}
-                </div>
-              )}
-            </Card>
-          )}
           <Card title={`Shared agent memory (${data.memory?.length || 0})`}>
             {data.memory?.length ? (
               <div className="max-h-[320px] space-y-1 overflow-y-auto">
                 {data.memory.map((m: any) => (
-                  <details key={m.id} className="rounded border border-neutral-200 px-2 py-1.5">
+                  <details key={m.id} className="border-b border-neutral-200 py-1">
                     <summary className="cursor-pointer text-[12.5px]"><span className="font-mono text-[11.5px] text-neutral-500">{m.agent}</span> · {m.key}</summary>
                     <pre className="mt-1 max-h-[160px] overflow-auto whitespace-pre-wrap font-mono text-[11.5px] text-neutral-600">{JSON.stringify(m.value, null, 2)}</pre>
                   </details>
