@@ -198,3 +198,15 @@ def test_future_agi_guard_blocks_what_the_rules_miss_and_keeps_real_experience()
     finally:
         comms.llm.chat_json = orig
     assert called == [] and out["ambiguous"] is True and "Future AGI guard" in out["model"]["rejected"]
+
+
+def test_signal_cursor_is_positional_not_an_id_comparison():
+    from types import SimpleNamespace
+
+    from thenewhr import gd
+    ids = ["gdsig_m", "gdsig_a", "gdsig_z", "gdsig_c"]  # creation order; ids are random and do not sort like this
+    rows = [SimpleNamespace(id=i, from_participant="a", to_participant="", kind="ice", payload="{}", created_at=str(n))
+            for n, i in enumerate(ids)]
+    db = SimpleNamespace(scalars=lambda _q: SimpleNamespace(all=lambda: list(rows)))
+    assert [s["id"] for s in gd.signals_since(db, "s", ids[0])] == ids[1:]  # nothing dropped
+    assert gd.signals_since(db, "s", ids[-1]) == []

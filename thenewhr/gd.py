@@ -359,8 +359,9 @@ def signals_since(db: Session, session_id: str, after: str = "") -> list[dict]:
     rows = db.scalars(
         select(DiscussionSignal).where(DiscussionSignal.session_id == session_id).order_by(DiscussionSignal.created_at, DiscussionSignal.id)
     ).all()
-    if after:
-        rows = [r for r in rows if r.id > after]
+    if after:  # ids are random, so the cursor is a position in the ordered list, not a comparison
+        position = next((i for i, r in enumerate(rows) if r.id == after), -1)
+        rows = rows[position + 1:]
     return [
         {"id": r.id, "from": r.from_participant, "to": r.to_participant, "kind": r.kind,
          "payload": loads(r.payload, {}), "at": r.created_at}

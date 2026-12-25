@@ -653,6 +653,7 @@ function GdPage({ groupId, navigate }: { groupId: string; navigate: (p: string) 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const pcs = useRef<Record<string, RTCPeerConnection>>({});
   const signalCursor = useRef('');
+  const pendingIce = useRef<Record<string, any[]>>({});
   const processedSignals = useRef<Set<string>>(new Set());
   const localStreamRef = useRef<MediaStream | null>(null);
   const localId = data?.me?.candidate_id || data?.me?.id || '';
@@ -679,6 +680,12 @@ function GdPage({ groupId, navigate }: { groupId: string; navigate: (p: string) 
     setJoining(true);
     try {
       await post(`/portal/gd/${groupId}/join`);
+      // Skip signalling history, then announce ourselves so peers open a fresh connection (also after a reload).
+      try {
+        const history = (await get(`/portal/gd/${groupId}/signals`)).signals || [];
+        if (history.length) signalCursor.current = history[history.length - 1].id;
+      } catch {}
+      await post(`/portal/gd/${groupId}/signals`, { kind: 'control', payload: { hello: true } }).catch(() => {});
       let stream: MediaStream | null = null;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
@@ -734,17 +741,32 @@ function GdPage({ groupId, navigate }: { groupId: string; navigate: (p: string) 
         for (const signal of signals) {
           if (processedSignals.current.has(signal.id)) continue;
           processedSignals.current.add(signal.id);
-          if (signal.to && signal.to !== localId && signal.to !== '') continue;
+          if (!localId || signal.from === localId) continue; // never connect to ourselves
+          if (signal.to && signal.to !== localId) continue;
+          if (signal.kind === 'control' && signal.payload?.hello) {
+            pcs.current[signal.from]?.close(); // the peer (re)joined: start a fresh connection
+            delete pcs.current[signal.from];
+            pendingIce.current[signal.from] = [];
+            ensurePeer(signal.from);
+            continue;
+          }
+          if (!['offer', 'answer', 'ice'].includes(signal.kind)) continue;
           const pc = pcs.current[signal.from] || ensurePeer(signal.from);
           if (!pc) continue;
+          const flushIce = () => {
+            (pendingIce.current[signal.from] || []).forEach((c) => pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {}));
+            pendingIce.current[signal.from] = [];
+          };
           if (signal.kind === 'offer') {
-            pc.setRemoteDescription(new RTCSessionDescription(signal.payload.sdp)).then(() => pc.createAnswer()).then((answer) => pc.setLocalDescription(answer)).then(() => {
+            pc.setRemoteDescription(new RTCSessionDescription(signal.payload.sdp)).then(() => { flushIce(); return pc.createAnswer(); }).then((answer) => pc.setLocalDescription(answer)).then(() => {
               if (pc.localDescription) post(`/portal/gd/${groupId}/signals`, { to: signal.from, kind: 'answer', payload: { sdp: pc.localDescription } }).catch(() => {});
             }).catch(() => {});
           } else if (signal.kind === 'answer') {
-            pc.setRemoteDescription(new RTCSessionDescription(signal.payload.sdp)).catch(() => {});
+            pc.setRemoteDescription(new RTCSessionDescription(signal.payload.sdp)).then(flushIce).catch(() => {});
           } else if (signal.kind === 'ice' && signal.payload.candidate) {
-            pc.addIceCandidate(new RTCIceCandidate(signal.payload.candidate)).catch(() => {});
+            // Candidates can arrive before the description; keep them until it is set.
+            if (pc.remoteDescription) pc.addIceCandidate(new RTCIceCandidate(signal.payload.candidate)).catch(() => {});
+            else (pendingIce.current[signal.from] ||= []).push(signal.payload.candidate);
           }
         }
         if (signals.length) signalCursor.current = signals[signals.length - 1].id;
@@ -841,7 +863,8 @@ function GdPage({ groupId, navigate }: { groupId: string; navigate: (p: string) 
         {data.limitations && <div className="mt-2"><Notice tone="amber">{data.limitations}</Notice></div>}
       </Card>
 
-      {(status === 'not_started' || status === 'waiting') && (
+      {/* Anyone who has not joined in this tab can join until the session ends, including after a reload. */}
+      {!joined && !['ended', 'completed'].includes(status) && (
         <Card title="Join the discussion">
           <p className="text-[13px] text-neutral-700">Join the room. Text chat is always available. Audio/video requires browser permission and uses peer-to-peer WebRTC when supported.</p>
           <button className="btn btn-primary mt-3" disabled={joining} onClick={join}>{joining ? 'Joining…' : 'Join discussion room'}</button>

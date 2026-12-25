@@ -1352,7 +1352,11 @@ def get_gd(group_id: str, principal: Principal = Depends(require_candidate), db:
         return {"group_id": group.id, "group_name": group.name, "topic": group.topic, "status": "not_started",
                 "scheduled_at": group.scheduled_at, "transcript": [], "summary": {}, "duration_minutes": group.duration_minutes,
                 "mode": "text", "limitations": "Text-only discussion room in this deployment."}
-    return gd.transcript_view(db, session.id) | {"scheduled_at": group.scheduled_at}
+    return gd.transcript_view(db, session.id) | {
+        "scheduled_at": group.scheduled_at,
+        # The browser needs its own participant id to address WebRTC signals.
+        "me": {"id": principal.id, "name": principal.name, "candidate_id": principal.candidate_id},
+    }
 
 
 @app.post("/api/portal/gd/{group_id}/messages")
