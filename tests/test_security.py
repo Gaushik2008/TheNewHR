@@ -210,3 +210,30 @@ def test_signal_cursor_is_positional_not_an_id_comparison():
     db = SimpleNamespace(scalars=lambda _q: SimpleNamespace(all=lambda: list(rows)))
     assert [s["id"] for s in gd.signals_since(db, "s", ids[0])] == ids[1:]  # nothing dropped
     assert gd.signals_since(db, "s", ids[-1]) == []
+
+
+def test_candidate_data_erasure_removes_personal_data_and_blocks_sign_in(client, hr):
+    H = hr["headers"]
+    campaign = make_campaign(client, hr)
+    applied = apply_candidate(client, campaign["id"], "Erase Me", "erase.me@example.test")
+    client.post(f"/api/campaigns/{campaign['id']}/evidence-review", headers=H)
+    app = next(a for a in client.get(f"/api/campaigns/{campaign['id']}/applications", headers=H).json()["applications"]
+               if a["reference"] == applied["reference"])
+    cand_id = app["candidate"]["id"]
+    assert client.post(f"/api/candidates/{cand_id}/erase", json={"confirm": False}, headers=H).status_code == 400
+    done = client.post(f"/api/candidates/{cand_id}/erase", json={"confirm": True, "reason": "Candidate request"}, headers=H)
+    assert done.status_code == 200 and done.json()["documents"] >= 1, done.text
+    with SessionLocal() as db:
+        cand = db.get(models.Candidate, cand_id)
+        assert cand.name == "Erased candidate" and "erase.me" not in cand.email
+        docs = db.scalars(select(models.ResumeDocument).where(models.ResumeDocument.application_id == app["id"])).all()
+        assert all(d.raw_text == "" and d.text == "" for d in docs)
+        quotes = db.scalars(select(models.EvidenceRecord.quote).where(models.EvidenceRecord.application_id == app["id"])).all()
+        assert all(q == "" for q in quotes)
+        bodies = db.scalars(select(models.EmailMessage.body).where(models.EmailMessage.application_id == app["id"])).all()
+        assert bodies and all(b == "[erased]" for b in bodies)
+        assert db.scalar(select(models.AuditEvent).where(models.AuditEvent.action == "candidate_data_erased"))
+    login = client.post("/api/auth/candidate-login", json={"email": "erase.me@example.test", "reference": applied["reference"]})
+    assert login.status_code == 401
+    other_org = client.post("/api/candidates/cand_does_not_exist/erase", json={"confirm": True, "reason": "x reason"}, headers=H)
+    assert other_org.status_code == 404

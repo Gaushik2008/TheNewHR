@@ -6,7 +6,9 @@ import csv
 import hmac
 import io
 import json
+import logging
 import re
+import time
 from typing import Any, Optional
 
 from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
@@ -44,6 +46,25 @@ def _startup() -> None:
         with SessionLocal() as db:
             ensure_demo_users(db)
             db.commit()
+
+
+_access_log = logging.getLogger("thenewhr.access")
+
+
+@app.middleware("http")
+async def _structured_access_log(request: Request, call_next):
+    """One JSON line per request. No query string, body, token or personal data is logged."""
+    started = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        _access_log.info(json.dumps({
+            "ts": now_iso(), "method": request.method, "path": request.url.path, "status": status,
+            "ms": round((time.perf_counter() - started) * 1000, 1),
+        }))
 
 
 @app.exception_handler(ValueError)
@@ -518,6 +539,42 @@ def campaign_applications(campaign_id: str, principal: Principal = Depends(requi
             select(Application.id).where(Application.campaign_id == campaign.id)))).all():
         pre["results"].setdefault(r.application_id, []).append(r)
     return {"applications": [application_summary(db, a, pre) for a in apps]}
+
+
+class EraseBody(BaseModel):
+    confirm: bool = False
+    reason: str = ""
+
+
+@app.post("/api/candidates/{candidate_id}/erase")
+def erase_candidate(candidate_id: str, body: EraseBody, principal: Principal = Depends(require_hr),
+                    db: Session = Depends(get_db)):
+    """Erase a candidate's personal data on request. Rows stay so audit history and counts remain consistent."""
+    candidate = db.get(Candidate, candidate_id)
+    if not candidate or candidate.org_id != principal.org_id:
+        raise HTTPException(status_code=404, detail="Candidate not found.")
+    if not body.confirm or len(body.reason.strip()) < 5:
+        raise ValueError("Erasure is permanent. Confirm it and give a reason.")
+    app_ids = [a.id for a in db.scalars(select(Application).where(Application.candidate_id == candidate.id)).all()]
+    removed = {"documents": 0, "evidence_quotes": 0, "messages": 0, "transcript_lines": 0}
+    for doc in db.scalars(select(models.ResumeDocument).where(models.ResumeDocument.application_id.in_(app_ids))).all():
+        doc.raw_text, doc.text, doc.pages, doc.filename = "", "", "[]", "erased"
+        removed["documents"] += 1
+    for ev in db.scalars(select(models.EvidenceRecord).where(models.EvidenceRecord.application_id.in_(app_ids))).all():
+        if ev.quote:
+            ev.quote, removed["evidence_quotes"] = "", removed["evidence_quotes"] + 1
+    for msg in db.scalars(select(EmailMessage).where(EmailMessage.application_id.in_(app_ids))).all():
+        msg.body, msg.subject, msg.to_email, msg.from_email = "[erased]", "[erased]", "", ""
+        removed["messages"] += 1
+    for line in db.scalars(select(models.DiscussionTranscript).where(models.DiscussionTranscript.speaker == candidate.name)).all():
+        line.text, line.speaker = "[erased]", "Erased participant"
+        removed["transcript_lines"] += 1
+    candidate.name, candidate.phone, candidate.accommodations = "Erased candidate", "", ""
+    candidate.email = f"erased-{candidate.id}@erased.invalid"  # can no longer sign in or be contacted
+    audit(db, org_id=principal.org_id, actor_type="user", actor_id=principal.id, action="candidate_data_erased",
+          entity_type="candidate", entity_id=candidate.id, detail={"reason": body.reason[:300], **removed})
+    db.commit()
+    return {"erased": True, "candidate_id": candidate.id, **removed}
 
 
 @app.get("/api/campaigns/{campaign_id}/exceptions")
