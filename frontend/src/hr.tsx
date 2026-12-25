@@ -381,6 +381,13 @@ function CampaignPage({ id, navigate }: { id: string; navigate: (p: string) => v
             <strong>Supervisor next step:</strong> {next.label}
             {next.pending && next.pending.length > 0 && <span> · Pending: {next.pending.join(', ')}</span>}
           </Notice>
+          {canAct && ['evidence_review', 'generate_assessments', 'send_invitations', 'compile_reports'].includes(next.action) && (
+            <button className="btn btn-primary mt-2" disabled={busy} title="Runs routine stages only. It stops at every shortlist and selection decision."
+              onClick={() => run(() => post(`/campaigns/${id}/advance`), (r) =>
+                (r.steps.length ? r.steps.map((s: any) => s.note).join(' ') : 'Nothing to run.') + ` Stopped at: ${r.stopped_at.label}`)}>
+              {busy ? 'Supervisor is working…' : 'Let the Supervisor continue'}
+            </button>
+          )}
         </div>
       )}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">

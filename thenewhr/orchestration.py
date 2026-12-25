@@ -33,6 +33,7 @@ from .models import (
     Candidate,
     Campaign,
     CampaignRequirement,
+    DiscussionGroup,
     EmailMessage,
     EvaluationResult,
     Examination,
@@ -314,7 +315,8 @@ def activate_campaign(db: Session, campaign: Campaign, user_id: str) -> dict:
         raise ValueError(" ".join(errors))
     run = start_run(db, campaign, "activate")
     campaign.state = "accepting_applications"
-    campaign.plan = dumps(SupervisorAgent.execution_plan(campaign))
+    # Keep the objective, stages and any Supervisor-generated plan; activation only adds the default tasks.
+    campaign.plan = dumps({**SupervisorAgent.execution_plan(campaign), **(loads(campaign.plan, {}) or {})})
     campaign.updated_at = now_iso()
     out, _ = run_task(db, run, "supervisor", "activate_campaign",
                       lambda rec: {"state": campaign.state, "tasks": len(SupervisorAgent.execution_plan(campaign)["tasks"])},
@@ -986,6 +988,56 @@ def finalize_selection(db: Session, campaign: Campaign, principal) -> dict:
     except Exception as exc:
         finish_run(db, run, "failed", str(exc))
         raise
+
+
+def advance_campaign(db: Session, campaign: Campaign, principal, max_steps: int = 8) -> dict:
+    """Supervisor autopilot: run routine stages until a human decision or candidate input is needed.
+
+    Runs under the authority of the HR user who started it. It never shortlists, selects or rejects:
+    those states make ``next_action`` return a human gate, which stops the loop.
+    """
+    _require_hr(campaign, principal)
+    run = start_run(db, campaign, "supervisor_autopilot")
+    stages = loads(campaign.plan, {}).get("stages") or []
+    steps: list[dict] = []
+    stopped = SupervisorAgent.next_action(db, campaign)
+    for _ in range(max_steps):  # bounded: no infinite agent loop
+        stopped = SupervisorAgent.next_action(db, campaign)
+        action = stopped["action"]
+        try:
+            if action == "evidence_review":
+                out = run_evidence_review(db, campaign, principal.id)
+                note = f"Evidence investigated for {out.get('processed', 0)} application(s)."
+            elif action == "generate_assessments":
+                kinds = [k for k in ("aptitude", "technical") if k in stages] or ["aptitude"]
+                papers = [generate_assessment(db, campaign, k, user_id=principal.id) for k in kinds]
+                note = "Papers generated and independently verified: " + ", ".join(
+                    f"{p['kind']} ({p['corrections']} correction(s))" for p in papers) + "."
+            elif action == "send_invitations":
+                out = invite_assessments(db, campaign, principal)
+                note = f"{out.get('sent', 0)} assessment invitation(s) sent to shortlisted candidates."
+                has_groups = db.scalar(select(DiscussionGroup.id).where(DiscussionGroup.campaign_id == campaign.id))
+                if "group_discussion" in stages and not has_groups:
+                    groups = create_gd_groups(db, campaign, principal)
+                    note += f" {len(groups.get('groups', []))} discussion group(s) scheduled."
+            elif action == "compile_reports" and not stopped["pending"]:
+                out = compile_and_open_final_review(db, campaign, principal)
+                note = f"Assessment reports compiled for {len(out.get('reports', []))} candidate(s)."
+            else:
+                break  # human gate, waiting for candidates, or nothing left to do
+        except ValueError as exc:  # a stage refused to run: escalate instead of retrying blindly
+            stopped = {"action": "exception", "label": str(exc)[:300], "pending": [], "waiting_for": "human"}
+            steps.append({"action": action, "status": "failed", "note": stopped["label"]})
+            break
+        steps.append({"action": action, "status": "completed", "note": note})
+        checkpoint(db, run, f"autopilot:{action}", {"steps": steps, "state": campaign.state})
+        stopped = SupervisorAgent.next_action(db, campaign)
+    run.state = dumps({"steps": steps, "stopped_at": stopped, "stage": campaign.state})
+    finish_run(db, run, "completed" if stopped["action"] != "exception" else "escalated")
+    audit(db, org_id=campaign.org_id, actor_type="user", actor_id=principal.id, action="supervisor_autopilot",
+          entity_type="campaign", entity_id=campaign.id,
+          detail={"steps": [s["action"] for s in steps], "stopped_at": stopped["action"]})
+    return {"run_id": run.id, "steps": steps, "stopped_at": stopped, "state": campaign.state}
 
 
 def handle_inbound_reply(db: Session, **kwargs) -> dict:

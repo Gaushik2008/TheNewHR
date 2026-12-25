@@ -437,3 +437,30 @@ def test_email_template_validation_rejects_missing_details():
         "reference": "NH-ABC123", "recruiter_name": "Recruit Team",
     })
     assert "Asha Rao" in body and "NH-ABC123" in body and "{" not in body
+
+
+def test_supervisor_autopilot_runs_routine_stages_and_stops_at_human_gates(client, hr):
+    H = hr["headers"]
+    campaign = make_campaign(client, hr)
+    cid = campaign["id"]
+    for i in range(3):
+        apply_candidate(client, cid, f"Auto Pilot {i}", f"auto{i}@example.test")
+    first = client.post(f"/api/campaigns/{cid}/advance", headers=H).json()
+    assert [s["action"] for s in first["steps"]] == ["evidence_review"], first
+    assert first["stopped_at"]["action"] == "await_shortlist" and first["stopped_at"]["waiting_for"] == "human"
+    apps = client.get(f"/api/campaigns/{cid}/applications", headers=H).json()["applications"]
+    assert all(a["status"] not in {"shortlisted", "not_shortlisted", "selected"} for a in apps)  # no decision made
+    again = client.post(f"/api/campaigns/{cid}/advance", headers=H).json()
+    assert again["steps"] == [] and again["stopped_at"]["action"] == "await_shortlist"  # the gate holds
+    for a in apps:
+        res = client.post(f"/api/applications/{a.get('application_id') or a['id']}/review", headers=H, json={
+            "stage": "evidence", "decision": "shortlist", "note": "Evidence reviewed by HR.", "confirm": True})
+        assert res.status_code == 200, res.text
+    second = client.post(f"/api/campaigns/{cid}/advance", headers=H).json()
+    assert [s["action"] for s in second["steps"]] == ["generate_assessments", "send_invitations"], second
+    assert "aptitude" in second["steps"][0]["note"] and "technical" in second["steps"][0]["note"]
+    assert "3 assessment invitation(s)" in second["steps"][1]["note"] and "discussion group" in second["steps"][1]["note"]
+    assert second["stopped_at"]["waiting_for"] == "human" and second["stopped_at"]["pending"]  # sessions not submitted
+    assert second["state"] == "assessments_in_progress"
+    ops = client.get(f"/api/campaigns/{cid}/agents", headers=H)
+    assert ops.status_code != 500

@@ -144,7 +144,7 @@ def test_sandbox_memory_limit_contains_large_allocation():
 
 
 def test_exam_session_flow_persistence_timer_and_idempotent_submission(client, hr):
-    campaign = make_campaign(client, hr)
+    campaign = make_campaign(client, hr, stages=["aptitude"])  # only the round this test generates
     apply_candidate(client, campaign["id"], "Asha Rao", "asha@example.test")
     client.post(f"/api/campaigns/{campaign['id']}/evidence-review", headers=hr["headers"])
     app_row = client.get(f"/api/campaigns/{campaign['id']}/applications", headers=hr["headers"]).json()["applications"][0]
@@ -232,7 +232,7 @@ def test_exam_session_flow_persistence_timer_and_idempotent_submission(client, h
 
 
 def test_regrade_is_transparent_and_never_silent(client, hr):
-    campaign = make_campaign(client, hr)
+    campaign = make_campaign(client, hr, stages=["aptitude"])  # only the round this test generates
     apply_candidate(client, campaign["id"], "Ben Cole", "ben@example.test")
     client.post(f"/api/campaigns/{campaign['id']}/evidence-review", headers=hr["headers"])
     app_row = client.get(f"/api/campaigns/{campaign['id']}/applications", headers=hr["headers"]).json()["applications"][0]

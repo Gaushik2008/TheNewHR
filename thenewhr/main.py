@@ -444,6 +444,15 @@ def invite(campaign_id: str, body: InviteBody, principal: Principal = Depends(re
     return out
 
 
+@app.post("/api/campaigns/{campaign_id}/advance")
+def advance(campaign_id: str, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    """Supervisor autopilot: run routine stages up to the next human decision."""
+    campaign = _campaign(db, campaign_id, principal)
+    out = orch.advance_campaign(db, campaign, principal)
+    db.commit()
+    return out
+
+
 @app.post("/api/campaigns/{campaign_id}/final-review")
 def final_review(campaign_id: str, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
     campaign = _campaign(db, campaign_id, principal)
