@@ -20,6 +20,7 @@ with ``--network none``, a read-only root, memory, CPU and PID limits.
 """
 from __future__ import annotations
 
+import glob
 import os
 import re
 import resource
@@ -79,7 +80,8 @@ def _which_all() -> dict[str, str | None]:
 def _bind_args() -> list[str]:
     args: list[str] = []
     # /etc/alternatives holds only symlinks into /usr (javac, java); the rest of /etc stays hidden.
-    for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32", "/etc/alternatives"):
+    # ... and /etc/java-* holds the JDK's own configuration on Debian and Ubuntu.
+    for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32", "/etc/alternatives", *sorted(glob.glob("/etc/java-*"))):
         if os.path.exists(path):
             args += ["--ro-bind", path, path]
     return args
