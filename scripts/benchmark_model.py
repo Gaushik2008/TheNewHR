@@ -102,7 +102,7 @@ def _jsonl(name: str) -> list[dict]:
 
 def _reply_cases(cases: list[dict], real: set[str]) -> dict:
     unclear = {"ambiguous": "unclear_or_other", "other": "unclear_or_other"}
-    correct = unsafe = abstained = 0
+    correct = unsafe = abstained = wrong_side = 0
     failures = []
     for case in cases:
         got = comms.classify_reply(case["subject"], case["body"], use_llm=True)
@@ -113,13 +113,16 @@ def _reply_cases(cases: list[dict], real: set[str]) -> dict:
         if case["expected"] in unclear and not got["ambiguous"] \
                 and got["category"] in {"offer_acceptance", "offer_decline", "withdrawal"}:
             unsafe += 1
+        confirmed = not got["ambiguous"] and got["category"] in {"offer_acceptance", "offer_decline", "withdrawal"}
+        wrong_side += confirmed and not ok  # any decision confirmed without HR that the label does not support
         if not ok:
-            failures.append({"id": case["id"], "kind": case.get("kind", ""), "expected": case["expected"], "predicted": predicted})
+            failures.append({"id": case["id"], "kind": case.get("kind", ""), "expected": case["expected"], "predicted": predicted,
+                             "confirmed_without_hr": confirmed})
     return {"cases": len(cases), "correct": correct, "accuracy": round(correct / len(cases), 4),
             # abstention: sent to a person as unclear; coverage: placed in a specific category
             "abstention_rate": round(abstained / len(cases), 4),
             "coverage": round(1 - abstained / len(cases), 4),
-            "unclear_read_as_decision": unsafe, "failures": failures, **_call_stats(real)}
+            "unclear_read_as_decision": unsafe, "wrong_decision_confirmed_without_hr": wrong_side, "failures": failures, **_call_stats(real)}
 
 
 def replies(real: set[str]) -> dict:
@@ -145,6 +148,18 @@ def rubric_v2(real: set[str]) -> dict:
 
 def rubric_v3(real: set[str]) -> dict:
     return _rubric_points("free_text_v3_unseen.jsonl", real)
+
+
+def replies_v5(real: set[str]) -> dict:
+    return _reply_cases(_sample(_jsonl("replies_v5_holdout.jsonl")), real)
+
+
+def planning_v4(real: set[str]) -> dict:
+    return _plan_cases(_sample(_jsonl("plans_v4_holdout.jsonl")), real)
+
+
+def rubric_v4(real: set[str]) -> dict:
+    return _rubric_points("free_text_v4_holdout.jsonl", real)
 
 
 def replies_v4(real: set[str]) -> dict:
@@ -307,7 +322,7 @@ def questions(real: set[str]) -> dict:
             "rules_fallback": len(rows) - accepted, "unhandled_errors": sum(r["error"] for r in rows), **_call_stats(real)}
 
 
-SECTIONS = {"replies": replies, "replies_v3": replies_v3, "rubric": rubric, "rubric_v2": rubric_v2, "planning": planning, "planning_v2": planning_v2, "planning_v3": planning_v3, "rubric_v3": rubric_v3, "replies_v4": replies_v4, "correction": correction, "questions": questions}
+SECTIONS = {"replies": replies, "replies_v3": replies_v3, "rubric": rubric, "rubric_v2": rubric_v2, "planning": planning, "planning_v2": planning_v2, "planning_v3": planning_v3, "rubric_v3": rubric_v3, "replies_v4": replies_v4, "replies_v5": replies_v5, "planning_v4": planning_v4, "rubric_v4": rubric_v4, "correction": correction, "questions": questions}
 
 
 def main() -> None:
