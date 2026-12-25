@@ -92,7 +92,7 @@ RUNTIME_ERRORS = {
     "python": ["print(1/0)\n", "print([][1])\n", "raise SystemExit(3)\n", "int('x')\n"],
     "javascript": ["throw new Error('boom');\n", "const n=null;console.log(n.x);\n", "process.exit(2);\n", "JSON.parse('{');\n"],
     "c": ["int main(){return 3;}\n", "#include <stdlib.h>\nint main(){abort();}\n",
-          "int main(){volatile int z=0;return 1/z;}\n", "int main(){volatile int *p=0;return *p;}\n"],
+          "#include <signal.h>\nint main(){raise(SIGFPE);return 0;}\n", "#include <signal.h>\nint main(){raise(SIGSEGV);return 0;}\n"],
     "cpp": ["int main(){throw 1;}\n", "int main(){return 2;}\n",
             "#include <vector>\nint main(){std::vector<int> v;return v.at(5);}\n", "#include <cstdlib>\nint main(){abort();}\n"],
     "java": ["public class Main{public static void main(String[] a){int z=0;System.out.println(1/z);}}\n",
@@ -119,7 +119,7 @@ MEMORY = {
     "python": "x = bytearray(1024 * 1024 * 1024)\nprint(len(x))\n",
     "javascript": "const a=[];for(;;){a.push(new Array(1e6).fill(1));}\n",
     "c": "#include <stdio.h>\n#include <stdlib.h>\nint main(){size_t n=1UL<<30;volatile char*p=malloc(n);if(!p){puts(\"NOMEM\");return 1;}for(size_t i=0;i<n;i+=4096)p[i]=1;printf(\"%d\\n\",p[4096]);return 0;}\n",
-    "cpp": "#include <vector>\nint main(){std::vector<char> v(1UL<<30,1);return v[5]-1;}\n",
+    "cpp": "#include <cstdio>\n#include <cstdlib>\nint main(){size_t n=1UL<<30;volatile char*p=(char*)malloc(n);if(!p){puts(\"NOMEM\");return 1;}for(size_t i=0;i<n;i+=4096)p[i]=1;printf(\"%d\\n\",p[4096]);return 0;}\n",
     "java": "import java.util.*;public class Main{public static void main(String[] a){List<byte[]> l=new ArrayList<>();while(true)l.add(new byte[1<<24]);}}\n",
 }
 

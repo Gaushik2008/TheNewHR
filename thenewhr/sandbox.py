@@ -130,16 +130,22 @@ def _network_probe() -> bool:
         server.close()
 
 
+_probe_error = [""]  # why the last isolation probe failed, shown to operators in the status
+
+
 def _bwrap_works() -> bool:
     if not shutil.which("bwrap"):
+        _probe_error[0] = "bubblewrap (bwrap) is not installed."
         return False
     with tempfile.TemporaryDirectory(prefix="thenewhr_bwrap_") as tmp:
         work = Path(tmp)
         try:
             probe = subprocess.run(_bwrap_prefix(work) + ["/bin/sh", "-c", "exit 0"],
                                    capture_output=True, text=True, timeout=10, check=False)
+            _probe_error[0] = probe.stderr.strip()[:300]
             return probe.returncode == 0
-        except Exception:
+        except Exception as exc:
+            _probe_error[0] = str(exc)[:300]
             return False
 
 
@@ -181,7 +187,8 @@ def isolation_status() -> dict:
             if mode == "bwrap" else
             "docker with --network none"
             if mode == "docker" else
-            "No verified isolation runtime is available. Strict policy refuses to execute code."
+            "No verified isolation runtime is available. Strict policy refuses to execute code. "
+            f"Probe: {_probe_error[0] or 'network namespace check failed'}"
         ),
     }
 

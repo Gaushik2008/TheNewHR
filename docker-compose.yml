@@ -37,6 +37,7 @@ services:
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined
+      - systempaths=unconfined  # bubblewrap mounts a fresh /proc for the sandbox
 
 volumes:
   thenewhr_pg:
