@@ -75,7 +75,7 @@ jobs:
           # The application container runs with default container security.
           test "$(docker inspect -f '{{.HostConfig.SecurityOpt}}' "$(docker compose ps -q app)")" = "[]"
           # The judge holds no database URL or application secret, and cannot reach the database or the internet.
-          ! docker compose exec -T judge env | grep -E "THENEWHR_DB|JWT|FI_|SMTP|POSTGRES"
+          ! docker compose exec -T judge env | grep -E "THENEWHR_DB|JWT|FI_|SMTP|POSTGRES|NVIDIA"
           ! docker compose exec -T judge python -c "import socket; socket.create_connection(('db', 5432), 3)"
           ! docker compose exec -T judge python -c "import socket; socket.create_connection(('1.1.1.1', 443), 3)"
       - name: Full recruitment workflow through the stack

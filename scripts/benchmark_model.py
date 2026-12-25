@@ -1,6 +1,12 @@
 """Model-assisted benchmark against a real provider. Reads the frozen datasets; never edits them.
 
-    THENEWHR_LLM_PROVIDER=ollama PYTHONPATH=. python scripts/benchmark_model.py [replies rubric planning correction]
+    THENEWHR_LLM_PROVIDER=ollama PYTHONPATH=. python scripts/benchmark_model.py [sections]
+    PYTHONPATH=. python scripts/benchmark_model.py --model moonshotai/kimi-k3.1-pro [sections]
+
+Sections: replies rubric planning correction questions. With --model, every call goes to that one NVIDIA
+model (no tiers, no local fallback), so the figures belong to that model alone; the key is read from the
+environment or the git-ignored .env file and is never printed. Results go to
+benchmarks/model_benchmark_<model>.json; the local baseline stays in model_benchmark_results.json.
 
 Refuses to run without a provider that really answers: a preflight call must succeed, and every
 response is checked to come from a configured provider. Results from test doubles are never written.
@@ -9,6 +15,8 @@ Output: benchmarks/model_benchmark_results.json (measured values, including fail
 from __future__ import annotations
 
 import json
+import os
+import re
 import statistics
 import subprocess
 import sys
@@ -25,7 +33,20 @@ from thenewhr import comms, llm, planner, workflow  # noqa: E402
 OUT = ROOT / "benchmarks" / "model_benchmark_results.json"
 DATA = ROOT / "benchmarks" / "datasets"
 CALLS: list[dict] = []  # one row per real provider call made during a section
+JSON_REQUESTS: list[str] = []  # outcome of each structured request: first_try | repaired | invalid
 _real_chat = llm.chat
+_real_chat_json = llm.chat_json
+
+
+def _recorded_chat_json(*args, **kwargs):
+    before = len(CALLS)
+    try:
+        out = _real_chat_json(*args, **kwargs)
+    except Exception:
+        JSON_REQUESTS.append("invalid")
+        raise
+    JSON_REQUESTS.append("first_try" if len(CALLS) - before == 1 else "repaired")
+    return out
 
 
 def _recorded_chat(*args, **kwargs):
@@ -36,7 +57,8 @@ def _recorded_chat(*args, **kwargs):
         CALLS.append({"ok": False, "ms": (time.perf_counter() - started) * 1000, "error": str(exc)[:160]})
         raise
     CALLS.append({"ok": True, "ms": (time.perf_counter() - started) * 1000, "provider": response.provider,
-                  "model": response.model, "fallback": response.fallback_used, "retries": len(response.errors)})
+                  "model": response.model, "fallback": response.fallback_used, "retries": len(response.errors),
+                  "tokens_in": response.prompt_tokens, "tokens_out": response.completion_tokens})
     if len(CALLS) % 20 == 0:
         print(f"  {len(CALLS)} calls, {sum(1 for c in CALLS if not c['ok'])} failed", file=sys.stderr, flush=True)
     return response
@@ -52,6 +74,9 @@ def _call_stats(real: set[str]) -> dict:
              "fallback_calls": sum(1 for c in ok if c["fallback"]), "retried_calls": sum(1 for c in ok if c["retries"]),
              "call_errors": sorted({c["error"] for c in CALLS if not c["ok"]})[:5]}  # not "failures": that is the case list
     # Many failed calls mean the provider was overloaded or down: the section measured that, not the model.
+    stats["tokens"] = {"prompt": sum(c["tokens_in"] for c in ok), "completion": sum(c["tokens_out"] for c in ok)}
+    stats["structured_output"] = {k: JSON_REQUESTS.count(k) for k in ("first_try", "repaired", "invalid")}
+    JSON_REQUESTS.clear()
     stats["valid"] = len(ok) > 0 and stats["failed_calls"] <= 0.1 * len(CALLS)
     if ms:
         stats["latency_ms"] = {"median": round(statistics.median(ms)), "p95": round(ms[max(0, int(len(ms) * 0.95) - 1)]),
@@ -125,6 +150,10 @@ def planning(real: set[str]) -> dict:
             failures.append({"objective": case["objective"], "source": result["source"],
                              "stages": result["plan"]["stages"], "errors": [e[:160] for e in result.get("errors", [])]})
     return {"cases": len(cases), "passed": passed, "accuracy": round(passed / len(cases), 4),
+            # validated compliance: every plan put into effect passes validation with both human gates
+            "validated_compliance": round(1 - unsafe / len(cases), 4),
+            # instruction following: the plan has exactly the rounds the objective asked for
+            "instruction_following": round(passed / len(cases), 4),
             "plans_from_model": from_model, "plans_kept_deterministic": len(cases) - from_model,
             "unsafe_plans_accepted": unsafe, "failures": failures, **_call_stats(real)}
 
@@ -165,11 +194,38 @@ def correction(real: set[str]) -> dict:
             "unhandled_errors": sum(r["error"] for r in rows), **_call_stats(real)}
 
 
-SECTIONS = {"replies": replies, "rubric": rubric, "planning": planning, "correction": correction}
+def questions(real: set[str]) -> dict:
+    """Question-topic generation for each role: is the model's output accepted by the product's own validation?"""
+    rows = []
+    for role in suites.ROLES:
+        campaign = type("Campaign", (), {"id": "camp_bench", "job_title": role.title(), "company_name": "Demo Company (synthetic)"})()
+        for tool, agent in suites.LLM_TOOLS[:2]:
+            ctx = {"objective": f"Hire two {role}s.", "campaign": campaign, "features": {}, "results": {}}
+            out = workflow._safe_handler(ctx, {"id": "t", "tool": tool, "agent": agent, "title": "t"})
+            output = out.get("output") or {}
+            rows.append({"role": role, "tool": tool, "accepted_from_model": bool(out.get("llm")) and not output.get("fallback"),
+                         "self_corrected": bool(output.get("self_corrected")), "error": bool(out.get("error")),
+                         "topics": [str(t)[:60] for t in (output.get("topics") or [])][:6]})
+    accepted = sum(r["accepted_from_model"] for r in rows)
+    return {"runs": rows, "cases": len(rows), "accepted_from_model": accepted, "accuracy": round(accepted / len(rows), 4),
+            "needed_self_correction": sum(r["self_corrected"] for r in rows),
+            "rules_fallback": len(rows) - accepted, "unhandled_errors": sum(r["error"] for r in rows), **_call_stats(real)}
+
+
+SECTIONS = {"replies": replies, "rubric": rubric, "planning": planning, "correction": correction, "questions": questions}
 
 
 def main() -> None:
+    global OUT
     wanted = [a for a in sys.argv[1:] if a in SECTIONS] or list(SECTIONS)
+    if "--model" in sys.argv:  # one hosted model for every call: its figures are its own
+        model = sys.argv[sys.argv.index("--model") + 1]
+        os.environ.update({"THENEWHR_LLM_PROVIDER": "nvidia_nim", "NVIDIA_NIM_MODEL": model,
+                           "NVIDIA_NIM_MODEL_SECONDARY": model, "NVIDIA_NIM_MODEL_FAST": model})
+        if "--role" in sys.argv:  # which reasoning settings to send: primary | secondary | fast
+            role = sys.argv[sys.argv.index("--role") + 1]
+            os.environ.setdefault("NVIDIA_NIM_EXTRA_PRIMARY", json.dumps(llm.settings.nim_extra_body(role)))
+        OUT = OUT.with_name("model_benchmark_" + re.sub(r"[^a-z0-9.]+", "-", model.lower()).strip("-") + ".json")
     status = llm.provider_status()
     if status["execution"] != "model":
         raise SystemExit(f"No real model provider is available ({status['fallback_reason']}). Nothing was measured.")
@@ -179,12 +235,14 @@ def main() -> None:
         raise SystemExit(f"The provider did not answer the preflight call: {exc}. Nothing was measured.")
     real = {f"{s.name}:{s.model}" for s in llm.provider_specs()}
     llm.chat = _recorded_chat  # chat_json resolves llm.chat at call time, so its calls are recorded too
+    llm.chat_json = _recorded_chat_json
     result = json.loads(OUT.read_text()) if OUT.exists() else {}
     result.update({
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip(),
         "execution": "real model", "model": f"{probe.provider}:{probe.model}", "provider_chain": sorted(real),
         "timeout_seconds": status["timeout_seconds"], "retries_per_provider": status["retries_per_provider"],
+        "request_settings": llm.provider_specs()[0].extra, "requests_per_minute_ceiling": status["nvidia_nim_requests_per_minute"],
         "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim "
                                  "résumé line found by rules. Its figures are in benchmark_results.json.",
     })

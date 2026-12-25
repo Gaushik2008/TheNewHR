@@ -122,3 +122,11 @@ def redact_for_telemetry(value: str, limit: int = 120) -> str:
     clean = EMAIL_RE.sub("[email]", value or "")
     clean = LONG_DIGITS_RE.sub("[number]", clean)
     return clean[:limit]
+
+
+def redact_for_hosted_model(value: str) -> str:
+    """Remove direct identifiers before text is sent to a model outside this machine. Length is kept."""
+    clean = EMAIL_RE.sub("[email]", value or "")
+    clean = URL_RE.sub("[link]", clean)
+    clean = PHONE_RE.sub("[phone]", clean)
+    return LONG_DIGITS_RE.sub("[number]", clean)

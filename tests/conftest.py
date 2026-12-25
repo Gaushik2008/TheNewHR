@@ -9,6 +9,9 @@ import pytest
 os.environ.setdefault("THENEWHR_DB", tempfile.mktemp(prefix="thenewhr_test_", suffix=".sqlite"))
 os.environ.pop("SMTP_HOST", None)
 os.environ["THENEWHR_DEMO_MODE"] = "1"
+os.environ["THENEWHR_SKIP_ENV_FILE"] = "1"  # tests never read real keys from a local .env
+for _name in ("NVIDIA_NIM_API_KEY", "NVIDIA_API_KEY"):
+    os.environ.pop(_name, None)
 os.environ["FI_API_KEY"] = ""
 os.environ["FI_SECRET_KEY"] = ""
 

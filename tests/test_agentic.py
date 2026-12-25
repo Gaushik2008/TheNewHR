@@ -61,6 +61,7 @@ def test_openai_compatible_adapter_retries_and_falls_back(monkeypatch):
         monkeypatch.setenv("NVIDIA_NIM_API_KEY", "test-key")
         monkeypatch.setenv("NVIDIA_NIM_BASE_URL", bad_url)
         monkeypatch.setenv("NVIDIA_NIM_MODEL", "fake-nim")
+        monkeypatch.setenv("NVIDIA_NIM_MODEL_SECONDARY", "fake-nim")  # one hosted model here; tiers are tested below
         monkeypatch.setenv("OPENAI_COMPATIBLE_API_KEY", "test-key-2")
         monkeypatch.setenv("OPENAI_COMPATIBLE_BASE_URL", good_url)
         monkeypatch.setenv("OPENAI_COMPATIBLE_MODEL", "fake-backup")
@@ -118,6 +119,72 @@ def test_retries_are_bounded_and_status_reports_rules_when_no_model(monkeypatch)
     monkeypatch.setenv("THENEWHR_LLM_PROVIDER", "nvidia_nim")
     status = llm.provider_status()
     assert status["execution"] == "rules" and status["active_model"] == "" and status["fallback_reason"]
+
+
+def _nim_env(monkeypatch, url):
+    monkeypatch.setenv("NVIDIA_NIM_API_KEY", "test-key")
+    monkeypatch.setenv("NVIDIA_NIM_BASE_URL", url)
+    for name, model in (("NVIDIA_NIM_MODEL", "big"), ("NVIDIA_NIM_MODEL_SECONDARY", "checker"), ("NVIDIA_NIM_MODEL_FAST", "quick")):
+        monkeypatch.setenv(name, model)
+    monkeypatch.setenv("THENEWHR_LLM_RETRIES", "0")
+    monkeypatch.setattr(llm, "_NIM_CALLS", [])
+    monkeypatch.setitem(llm._NIM_COOLDOWN, "until", 0.0)
+
+
+def _ok(text):
+    return 200, {"choices": [{"message": {"content": text}}], "usage": {"prompt_tokens": 3, "completion_tokens": 2}}
+
+
+def test_model_tiers_failover_redaction_and_rate_limit(monkeypatch):
+    server, url = _server([])
+    try:
+        _nim_env(monkeypatch, url)
+        order = lambda tier: [s.model for s in llm.provider_specs(["ollama", "nvidia_nim"], tier)]  # noqa: E731
+        # Complex work goes to the primary model, checks to a different model, routine work to the fast one.
+        # The local model is always last, whatever the configured order: it is the offline fallback.
+        assert order("complex")[:2] == ["big", "checker"] and order("verify")[:2] == ["checker", "big"]
+        assert order("routine")[:2] == ["quick", "checker"]
+        assert all(llm.provider_specs(["ollama", "nvidia_nim"], t)[-1].kind == "ollama" for t in ("complex", "verify", "routine"))
+        assert llm.TIER_BY_PURPOSE["supervisor_plan"] == "complex" and llm.TIER_BY_PURPOSE["reply_second_opinion"] == "verify"
+
+        # Transparent failover: the primary fails, the secondary answers, and the response says so.
+        server.responses[:] = [(500, {"error": "boom"}), _ok("<think>private reasoning</think>\nfine")]
+        out = llm.chat([{"role": "user", "content": "Reply to asha@example.test or +91 98765 43210, see https://x.test/cv"}],
+                       chain=["nvidia_nim"], purpose="supervisor_plan")
+        assert (out.model, out.fallback_used, out.text) == ("checker", True, "fine") and "HTTP 500" in out.errors[0]
+        first, second = (c["body"] for c in server.calls)
+        assert (first["model"], second["model"]) == ("big", "checker")
+        # Direct identifiers never leave the machine.
+        sent = first["messages"][0]["content"]
+        assert "asha@example.test" not in sent and "98765" not in sent and "x.test" not in sent and "[email]" in sent
+        # Reasoning settings: only documented fields, and room to think for the two reasoning models.
+        assert second["chat_template_kwargs"] == {"enable_thinking": True} and "chat_template_kwargs" not in first
+        assert first["max_tokens"] >= llm.REASONING_MIN_TOKENS
+
+        server.calls.clear()
+        server.responses[:] = [_ok("hello")]
+        quick = llm.chat([{"role": "user", "content": "hi"}], chain=["nvidia_nim"], purpose="communication_draft", max_tokens=50)
+        assert quick.model == "quick" and server.calls[0]["body"]["chat_template_kwargs"] == {"enable_thinking": False}
+        assert server.calls[0]["body"]["max_tokens"] == 50
+
+        # A 429 starts a cooldown for the one key; the next call waits or fails over, it does not hammer the API.
+        server.calls.clear()
+        server.responses[:] = [(429, {"error": "rate limited"})]
+        monkeypatch.setenv("NVIDIA_NIM_MODEL_SECONDARY", "big")  # single hosted model: nothing to fail over to
+        with pytest.raises(llm.LLMUnavailable):
+            llm.chat([{"role": "user", "content": "hi"}], chain=["nvidia_nim"], purpose="supervisor_plan")
+        with pytest.raises(llm.LLMUnavailable) as limited:
+            llm.chat([{"role": "user", "content": "hi"}], chain=["nvidia_nim"], purpose="supervisor_plan")
+        assert "rate limit" in str(limited.value) and len(server.calls) == 1
+        # The per-minute ceiling is enforced before a request is sent.
+        monkeypatch.setitem(llm._NIM_COOLDOWN, "until", 0.0)
+        monkeypatch.setenv("NVIDIA_NIM_RPM", "1")
+        monkeypatch.setattr(llm, "_NIM_CALLS", [llm.time.monotonic()])
+        with pytest.raises(llm.LLMUnavailable):
+            llm.chat([{"role": "user", "content": "hi"}], chain=["nvidia_nim"], purpose="supervisor_plan")
+        assert len(server.calls) == 1
+    finally:
+        server.shutdown()
 
 
 def test_structured_json_repair(monkeypatch):

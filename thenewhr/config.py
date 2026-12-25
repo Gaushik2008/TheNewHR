@@ -1,6 +1,7 @@
 """Runtime configuration. All values come from the environment with safe local defaults."""
 from __future__ import annotations
 
+import json
 import os
 import secrets
 from pathlib import Path
@@ -10,6 +11,33 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 def _bool(name: str, default: bool = False) -> bool:
     return os.getenv(name, "1" if default else "0").lower() in {"1", "true", "yes"}
+
+
+def _load_env_file(path: Path) -> None:
+    """Read KEY=VALUE lines from a local, git-ignored .env file. Existing environment variables win.
+
+    This is how API keys reach the process without being typed into a shell history or committed.
+    """
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return
+    for line in lines:
+        key, sep, value = line.strip().partition("=")
+        if sep and key and not key.startswith("#") and key.strip() not in os.environ:
+            os.environ[key.strip()] = value.strip().strip('"').strip("'")
+
+
+if os.getenv("THENEWHR_SKIP_ENV_FILE") != "1":
+    _load_env_file(BASE_DIR / ".env")
+
+
+def _json_env(name: str, default: dict) -> dict:
+    try:
+        value = json.loads(os.environ[name])
+        return value if isinstance(value, dict) else default
+    except (KeyError, ValueError):
+        return default
 
 
 class Settings:
@@ -125,7 +153,39 @@ class Settings:
 
     @property
     def nim_model(self) -> str:
-        return os.getenv("NVIDIA_NIM_MODEL", "meta/llama-3.1-8b-instruct")
+        """Primary hosted model: complex reasoning."""
+        return os.getenv("NVIDIA_NIM_MODEL", "moonshotai/kimi-k3.1-pro")
+
+    @property
+    def nim_model_secondary(self) -> str:
+        """Independent verification and failover."""
+        return os.getenv("NVIDIA_NIM_MODEL_SECONDARY", "nvidia/nemotron-3-ultra-550b-a55b")
+
+    @property
+    def nim_model_fast(self) -> str:
+        """Routine, low-complexity tasks only."""
+        return os.getenv("NVIDIA_NIM_MODEL_FAST", "nvidia/nemotron-3.5-lightning-30b-a3b")
+
+    def nim_extra_body(self, role: str) -> dict:
+        """Extra request fields per model role (reasoning settings). Override with NVIDIA_NIM_EXTRA_<ROLE> as JSON.
+
+        Defaults use only fields NVIDIA documents for that model. No reasoning field is documented for the
+        primary model, so none is sent unless configured.
+        """
+        defaults = {
+            "primary": {},
+            "secondary": {"chat_template_kwargs": {"enable_thinking": True}},
+            "fast": {"chat_template_kwargs": {"enable_thinking": False}},
+        }
+        return _json_env(f"NVIDIA_NIM_EXTRA_{role.upper()}", defaults.get(role, {}))
+
+    @property
+    def nim_requests_per_minute(self) -> int:
+        """Client-side ceiling for one API key. Keys are never rotated to get around a limit."""
+        try:
+            return max(1, int(os.getenv("NVIDIA_NIM_RPM", "30")))
+        except ValueError:
+            return 30
 
     @property
     def github_token(self) -> str:

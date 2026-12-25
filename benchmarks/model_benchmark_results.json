@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-25T09:56:46Z",
-  "commit": "22f1137",
+  "generated_at": "2026-12-25T11:17:19Z",
+  "commit": "51db3a0",
   "execution": "real model",
   "model": "ollama:qwen3.5:4b",
   "provider_chain": [
@@ -434,5 +434,261 @@
       "max": 16769
     },
     "runtime_seconds": 97.6
+  },
+  "request_settings": {},
+  "requests_per_minute_ceiling": 30,
+  "questions": {
+    "runs": [
+      {
+        "role": "backend developer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "time_speed_distance",
+          "averages"
+        ]
+      },
+      {
+        "role": "backend developer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Python list comprehension performance",
+          "SQL JOIN types and execution plans",
+          "REST API rate limiting strategies",
+          "Docker container health check configuration",
+          "Database indexing for query optimization",
+          "JWT token refresh mechanism design"
+        ]
+      },
+      {
+        "role": "frontend developer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "averages"
+        ]
+      },
+      {
+        "role": "frontend developer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "React component lifecycle methods",
+          "JavaScript event loop execution order",
+          "TypeScript interface type inference",
+          "HTML semantic element usage",
+          "CSS media query breakpoint logic",
+          "Web performance Core Web Vitals metrics"
+        ]
+      },
+      {
+        "role": "data analyst",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "averages",
+          "probability"
+        ]
+      },
+      {
+        "role": "data analyst",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "SQL window functions",
+          "Pandas groupby aggregation",
+          "Excel pivot table creation",
+          "Python data cleaning with Pandas",
+          "Descriptive statistics calculation",
+          "Data visualization interpretation"
+        ]
+      },
+      {
+        "role": "DevOps engineer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "time_and_work",
+          "averages"
+        ]
+      },
+      {
+        "role": "DevOps engineer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Docker multi-stage build optimization",
+          "Kubernetes pod security context configuration",
+          "Linux kernel module loading and debugging",
+          "GitHub Actions pipeline failure analysis",
+          "Terraform state locking mechanism implementation",
+          "AWS CloudWatch alarm threshold tuning"
+        ]
+      },
+      {
+        "role": "security engineer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "time_and_work",
+          "averages"
+        ]
+      },
+      {
+        "role": "security engineer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Linux kernel privilege escalation vectors",
+          "OAuth2 token rotation and revocation mechanisms",
+          "SIEM log correlation for detecting lateral movement",
+          "Network segmentation design using microsegmentation",
+          "Cryptographic key management lifecycle best practices",
+          "Threat modeling techniques for cloud-native applications"
+        ]
+      },
+      {
+        "role": "full stack developer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "time_speed_distance",
+          "averages"
+        ]
+      },
+      {
+        "role": "full stack developer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "React component lifecycle management",
+          "JavaScript async/await error handling",
+          "Python list comprehension optimization",
+          "SQL join performance tuning",
+          "REST API rate limiting implementation",
+          "Docker container network isolation"
+        ]
+      },
+      {
+        "role": "AI engineer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "time_speed_distance",
+          "averages",
+          "probability"
+        ]
+      },
+      {
+        "role": "AI engineer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Python list comprehension performance",
+          "PyTorch tensor gradient computation",
+          "Machine learning overfitting detection",
+          "Data pipeline error handling strategies",
+          "API endpoint latency optimization",
+          "Model evaluation metric selection"
+        ]
+      },
+      {
+        "role": "data scientist",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "averages",
+          "probability"
+        ]
+      },
+      {
+        "role": "data scientist",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Linear Regression Bias-Variance Tradeoff",
+          "Pandas GroupBy Aggregation Performance",
+          "SQL Window Function Optimization",
+          "A/B Testing Statistical Significance",
+          "Random Forest Feature Importance Interpretation",
+          "Cross-Validation Strategy Selection"
+        ]
+      }
+    ],
+    "cases": 16,
+    "accepted_from_model": 16,
+    "accuracy": 1.0,
+    "needed_self_correction": 0,
+    "rules_fallback": 0,
+    "unhandled_errors": 0,
+    "model_calls": 16,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 1881,
+      "completion": 907
+    },
+    "structured_output": {
+      "first_try": 16,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 14729,
+      "p95": 22918,
+      "max": 27328
+    },
+    "runtime_seconds": 262.8
   }
 }

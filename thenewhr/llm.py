@@ -7,8 +7,15 @@ Supported providers:
 - ``anthropic``: Anthropic Messages API.
 - ``deterministic``: no model; callers must fall back to local deterministic logic.
 
-The chain is configured with ``THENEWHR_LLM_PROVIDER=ollama,nvidia_nim``. A provider
+The chain is configured with ``THENEWHR_LLM_PROVIDER=nvidia_nim,ollama``. A provider
 that fails (timeout, HTTP error, empty answer) is skipped and the next one is tried.
+
+``nvidia_nim`` is three models chosen by the task's tier: ``complex`` tasks use the primary model
+and fail over to the secondary; ``verify`` tasks (independent second opinions) use the secondary
+first, so the check is not made by the model that produced the answer; ``routine`` tasks use the
+fast model. A local Ollama model, when configured, is always tried last: it is the offline fallback.
+One API key is used; requests are paced under a per-minute ceiling and a 429 is waited out or failed
+over, never dodged with another key. Text sent to hosted models has direct identifiers removed.
 Every attempt is recorded with tokens, latency and an estimated cost. All reasoning
 output is advisory: deterministic checks still validate answers, evidence and policy.
 """
@@ -35,6 +42,19 @@ PROVIDER_NAMES = {
 }
 
 
+# Which model tier a call needs. Anything not listed is treated as complex.
+TIER_BY_PURPOSE = {
+    "supervisor_plan": "complex", "rubric_evaluation": "complex", "reply_classification": "complex",
+    "question_topics": "complex", "technical_topics": "complex",
+    "reply_second_opinion": "verify",
+    "gd_topics": "routine", "communication_draft": "routine", "provider_test": "routine",
+}
+NIM_ROLES_BY_TIER = {"complex": ("primary", "secondary"), "verify": ("secondary", "primary"),
+                     "routine": ("fast", "secondary")}
+REASONING_MIN_TOKENS = 4096  # room for a reasoning model to think and still answer
+THINK_RE = re.compile(r"<think>.*?</think>\s*", re.S)
+
+
 class LLMUnavailable(RuntimeError):
     """No configured provider could answer the request."""
 
@@ -48,6 +68,8 @@ class ProviderSpec:
     api_key: str = ""
     cost_input: float = 0.0
     cost_output: float = 0.0
+    role: str = ""  # primary | secondary | fast for nvidia_nim
+    extra: dict = field(default_factory=dict)  # extra request fields, e.g. reasoning settings
 
 
 @dataclass
@@ -85,8 +107,8 @@ def _float_env(name: str, default: str = "0") -> float:
         return 0.0
 
 
-def provider_specs(chain: list[str] | None = None) -> list[ProviderSpec]:
-    """Resolve the configured provider chain into concrete endpoints."""
+def provider_specs(chain: list[str] | None = None, tier: str = "complex") -> list[ProviderSpec]:
+    """Resolve the configured provider chain into concrete endpoints, in the order they are tried for this tier."""
     names = chain or settings.llm_chain
     specs: list[ProviderSpec] = []
     expanded: list[str] = []
@@ -114,11 +136,17 @@ def provider_specs(chain: list[str] | None = None) -> list[ProviderSpec]:
         elif name == "nvidia_nim":
             if not settings.nim_api_key:
                 continue
-            specs.append(ProviderSpec(
-                "nvidia_nim", "openai", settings.nim_base_url, settings.nim_model, settings.nim_api_key,
-                _float_env("THENEWHR_NIM_COST_INPUT_PER_MILLION"),
-                _float_env("THENEWHR_NIM_COST_OUTPUT_PER_MILLION"),
-            ))
+            models = {"primary": settings.nim_model, "secondary": settings.nim_model_secondary,
+                      "fast": settings.nim_model_fast}
+            for role in NIM_ROLES_BY_TIER.get(tier, NIM_ROLES_BY_TIER["complex"]):
+                if any(s.name == "nvidia_nim" and s.model == models[role] for s in specs):
+                    continue  # the same model configured for two roles is tried once
+                specs.append(ProviderSpec(
+                    "nvidia_nim", "openai", settings.nim_base_url, models[role], settings.nim_api_key,
+                    _float_env("THENEWHR_NIM_COST_INPUT_PER_MILLION"),
+                    _float_env("THENEWHR_NIM_COST_OUTPUT_PER_MILLION"),
+                    role=role, extra=settings.nim_extra_body(role),
+                ))
         elif name in {"openai", "openai_compatible", "groq", "openrouter"}:
             defaults = {
                 "openai": ("https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY", "OPENAI_MODEL"),
@@ -142,7 +170,33 @@ def provider_specs(chain: list[str] | None = None) -> list[ProviderSpec]:
                                       os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-latest"), key,
                                       _float_env("THENEWHR_ANTHROPIC_COST_INPUT_PER_MILLION"),
                                       _float_env("THENEWHR_ANTHROPIC_COST_OUTPUT_PER_MILLION")))
-    return specs
+    # The local model is the offline fallback: it never runs ahead of a hosted model that is configured.
+    return sorted(specs, key=lambda s: s.kind == "ollama") if any(s.kind != "ollama" for s in specs) else specs
+
+
+_NIM_CALLS: list[float] = []   # start times of recent NVIDIA requests, for pacing
+_NIM_COOLDOWN = {"until": 0.0}  # set when NVIDIA answers 429
+
+
+def _nim_pace(max_wait: float = 20.0) -> None:
+    """Keep one key under its per-minute ceiling and honour a 429 cooldown. Raise instead of waiting long."""
+    now = time.monotonic()
+    _NIM_CALLS[:] = [t for t in _NIM_CALLS if now - t < 60]
+    wait = max(0.0, _NIM_COOLDOWN["until"] - now)
+    if len(_NIM_CALLS) >= settings.nim_requests_per_minute:
+        wait = max(wait, 60 - (now - _NIM_CALLS[0]))
+    if wait > max_wait:
+        raise LLMUnavailable(f"nvidia_nim rate limit: next request allowed in {wait:.0f}s")
+    if wait > 0:
+        time.sleep(wait)
+    _NIM_CALLS.append(time.monotonic())
+
+
+def _redact_messages(messages: list[dict]) -> list[dict]:
+    """Copy of the messages with direct identifiers removed, for providers outside this machine."""
+    from .privacy import redact_for_hosted_model
+    return [{**m, "content": redact_for_hosted_model(m["content"])} if isinstance(m.get("content"), str) else m
+            for m in messages]
 
 
 def _ollama_reachable() -> bool:
@@ -176,13 +230,17 @@ def _tool_calls_openai(message: dict) -> list[dict]:
 
 def _call_openai(spec: ProviderSpec, messages: list[dict], *, tools: list[dict] | None,
                  temperature: float, max_tokens: int, timeout: float) -> LLMResponse:
+    if spec.role in {"primary", "secondary"}:
+        max_tokens = max(max_tokens, REASONING_MIN_TOKENS)
     body: dict[str, Any] = {
         "model": spec.model, "messages": messages, "temperature": temperature,
-        "max_tokens": max_tokens,
+        "max_tokens": max_tokens, **spec.extra,
     }
     if tools:
         body["tools"] = tools
         body["tool_choice"] = "auto"
+    if spec.name == "nvidia_nim":
+        _nim_pace()
     start = time.perf_counter()
     with httpx.Client(timeout=timeout) as client:
         response = client.post(
@@ -191,6 +249,12 @@ def _call_openai(spec: ProviderSpec, messages: list[dict], *, tools: list[dict] 
             json=body,
         )
     latency = round((time.perf_counter() - start) * 1000, 1)
+    if response.status_code == 429 and spec.name == "nvidia_nim":
+        try:
+            retry_after = float(response.headers.get("retry-after", "30"))
+        except ValueError:
+            retry_after = 30.0
+        _NIM_COOLDOWN["until"] = time.monotonic() + min(max(retry_after, 1.0), 120.0)
     if response.status_code >= 400:
         raise LLMUnavailable(f"{spec.name} returned HTTP {response.status_code}: {response.text[:200]}")
     data = response.json()
@@ -199,6 +263,7 @@ def _call_openai(spec: ProviderSpec, messages: list[dict], *, tools: list[dict] 
     text = message.get("content") or ""
     if isinstance(text, list):  # some providers return content parts
         text = "".join(part.get("text", "") for part in text if isinstance(part, dict))
+    text = THINK_RE.sub("", text)  # reasoning is not part of the answer
     usage = data.get("usage") or {}
     prompt_tokens = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
     completion_tokens = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
@@ -314,9 +379,11 @@ def chat(
     campaign_id: str = "",
     task_id: str = "",
     purpose: str = "reasoning",
+    tier: str | None = None,
 ) -> LLMResponse:
     """Call the first healthy provider in the chain. Raise LLMUnavailable when all fail."""
-    specs = provider_specs(chain)
+    specs = provider_specs(chain, tier or TIER_BY_PURPOSE.get(purpose, "complex"))
+    hosted_messages = _redact_messages(messages)
     if not specs:
         raise LLMUnavailable("No LLM provider is configured.")
     temperature = settings.llm_temperature if temperature is None else temperature
@@ -331,7 +398,7 @@ def chat(
             started = time.perf_counter()
             try:
                 result = _ADAPTERS[spec.kind](
-                    spec, messages, tools=tools, temperature=temperature,
+                    spec, messages if spec.kind == "ollama" else hosted_messages, tools=tools, temperature=temperature,
                     max_tokens=max_tokens, timeout=timeout,
                 )
                 result.attempts = attempt_no
@@ -447,8 +514,30 @@ def _ollama_models(path: str) -> set[str] | None:
         return None
 
 
+_NIM_LISTING: dict = {"at": 0.0, "models": None}
+
+
+def _nim_listed_models() -> set[str] | None:
+    """Model ids the NVIDIA API lists, cached for a minute. The listing needs no key and uses no quota."""
+    if time.monotonic() - _NIM_LISTING["at"] > 60 or _NIM_LISTING["models"] is None:
+        try:
+            response = httpx.get(resolve_endpoint(settings.nim_base_url, "/models"), timeout=5)
+            response.raise_for_status()
+            _NIM_LISTING["models"] = {m.get("id", "") for m in response.json().get("data", [])}
+        except Exception:
+            _NIM_LISTING["models"] = None
+        _NIM_LISTING["at"] = time.monotonic()
+    return _NIM_LISTING["models"]
+
+
 def provider_availability(spec: ProviderSpec) -> dict:
     """Cheap check, no generation: is this provider likely to answer? Hosted providers are only checked for a key."""
+    if spec.name == "nvidia_nim":
+        listed = _nim_listed_models()
+        if listed is None:
+            return {"available": False, "reason": "NVIDIA API not reachable"}
+        return {"available": spec.model in listed, "role": spec.role,
+                "reason": "listed by the NVIDIA API" if spec.model in listed else f"model {spec.model} is not listed by the NVIDIA API"}
     if spec.kind != "ollama":
         return {"available": bool(spec.api_key), "reason": "key present, not probed" if spec.api_key else "no API key"}
     installed = _ollama_models("/api/tags")
@@ -477,6 +566,9 @@ def provider_status() -> dict:
         "ollama_reachable": _ollama_reachable(),
         "nvidia_nim_key_present": bool(settings.nim_api_key),
         "deterministic_fallback": True,
+        # The order in which models are tried for each kind of task.
+        "tiers": {tier: [f"{s.name}:{s.model}" for s in provider_specs(tier=tier)] for tier in NIM_ROLES_BY_TIER},
+        "nvidia_nim_requests_per_minute": settings.nim_requests_per_minute,
         "timeout_seconds": settings.llm_timeout_seconds,
         "retries_per_provider": settings.llm_retries,
         # "model" means a real provider is expected to answer; "rules" means no model is in use.

@@ -89,11 +89,13 @@ The script prints only values read back from the API. A captured run is in `docs
 
 ## What is local, simulated or limited (accurate on 2026-12-25)
 
-* **AI model calls:** the default is the deterministic local engine. Set `THENEWHR_LLM_PROVIDER=ollama`
-  (or `nvidia_nim`, `openai_compatible`, `groq`, `openrouter`, `anthropic`, or a comma-separated fallback
-  chain) for model-backed planning, topics, drafts and reply reading. Verified live only with local Ollama
-  `qwen3.5:4b` on CPU. Every result records whether it came from a model, the deterministic engine or a
-  fallback.
+* **AI model calls:** the default is the deterministic local engine. `THENEWHR_LLM_PROVIDER=nvidia_nim,ollama`
+  turns on the model hierarchy in `docs/MODELS.md`: a primary hosted model for complex reasoning, a second
+  hosted model for independent checks and failover, a fast one for routine text, and local `qwen3.5:4b` as the
+  offline fallback. Other providers (`openai_compatible`, `groq`, `openrouter`, `anthropic`) still work.
+  Verified live so far only with local Ollama `qwen3.5:4b` on CPU; the hosted models are implemented and
+  unit-tested but not yet measured (no API key was available). Every result records which model answered,
+  or that rules or a fallback did.
 * **Supervisor autopilot:** "Let the Supervisor continue" runs routine stages and stops at every
   shortlist and selection decision. It is started by HR, not by events.
 * **Future AGI:** Evaluate (local `fi.evals`) and Guard (the SDK's local scanners) run inside the
