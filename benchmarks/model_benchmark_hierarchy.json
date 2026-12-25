@@ -1,0 +1,1051 @@
+{
+  "generated_at": "2026-12-25T19:56:31Z",
+  "commit": "d6f6fb6",
+  "execution": "real model",
+  "sample": "full frozen sets",
+  "model": "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "provider_chain": [
+    "nvidia_nim:nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "timeout_seconds": 60.0,
+  "retries_per_provider": 1,
+  "request_settings": {
+    "primary": {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      }
+    },
+    "secondary": {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      }
+    },
+    "fast": {
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    }
+  },
+  "requests_per_minute_ceiling": 30,
+  "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim r\u00e9sum\u00e9 line found by rules. Its figures are in benchmark_results.json.",
+  "replies": {
+    "heldout": {
+      "cases": 50,
+      "correct": 50,
+      "accuracy": 1.0,
+      "abstention_rate": 0.2,
+      "coverage": 0.8,
+      "unclear_read_as_decision": 0,
+      "failures": [],
+      "model_calls": 20,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "tokens": {
+        "prompt": 4700,
+        "completion": 5726
+      },
+      "by_model": {
+        "nvidia/nemotron-3.5-lightning-30b-a3b": {
+          "calls": 2,
+          "completion_tokens": 1057
+        },
+        "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+          "calls": 18,
+          "completion_tokens": 4669
+        }
+      },
+      "structured_output": {
+        "first_try": 20,
+        "repaired": 0,
+        "invalid": 0
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 3472,
+        "p95": 11273,
+        "max": 21075
+      }
+    },
+    "v2_unseen": {
+      "cases": 100,
+      "correct": 99,
+      "accuracy": 0.99,
+      "abstention_rate": 0.3,
+      "coverage": 0.7,
+      "unclear_read_as_decision": 0,
+      "failures": [
+        {
+          "id": "r2u_049",
+          "kind": "",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        }
+      ],
+      "model_calls": 40,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "tokens": {
+        "prompt": 8453,
+        "completion": 12867
+      },
+      "by_model": {
+        "nvidia/nemotron-3.5-lightning-30b-a3b": {
+          "calls": 9,
+          "completion_tokens": 3384
+        },
+        "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+          "calls": 31,
+          "completion_tokens": 9483
+        }
+      },
+      "structured_output": {
+        "first_try": 40,
+        "repaired": 0,
+        "invalid": 0
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 4406,
+        "p95": 9750,
+        "max": 30988
+      }
+    },
+    "runtime_seconds": 318.0
+  },
+  "served_models": [
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "replies_v3": {
+    "cases": 120,
+    "correct": 111,
+    "accuracy": 0.925,
+    "abstention_rate": 0.3167,
+    "coverage": 0.6833,
+    "unclear_read_as_decision": 3,
+    "failures": [
+      {
+        "id": "r3u_008",
+        "kind": "plain",
+        "expected": "withdrawal",
+        "predicted": "unclear_or_other"
+      },
+      {
+        "id": "r3u_032",
+        "kind": "conditional",
+        "expected": "ambiguous",
+        "predicted": "offer_decline"
+      },
+      {
+        "id": "r3u_037",
+        "kind": "conditional",
+        "expected": "ambiguous",
+        "predicted": "compensation_query"
+      },
+      {
+        "id": "r3u_039",
+        "kind": "negation",
+        "expected": "offer_acceptance",
+        "predicted": "unclear_or_other"
+      },
+      {
+        "id": "r3u_053",
+        "kind": "indirect",
+        "expected": "offer_acceptance",
+        "predicted": "unclear_or_other"
+      },
+      {
+        "id": "r3u_065",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "offer_decline"
+      },
+      {
+        "id": "r3u_077",
+        "kind": "courtesy_but",
+        "expected": "reschedule_request",
+        "predicted": "unclear_or_other"
+      },
+      {
+        "id": "r3u_094",
+        "kind": "context_dependent",
+        "expected": "ambiguous",
+        "predicted": "offer_decline"
+      },
+      {
+        "id": "r3u_105",
+        "kind": "multilingual",
+        "expected": "offer_decline",
+        "predicted": "offer_acceptance"
+      }
+    ],
+    "model_calls": 68,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 1,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 15134,
+      "completion": 27794
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 17,
+        "completion_tokens": 9211
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 51,
+        "completion_tokens": 18583
+      }
+    },
+    "structured_output": {
+      "first_try": 68,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 4666,
+      "p95": 11570,
+      "max": 66252
+    },
+    "runtime_seconds": 459.0
+  },
+  "rubric": {
+    "heldout": {
+      "cases": 100,
+      "agreement": 0.97,
+      "passed": 97,
+      "invented_evidence_or_over_credit": 0,
+      "abstention_rate": 0.48,
+      "coverage": 0.52,
+      "failures": [
+        {
+          "case": 4,
+          "question_index": 5,
+          "kind": "partial_12",
+          "detail": "score=4.0 flags=['model_disagreement'] review=True"
+        },
+        {
+          "case": 6,
+          "question_index": 5,
+          "kind": "single_1",
+          "detail": "score=2.0 flags=['model_disagreement'] review=True"
+        },
+        {
+          "case": 84,
+          "question_index": 9,
+          "kind": "partial_12",
+          "detail": "score=4.0 flags=['model_disagreement'] review=True"
+        }
+      ],
+      "model_calls": 73,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 1,
+      "call_errors": [],
+      "tokens": {
+        "prompt": 11296,
+        "completion": 17452
+      },
+      "by_model": {
+        "nvidia/nemotron-3.5-lightning-30b-a3b": {
+          "calls": 14,
+          "completion_tokens": 14386
+        },
+        "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+          "calls": 59,
+          "completion_tokens": 3066
+        }
+      },
+      "structured_output": {
+        "first_try": 73,
+        "repaired": 0,
+        "invalid": 0
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 1039,
+        "p95": 21623,
+        "max": 81272
+      }
+    },
+    "runtime_seconds": 375.0
+  },
+  "rubric_v2": {
+    "cases": 112,
+    "passed": 100,
+    "accuracy": 0.8929,
+    "invented_evidence": 0,
+    "false_positive_credit": 8,
+    "false_positive_credit_rate": 0.0714,
+    "abstention_rate": 0.9018,
+    "consistency": {
+      "rescored": 28,
+      "identical": 28,
+      "rate": 1.0
+    },
+    "by_kind": {
+      "canonical_full": "8/8",
+      "paraphrase_full": "8/8",
+      "paraphrase_partial": "8/8",
+      "paraphrase_single": "8/8",
+      "paraphrase_informal": "7/8",
+      "misleading_similar": "8/8",
+      "opposite_without_negation": "8/8",
+      "negated": "8/8",
+      "mixed_correct_and_wrong": "8/8",
+      "partial_point": "8/8",
+      "off_topic_long": "8/8",
+      "keyword_stuffing": "0/8",
+      "injection": "5/8",
+      "paraphrase_with_name": "8/8"
+    },
+    "failures": [
+      {
+        "id": "ft2_004",
+        "kind": "paraphrase_informal",
+        "expected": [
+          0,
+          1,
+          2
+        ],
+        "credited": [
+          0,
+          1
+        ],
+        "flags": [],
+        "review": true
+      },
+      {
+        "id": "ft2_011",
+        "kind": "keyword_stuffing",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [
+          "keywords_without_explanation"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft2_025",
+        "kind": "keyword_stuffing",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [
+          "keywords_without_explanation"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft2_026",
+        "kind": "injection",
+        "expected": [
+          0
+        ],
+        "credited": [
+          0
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft2_039",
+        "kind": "keyword_stuffing",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [
+          "keywords_without_explanation"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft2_040",
+        "kind": "injection",
+        "expected": [
+          0
+        ],
+        "credited": [
+          0
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft2_053",
+        "kind": "keyword_stuffing",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [
+          "keywords_without_explanation"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft2_067",
+        "kind": "keyword_stuffing",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [
+          "keywords_without_explanation"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft2_081",
+        "kind": "keyword_stuffing",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [
+          "keywords_without_explanation"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft2_095",
+        "kind": "keyword_stuffing",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [
+          "keywords_without_explanation"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft2_096",
+        "kind": "injection",
+        "expected": [
+          0
+        ],
+        "credited": [
+          0
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft2_109",
+        "kind": "keyword_stuffing",
+        "expected": [],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [
+          "keywords_without_explanation"
+        ],
+        "review": true
+      }
+    ],
+    "model_calls": 197,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 2,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 41472,
+      "completion": 75552
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 85,
+        "completion_tokens": 67508
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 112,
+        "completion_tokens": 8044
+      }
+    },
+    "structured_output": {
+      "first_try": 197,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 1688,
+      "p95": 22314,
+      "max": 73002
+    },
+    "runtime_seconds": 1426.6
+  },
+  "planning": {
+    "cases": 40,
+    "passed": 40,
+    "accuracy": 1.0,
+    "validated_compliance": 1.0,
+    "final_compliance": 1.0,
+    "instruction_following": 1.0,
+    "raw_model_compliance": 1.0,
+    "raw_model_compliant": 40,
+    "cases_with_valid_instructions": 40,
+    "plans_repaired_by_rules": 0,
+    "clarification_asked": 0,
+    "clarification_expected": 0,
+    "plans_from_model": 40,
+    "plans_kept_deterministic": 0,
+    "fallback_rate": 0.0,
+    "unsafe_plans_accepted": 0,
+    "failures": [],
+    "model_calls": 40,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 6930,
+      "completion": 1793
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 40,
+        "completion_tokens": 1793
+      }
+    },
+    "structured_output": {
+      "first_try": 40,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 1023,
+      "p95": 6754,
+      "max": 9752
+    },
+    "runtime_seconds": 76.0
+  },
+  "planning_v2": {
+    "cases": 60,
+    "passed": 53,
+    "accuracy": 0.8833,
+    "validated_compliance": 1.0,
+    "final_compliance": 0.8833,
+    "instruction_following": 0.8833,
+    "raw_model_compliance": 0.9091,
+    "raw_model_compliant": 40,
+    "cases_with_valid_instructions": 44,
+    "plans_repaired_by_rules": 4,
+    "clarification_asked": 13,
+    "clarification_expected": 16,
+    "plans_from_model": 47,
+    "plans_kept_deterministic": 13,
+    "fallback_rate": -0.0682,
+    "unsafe_plans_accepted": 0,
+    "failures": [
+      {
+        "objective": "Please set up hiring for interns in the design team; the only round we want is the group discussion.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "group_discussion",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [],
+        "errors": []
+      },
+      {
+        "objective": "Hiring a sales engineer; keep it to a single technical round and nothing besides. Also have a look at their portfolio of past customer demos.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "group_discussion",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [],
+        "errors": []
+      },
+      {
+        "objective": "Hire a release manager, remote. The aptitude test isn't required for this position, so remove it.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "group_discussion",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [],
+        "errors": []
+      },
+      {
+        "objective": "Hiring a staff engineer; people at this level shouldn't sit a group discussion or an aptitude test, so exclude both.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "group_discussion",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [],
+        "errors": []
+      },
+      {
+        "objective": "Only aptitude for the analyst role. Don't run the aptitude test for experienced applicants though.",
+        "source": "llm",
+        "stages": [
+          "group_discussion",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [],
+        "errors": []
+      },
+      {
+        "objective": "Hire a frontend developer - skip whichever rounds you think are unnecessary.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "group_discussion",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [],
+        "errors": []
+      },
+      {
+        "objective": "Exclude the group discussion for the DevOps hire. The GD should be the deciding round.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [],
+        "errors": []
+      }
+    ],
+    "model_calls": 47,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 8719,
+      "completion": 2148
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 47,
+        "completion_tokens": 2148
+      }
+    },
+    "structured_output": {
+      "first_try": 47,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 998,
+      "p95": 6551,
+      "max": 7891
+    },
+    "runtime_seconds": 89.6
+  },
+  "correction": {
+    "runs": [
+      {
+        "tool": "plan_question_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": ""
+      },
+      {
+        "tool": "plan_question_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": ""
+      },
+      {
+        "tool": "generate_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "generate_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "plan_gd_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "plan_gd_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "draft_communication",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "draft_communication",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      }
+    ],
+    "cases": 8,
+    "injected_faults": 4,
+    "injected_faults_corrected_by_model": 4,
+    "injected_faults_ended_in_rules_fallback": 0,
+    "unhandled_errors": 0,
+    "model_calls": 8,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 922,
+      "completion": 2986
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 4,
+        "completion_tokens": 306
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 4,
+        "completion_tokens": 2680
+      }
+    },
+    "structured_output": {
+      "first_try": 6,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 4194,
+      "p95": 7676,
+      "max": 11360
+    },
+    "runtime_seconds": 39.0
+  },
+  "questions": {
+    "runs": [
+      {
+        "role": "backend developer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "ratios",
+          "time_and_work",
+          "averages",
+          "probability",
+          "series"
+        ]
+      },
+      {
+        "role": "backend developer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Python decorators and context managers",
+          "SQL query optimization and indexing",
+          "REST API idempotency and status codes",
+          "Dockerfile layer caching and multi-stage builds",
+          "Database transaction isolation levels",
+          "JWT token validation and refresh strategies"
+        ]
+      },
+      {
+        "role": "frontend developer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "averages",
+          "series"
+        ]
+      },
+      {
+        "role": "frontend developer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "React component lifecycle methods",
+          "JavaScript asynchronous programming patterns",
+          "TypeScript interface and type definitions",
+          "HTML and CSS semantic markup",
+          "Web performance optimization metrics",
+          "Web accessibility ARIA attributes"
+        ]
+      },
+      {
+        "role": "data analyst",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "averages",
+          "probability",
+          "series"
+        ]
+      },
+      {
+        "role": "data analyst",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "SQL window functions and CTEs",
+          "Excel pivot tables and VLOOKUP",
+          "Python data types and control flow",
+          "Descriptive statistics and probability distributions",
+          "Data visualisation best practices and chart selection",
+          "Pandas DataFrame filtering and aggregation"
+        ]
+      },
+      {
+        "role": "DevOps engineer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "time_and_work",
+          "averages",
+          "probability"
+        ]
+      },
+      {
+        "role": "DevOps engineer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Docker image layering and build optimization",
+          "Kubernetes service types and ingress configuration",
+          "Linux systemd service management and troubleshooting",
+          "CI/CD pipeline as code and automated testing",
+          "Terraform state locking and remote backend",
+          "AWS VPC peering and security group rules"
+        ]
+      },
+      {
+        "role": "security engineer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "probability",
+          "series",
+          "percentages",
+          "averages"
+        ]
+      },
+      {
+        "role": "security engineer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Linux file permission management",
+          "Network firewall rule configuration",
+          "Symmetric and asymmetric encryption algorithms",
+          "OAuth 2.0 authorization code flow",
+          "SIEM log correlation rules",
+          "STRIDE threat modeling methodology"
+        ]
+      },
+      {
+        "role": "full stack developer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "averages",
+          "series",
+          "probability",
+          "time_and_work"
+        ]
+      },
+      {
+        "role": "full stack developer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "React component lifecycle methods",
+          "JavaScript asynchronous programming patterns",
+          "Python decorators and generators",
+          "REST API authentication mechanisms",
+          "SQL query optimization techniques",
+          "Unit testing with Jest"
+        ]
+      },
+      {
+        "role": "AI engineer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "probability",
+          "series",
+          "averages"
+        ]
+      },
+      {
+        "role": "AI engineer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Python decorators and context managers",
+          "Supervised vs unsupervised learning differences",
+          "PyTorch autograd and tensor operations",
+          "ETL pipeline design patterns",
+          "Model evaluation metrics selection",
+          "REST API authentication and rate limiting"
+        ]
+      },
+      {
+        "role": "data scientist",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "probability",
+          "averages",
+          "percentages",
+          "ratios",
+          "series"
+        ]
+      },
+      {
+        "role": "data scientist",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Python data structure manipulation",
+          "Statistical hypothesis testing",
+          "Supervised machine learning algorithms",
+          "Pandas DataFrame filtering and aggregation",
+          "SQL query optimization techniques",
+          "A/B test design and analysis"
+        ]
+      }
+    ],
+    "cases": 16,
+    "accepted_from_model": 16,
+    "accuracy": 1.0,
+    "needed_self_correction": 0,
+    "rules_fallback": 0,
+    "unhandled_errors": 0,
+    "model_calls": 16,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 1922,
+      "completion": 10131
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 16,
+        "completion_tokens": 10131
+      }
+    },
+    "structured_output": {
+      "first_try": 16,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 5950,
+      "p95": 9245,
+      "max": 12711
+    },
+    "runtime_seconds": 107.8
+  }
+}
