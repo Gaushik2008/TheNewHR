@@ -94,6 +94,40 @@ jobs:
       - if: always()
         run: docker compose logs --tail 60
 
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: pip install -r requirements.txt playwright==1.62.0 requests
+      - run: python -m playwright install --with-deps chromium
+      - run: cd frontend && npm ci && npm run build   # the suites test the committed source, built here
+      - name: Start the application on a scratch database
+        run: |
+          THENEWHR_DB=$RUNNER_TEMP/browser.sqlite THENEWHR_DEMO_MODE=1 PYTHONPATH=. \
+            nohup python -m uvicorn thenewhr.main:app --host 127.0.0.1 --port 8099 --log-level warning > server.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8099/api/live && break; sleep 1; done
+      - name: Workflow suite (HR and candidate journey)
+        run: THENEWHR_BASE_URL=http://127.0.0.1:8099 PYTHONPATH=. python tests/browser/test_workflows.py
+      - name: Two-participant WebRTC suite
+        run: THENEWHR_BASE_URL=http://127.0.0.1:8099 python tests/browser/test_webrtc.py
+      - name: Accessibility and overflow audit on populated pages
+        run: |
+          PYTHONPATH=. python scripts/demo_end_to_end.py --base-url http://127.0.0.1:8099 > /dev/null
+          THENEWHR_BASE_URL=http://127.0.0.1:8099 python tests/browser/test_accessibility.py
+      - if: always()
+        run: tail -40 server.log
+
   dependency-scan:
     runs-on: ubuntu-latest
     steps:
