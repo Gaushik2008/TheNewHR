@@ -1,6 +1,10 @@
 """LangGraph orchestration, persistent checkpoints and recruitment lifecycle services."""
 from __future__ import annotations
 
+import os
+import time
+from datetime import datetime, timedelta, timezone
+
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -46,7 +50,7 @@ from .models import (
     WorkflowCheckpoint,
 )
 from .security import audit
-from .utils import dumps, loads, new_id, now_iso
+from .utils import dumps, loads, new_id, now_iso, parse_iso
 
 
 # ---------------------------------------------------------------------------
@@ -990,26 +994,67 @@ def finalize_selection(db: Session, campaign: Campaign, principal) -> dict:
         raise
 
 
+AUTOPILOT_BUDGET_SECONDS = float(os.getenv("THENEWHR_AUTOPILOT_BUDGET_SECONDS", "300"))
+STALE_RUN_SECONDS = 900
+
+
+def recover_interrupted_runs(db: Session) -> int:
+    """After a restart no run can still be executing: close the ones the old process left open.
+
+    Work is resumed from campaign state, not from the dead run, so nothing is replayed blindly.
+    """
+    rows = db.scalars(select(AgentRun).where(AgentRun.status == "running")).all()
+    for run in rows:
+        run.status = "interrupted"
+        run.error = "The process stopped while this run was executing. Resume from the campaign; completed steps are not repeated."
+        run.finished_at = now_iso()
+    db.flush()
+    return len(rows)
+
+
+def _stop(action: str, label: str) -> dict:
+    return {"action": action, "label": label, "pending": [], "waiting_for": "human"}
+
+
 def advance_campaign(db: Session, campaign: Campaign, principal, max_steps: int = 8) -> dict:
     """Supervisor autopilot: run routine stages until a human decision or candidate input is needed.
 
     Runs under the authority of the HR user who started it. It never shortlists, selects or rejects:
-    those states make ``next_action`` return a human gate, which stops the loop.
+    those states make ``next_action`` return a human gate, which stops the loop. Each step is
+    idempotent (papers per missing round, invitations and discussion groups by idempotency key), so a
+    run interrupted anywhere can simply be started again.
     """
     _require_hr(campaign, principal)
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=STALE_RUN_SECONDS)
+    for other in db.scalars(select(AgentRun).where(AgentRun.campaign_id == campaign.id, AgentRun.status == "running",
+                                                   AgentRun.trigger == "supervisor_autopilot")).all():
+        started = parse_iso(other.started_at)
+        if started and started > cutoff:  # one autopilot per campaign: two would race on the same stage
+            raise ValueError("The Supervisor is already working on this campaign.")
+        other.status, other.error, other.finished_at = "interrupted", "Superseded by a newer run.", now_iso()
     run = start_run(db, campaign, "supervisor_autopilot")
+    db.commit()  # the lock above must be visible to other requests before work starts
     stages = loads(campaign.plan, {}).get("stages") or []
     steps: list[dict] = []
+    started_at = time.monotonic()
     stopped = SupervisorAgent.next_action(db, campaign)
     for _ in range(max_steps):  # bounded: no infinite agent loop
+        db.refresh(campaign)  # a pause or cancel issued meanwhile takes effect at the next step boundary
         stopped = SupervisorAgent.next_action(db, campaign)
         action = stopped["action"]
+        if time.monotonic() - started_at > AUTOPILOT_BUDGET_SECONDS:
+            stopped = _stop("time_budget", "The run reached its time budget. Start it again to continue.")
+            break
+        if steps and steps[-1]["action"] == action:
+            # The same step is due again without the campaign moving: stop instead of spinning.
+            stopped = _stop("no_progress", f"'{action}' did not change the campaign. A person must look at it.")
+            break
         try:
             if action == "evidence_review":
                 out = run_evidence_review(db, campaign, principal.id)
                 note = f"Evidence investigated for {out.get('processed', 0)} application(s)."
             elif action == "generate_assessments":
-                kinds = [k for k in ("aptitude", "technical") if k in stages] or ["aptitude"]
+                kinds = [k for k in stopped.get("missing", []) if k in {"aptitude", "technical"}] or ["aptitude"]
                 papers = [generate_assessment(db, campaign, k, user_id=principal.id) for k in kinds]
                 note = "Papers generated and independently verified: " + ", ".join(
                     f"{p['kind']} ({p['corrections']} correction(s))" for p in papers) + "."
@@ -1024,16 +1069,17 @@ def advance_campaign(db: Session, campaign: Campaign, principal, max_steps: int 
                 out = compile_and_open_final_review(db, campaign, principal)
                 note = f"Assessment reports compiled for {len(out.get('reports', []))} candidate(s)."
             else:
-                break  # human gate, waiting for candidates, or nothing left to do
+                break  # human gate, paused or cancelled, waiting for candidates, or nothing left to do
         except ValueError as exc:  # a stage refused to run: escalate instead of retrying blindly
             stopped = {"action": "exception", "label": str(exc)[:300], "pending": [], "waiting_for": "human"}
             steps.append({"action": action, "status": "failed", "note": stopped["label"]})
             break
         steps.append({"action": action, "status": "completed", "note": note})
         checkpoint(db, run, f"autopilot:{action}", {"steps": steps, "state": campaign.state})
+        db.commit()  # durable step boundary: a crash after this point never repeats the step
         stopped = SupervisorAgent.next_action(db, campaign)
     run.state = dumps({"steps": steps, "stopped_at": stopped, "stage": campaign.state})
-    finish_run(db, run, "completed" if stopped["action"] != "exception" else "escalated")
+    finish_run(db, run, "completed" if stopped["action"] not in {"exception", "no_progress"} else "escalated")
     audit(db, org_id=campaign.org_id, actor_type="user", actor_id=principal.id, action="supervisor_autopilot",
           entity_type="campaign", entity_id=campaign.id,
           detail={"steps": [s["action"] for s in steps], "stopped_at": stopped["action"]})

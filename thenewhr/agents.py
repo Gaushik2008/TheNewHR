@@ -304,8 +304,12 @@ class SupervisorAgent:
             if not shortlisted:
                 return {"action": "no_shortlisted", "label": "No shortlisted candidates. Record shortlist decisions or close the campaign.", "pending": [], "waiting_for": "human"}
             has_exams = db.scalars(select(Examination).where(Examination.campaign_id == campaign.id, Examination.status == "published")).all()
-            if not has_exams:
-                return {"action": "generate_assessments", "label": "Generate and validate assessment papers", "pending": [], "waiting_for": "human"}
+            # Every configured round needs its paper: a run interrupted after the first paper resumes with the rest.
+            stages = loads(campaign.plan, {}).get("stages") or []
+            missing = [k for k in ("aptitude", "technical") if k in stages and k not in {e.kind for e in has_exams}]
+            if not has_exams or missing:
+                return {"action": "generate_assessments", "label": "Generate and validate assessment papers",
+                        "pending": [], "waiting_for": "human", "missing": missing or ["aptitude"]}
             return {"action": "send_invitations", "label": "Authorize assessment invitations", "pending": [], "waiting_for": "human"}
         if state == "assessments_in_progress":
             sessions = db.scalars(select(ExaminationSession).where(ExaminationSession.campaign_id == campaign.id)).all()

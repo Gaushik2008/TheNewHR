@@ -44,6 +44,9 @@ def _startup() -> None:
     if problems:  # refuse to start rather than run production with demo or default settings
         raise RuntimeError("Unsafe production configuration: " + " ".join(problems))
     init_db()
+    with SessionLocal() as db:  # runs the previous process left open are closed, never replayed
+        orch.recover_interrupted_runs(db)
+        db.commit()
     if settings.demo_mode:
         from .seed import ensure_demo_users
 
