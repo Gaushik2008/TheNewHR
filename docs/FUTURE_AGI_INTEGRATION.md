@@ -41,3 +41,12 @@ Future AGI `equals`; the generator corrects the key; the second verification pas
 published. The correction log marks `fixture: true`, and the UI labels it "labelled fixture" so nobody
 confuses it with a real failure of generated questions. Clean runs (`demo_fault` false or absent) show
 zero corrections. Defective papers that cannot be corrected within two attempts are rejected and recorded.
+
+
+## Update 2026-12-25
+
+* **Guard:** `evaluation.guard_scan` runs the SDK's local scanners (`fi.evals.guardrails.scanners`:
+  jailbreak, invisible characters, secrets) on every résumé line and on inbound email before a model
+  reads it. No key or network is needed. Blocked résumé lines are counted as `future_agi_guard`.
+* **Evaluate:** unchanged; local `fi.evals` checks gate questions, citations and reply evidence.
+* **Observe:** still unverified against the cloud. Steps to enable it are in `HACKATHON_SUBMISSION.md`.

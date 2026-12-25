@@ -29,3 +29,11 @@
 
 See `docs/API_REFERENCE.md` for `/api/campaigns/{id}/gd-groups`, `/api/gd/{group_id}/end` and the
 candidate portal GD routes.
+
+
+## Update 2026-12-25
+
+Peer-to-peer audio and video now connect. `tests/browser/test_webrtc.py` joins two candidates from
+separate browser contexts with fake media devices and checks a connected peer connection, live remote
+tracks, reconnection after a reload and text chat (6/6). Tested on one machine over loopback only; no
+TURN server is configured, so participants behind strict NATs may fall back to text.

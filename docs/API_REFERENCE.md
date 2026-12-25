@@ -104,3 +104,15 @@ Authentication: `Authorization: Bearer <token>` from `/api/auth/login` (HR user)
 
 `GET /`, `/portal`, `/portal/*`, `/app`, `/app/*` return `frontend/dist/index.html` when present; `/assets/*`
 serves built assets. Routing inside the app is hash-based (`/#/hr/...`, `/#/portal/...`).
+
+
+## Added 2026-12-25
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/live` | Liveness probe, no dependencies |
+| `POST /api/campaigns/{id}/advance` | Supervisor autopilot: run routine stages up to the next human decision |
+| `POST /api/candidates/{id}/erase` | Erase a candidate's personal data (`{"confirm": true, "reason": "..."}`) |
+| `POST /api/integrations/email/webhook` | Now requires the `X-Email-Webhook-Secret` header and a configured secret |
+
+Sign-in endpoints return HTTP 429 with `Retry-After` after five failures in five minutes.

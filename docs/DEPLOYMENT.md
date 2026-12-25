@@ -1,69 +1,72 @@
 # Deployment
 
-## Local (verified)
+**Status: local and container deployment verified. There is no public URL.**
+
+## Mode A: local (verified)
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-bash scripts/run_local.sh           # http://127.0.0.1:8080
+sudo apt-get install -y bubblewrap gcc g++ nodejs default-jdk-headless   # coding judge; optional
+bash scripts/run_local.sh                                                # http://127.0.0.1:8080
 ```
 
-Verified on Python 3.10.12 with the package versions pinned in `requirements.txt`. Node 22 was used only
-to build the frontend. The built frontend is in `frontend/dist`; the server serves it at `/`.
-API docs: `/api/docs`.
+SQLite, the deterministic engine, a simulated outbox and synthetic demo accounts. For local model
+reasoning: `THENEWHR_LLM_PROVIDER=ollama` with Ollama running (tested with `qwen3.5:4b` on CPU).
 
-Environment variables are listed in `.env.example`. Important ones:
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `THENEWHR_DB` | `thenewhr_v2.sqlite` | SQLite file path |
-| `THENEWHR_DB_URL` | — | Full SQLAlchemy URL (alternative to `THENEWHR_DB`) |
-| `THENEWHR_JWT_SECRET` | random, stored in `.thenewhr_secret` | Token signing secret |
-| `THENEWHR_TOKEN_TTL_HOURS` | `12` | Token lifetime |
-| `THENEWHR_DEMO_MODE` | `1` | Seed the synthetic demo organisation and HR users |
-| `THENEWHR_FRONTEND_DIST` | `frontend/dist` | Built SPA directory |
-| `THENEWHR_MAX_UPLOAD_BYTES` | `5242880` | Upload size limit |
-| `THENEWHR_SANDBOX_TIMEOUT` / `_MEMORY_MB` | `5` / `256` | Sandbox limits |
-| `FI_API_KEY`, `FI_SECRET_KEY` | empty | Future AGI cloud Observe (not tested here) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | empty / 465 | Real email delivery (not tested here) |
-
-## Rebuilding the frontend
+## Mode B: Docker Compose with PostgreSQL
 
 ```bash
-cd frontend
-npm install
-npm run typecheck
-npm run build
+docker compose up --build        # app on http://127.0.0.1:8080, PostgreSQL 16, migrations run at start
 ```
 
-The default build expects the API on the same origin. For development, `npm run dev` serves on
-`127.0.0.1:5173` and proxies `/api` to `127.0.0.1:8000` (adjust the port or run uvicorn on 8000).
+Verified in GitHub Actions: the image builds, starts, reports a network-isolated sandbox with all five
+languages, and passes the 1,070-case benchmark inside the container. The compose file itself (app plus
+database together) was **not** run end to end; PostgreSQL was verified separately in its own CI job.
 
-## Docker
+The app container needs `seccomp=unconfined`, `apparmor=unconfined` and `systempaths=unconfined` so
+bubblewrap can create the sandbox. Without them the judge reports isolation as unavailable and refuses
+to run code; everything else works. On Ubuntu 24.04 hosts also run
+`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
+
+## Mode C: production-oriented (not deployed)
+
+| Setting | Value |
+| --- | --- |
+| `THENEWHR_ENV` | `production` (demo accounts are then off unless `THENEWHR_DEMO_MODE=1`) |
+| `THENEWHR_JWT_SECRET` | a long random string |
+| `THENEWHR_DB_URL` | `postgresql+psycopg://user:password@host:5432/thenewhr` |
+| `THENEWHR_LLM_PROVIDER` | for example `nvidia_nim,ollama` (fallback chain); provider keys as in `.env.example` |
+| `FI_API_KEY`, `FI_SECRET_KEY` | enables Future AGI Observe export |
+| `EMAIL_WEBHOOK_SECRET` | required before the email webhook accepts anything |
+| `SMTP_*` or `GMAIL_ACCESS_TOKEN` or `GRAPH_ACCESS_TOKEN` | real delivery; without them mail stays in the simulated outbox |
+
+Run the coding judge as a separate worker or microVM rather than relaxing the main container.
+Probes: `/api/live` (liveness), `/api/health` (database, sandbox, providers). Logs: one JSON line per
+request on the `thenewhr.access` logger.
+
+## Database
 
 ```bash
-docker build -t thenewhr .
-docker run --rm -p 127.0.0.1:8080:8080 -v thenewhr_data:/data thenewhr
-# or
-docker compose up --build
+alembic upgrade head                 # new database
+alembic stamp head                   # adopt a database created before migrations existed (tested)
+alembic revision --autogenerate -m "describe change" && alembic upgrade head
 ```
 
-The Dockerfile uses `python:3.12-slim`, installs `requirements.txt`, copies the built `frontend/dist`,
-stores the SQLite database in `/data`, and starts uvicorn on port 8080. Docker build and a container health check were verified on 2026-12-25 (image `thenewhr:readiness`; `/api/health` returned 200).
+Backup and restore (procedures, not exercised against a production database):
 
-## Production notes (not fully implemented)
+```bash
+# PostgreSQL
+pg_dump --format=custom "$DATABASE_URL" > thenewhr-$(date +%F).dump
+pg_restore --clean --dbname "$DATABASE_URL" thenewhr-2026-12-25.dump
+# SQLite (safe while the app runs)
+sqlite3 thenewhr_v2.sqlite ".backup 'backup.sqlite'"
+```
 
-* **Database:** models use portable SQLAlchemy types and are intended to be PostgreSQL-compatible, but
-  only SQLite was tested. There is no Alembic migration history; `create_all` creates tables at startup.
-  Add migrations before relying on schema evolution or PostgreSQL.
-* **Sandbox isolation:** run candidate code in a separate network-disabled worker/container. Network
-  namespace isolation (`unshare -n`) is unavailable on the test host and reported as not active.
-* **TLS and proxy:** terminate TLS at a reverse proxy; add rate limiting and request size limits at the
-  proxy. Tokens are bearer tokens stored in browser `localStorage`.
-* **Secrets:** set a strong `THENEWHR_JWT_SECRET`; disable `THENEWHR_DEMO_MODE` and remove demo accounts
-  for any shared deployment. Change the demo passwords first if you keep them locally.
-* **Email:** configure SMTP and verify delivery and bounces before sending real messages.
-* **Data protection:** use synthetic data for demos. Review `docs/SECURITY_AND_PRIVACY.md` and complete a
-  legal/privacy review before processing real applicant data. Retention/erasure workflows are incomplete.
-* **Backups:** back up the SQLite file or configured database; audit events are stored in the same database.
+Rollback: redeploy the previous image tag, then `alembic downgrade -1` if that release added a migration.
+
+## Hosting
+
+No provider was chosen and prices were not checked. Any host that runs a container with the three
+security options above (or a VM) and offers PostgreSQL will do; platforms that forbid those options can
+run everything except the coding judge.

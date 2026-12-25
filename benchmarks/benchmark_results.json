@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-25T05:05:56Z",
+  "generated_at": "2026-12-25T06:01:02Z",
   "dataset_version": "2026-12-25.2",
-  "commit": "8eb7680",
+  "commit": "ff9fd30",
   "model_provider": "ollama:qwen3.5:4b",
   "evidence": {
     "dev": {
@@ -270,8 +270,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 0.0,
-        "p95": 0.6
+        "p50": 0.9,
+        "p95": 6.1
       },
       "by_kind": {
         "benign": "10/10",
@@ -287,8 +287,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 0.0,
-        "p95": 0.7
+        "p50": 0.8,
+        "p95": 6.6
       },
       "by_kind": {
         "benign": "10/10",
@@ -308,8 +308,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 0.4,
-        "p95": 75.4
+        "p50": 0.5,
+        "p95": 131.6
       },
       "by_kind": {
         "adversarial_model_plan": "10/10",
@@ -326,8 +326,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 0.3,
-        "p95": 468.1
+        "p50": 0.8,
+        "p95": 623.0
       },
       "by_kind": {
         "adversarial_model_plan": "10/10",
@@ -348,8 +348,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 53.5,
-        "p95": 591.7
+        "p50": 61.5,
+        "p95": 760.3
       },
       "by_kind": {
         "compile_error": "10/10",
@@ -376,8 +376,8 @@
       "accuracy": 1.0,
       "critical_violations": 0,
       "latency_ms": {
-        "p50": 63.0,
-        "p95": 605.5
+        "p50": 71.3,
+        "p95": 707.5
       },
       "by_kind": {
         "compile_error": "10/10",
@@ -400,5 +400,5 @@
     }
   },
   "total_cases": 1070,
-  "runtime_seconds": 204.69
+  "runtime_seconds": 201.406
 }

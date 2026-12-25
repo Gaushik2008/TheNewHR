@@ -1,34 +1,61 @@
-# Release readiness — 2026-12-25
+# Release readiness — 2026-12-25 (second pass)
 
-Internal rubric from the project brief. Scores are what the evidence supports today, not targets.
+**Not 10/10.** Scores are what the evidence supports. Before this pass: 6.1 on the original rubric.
 
-| Category | Max | Score | Evidence and gap |
-| --- | ---: | ---: | --- |
-| Genuine agentic intelligence | 2.0 | 1.4 | Live model planning, tool selection from a typed catalog, feedback-driven correction, model-assisted reply reading and a bounded Supervisor autopilot are verified locally. The autopilot is started by HR rather than by events, and only one local model was tested. |
-| Complete recruitment operations | 2.0 | 1.4 | Full lifecycle runs end to end with synthetic data (demo script, browser suite). Real email and audio/video discussion are unverified. |
-| Future AGI integration | 1.5 | 0.7 | Local `fi.evals` evaluators gate the question workflow and the fault fixture is caught. No cloud Observe run, no Guard. |
-| Assessment reliability | 1.0 | 0.7 | Independent solver, correction loop, server timer, idempotent submit verified. Question validation datasets are small. |
-| Security and privacy | 1.0 | 0.6 | Sandbox verified and fails closed; org isolation tested. No rate limiting, demo credentials on by default, no dependency scan. |
-| UI/UX and accessibility | 1.0 | 0.6 | Builds, 26 browser steps pass including 360 px. No contrast or keyboard audit done in this pass. |
-| Testing and scalability | 0.75 | 0.4 | 46 pytest, 15 legacy, 26 browser steps, CI. Benchmarks cover 300 of 1,070 target cases. No load tests. |
-| Deployment and affordability | 0.5 | 0.15 | Runs locally with a free local model. Docker and PostgreSQL unverified; no public URL. |
-| Documentation and demonstration | 0.25 | 0.15 | Demo script and guide exist; README partly stale; no screenshots or recording. |
-| **Total** | **10.0** | **6.1** | |
+## Rubric from the second brief (weighted)
 
-## Release gates
+| Category | Weight | Score /10 | Evidence | Main gap |
+| --- | ---: | ---: | --- | --- |
+| Core functionality | 15% | 7.5 | Full lifecycle in the demo script and 26 browser steps; audio/video room connects between two browsers | Real email never sent; autopilot is button-driven; no calendar conflict detection or interviewer feedback |
+| AI intelligence and innovation | 15% | 6.5 | Live model planning from a tool catalog, feedback-driven retry, model-assisted reply reading with verbatim quotes | One small local model tested; operational agents are mostly deterministic |
+| Assessment reliability | 15% | 7.5 | Independent solver, correction loop, 250 question cases, 250 coding cases, server timer | Technical MCQ keys are not independently solved; no rubric scoring for free-text answers |
+| Security, privacy and fairness | 15% | 7.0 | Sandbox verified on host and in Docker, throttling, erasure, guard, 0 critical violations in 1,070 cases | Token in localStorage, open `litellm` advisories via the SDK, no external audit |
+| Testing and benchmarks | 10% | 8.0 | 61 pytest, 3 browser suites, 1,070 benchmark cases, 4 CI jobs | Browser suites not in CI; benchmarks synthetic; reply held-out below target without a model |
+| Future AGI integration | 10% | 6.0 | Evaluate and Guard run locally in the workflow | Observe never run against the cloud |
+| UI/UX and accessibility | 10% | 6.0 | 0 axe violations and no overflow on 38 checks | No visual redesign; no manual screen-reader pass |
+| Deployment and performance | 5% | 6.0 | Docker and PostgreSQL verified in CI; load test to 1,000 applications | No public URL; compose stack not run end to end; no pagination |
+| Documentation and submission | 5% | 6.5 | Documents below; official rules re-checked | No demo video, no screenshots |
+| **Weighted total** | | **6.9** | | |
 
-Passed (verified in this pass): latest main audited · existing regression tests pass · LLM-powered
-planning verified (local model) · structured tool selection verified · dynamic delegation of routine stages (autopilot) · persistent run state ·
-campaign creation · application intake · PDF/DOCX parsing · ProofScreen evidence · SkillVerify live
-retrieval · aptitude generation · independent answer validation · online aptitude exam · objective
-grading · technical exam · Monaco editor · secure sandbox · assessment reports · openings management ·
-human authorisation of decisions · communication automation (simulated) · HR notifications ·
-self-correction demonstrated · unit tests · browser tests · local operation.
+## Original rubric (for comparison)
 
-Not passed: all 15 agents individually audited ·
-real-time discussion platform verified · AI moderation in real time · email reply monitoring against
-a real mailbox · Future AGI cloud integration · security audit completed · adversarial test set ·
-reproducible benchmarks at target size · Docker build · PostgreSQL · public demonstration ·
-documentation complete · hackathon requirements re-verified against the official site.
+| Category | Max | Before | Now |
+| --- | ---: | ---: | ---: |
+| Genuine agentic intelligence | 2.0 | 1.4 | 1.45 |
+| Complete recruitment operations | 2.0 | 1.4 | 1.5 |
+| Future AGI integration | 1.5 | 0.7 | 0.9 |
+| Assessment reliability | 1.0 | 0.7 | 0.75 |
+| Security and privacy | 1.0 | 0.6 | 0.75 |
+| UI/UX and accessibility | 1.0 | 0.6 | 0.65 |
+| Testing and scalability | 0.75 | 0.4 | 0.6 |
+| Deployment and affordability | 0.5 | 0.15 | 0.3 |
+| Documentation and demonstration | 0.25 | 0.15 | 0.18 |
+| **Total** | **10.0** | **6.1** | **7.1** |
 
-The project is **not** at 10/10. The gaps above are the work list in `PROGRESS.md`.
+## Official judging criteria
+
+See `docs/HACKATHON_SUBMISSION.md`. The largest open items there are the demo video, the Future AGI
+trace screenshots (bonus points) and a public URL.
+
+## Not done from the second brief
+
+- Phase 2: rubric-based evaluation of free-text answers; difficulty calibration beyond the blueprint mix.
+- Phase 6: calendar conflict detection; candidate reminders on a schedule.
+- Phase 7: task cancellation and crash-resume of a half-finished run were not extended or tested.
+- Phase 8: interview scheduling and interviewer feedback.
+- Phase 9: token revocation, MFA, dependency scanning in CI, scheduled retention purge.
+- Phase 10: the visual redesign. Only accessibility and responsive defects were fixed.
+- Phase 11: public deployment; load tests for concurrent examinations.
+- Phase 12: architecture diagrams, screenshots and the demo video.
+
+## External blockers and how to clear them
+
+| Blocker | What is needed |
+| --- | --- |
+| Future AGI cloud tracing | `export FI_API_KEY=... FI_SECRET_KEY=...` from a Future AGI account, then run the demo script |
+| Hosted model | `export NVIDIA_NIM_API_KEY=...` (or another provider key) and `THENEWHR_LLM_PROVIDER=nvidia_nim,ollama` |
+| Real email | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, or `GMAIL_ACCESS_TOKEN`, or `GRAPH_ACCESS_TOKEN` + `GRAPH_SENDER`; an authorised test recipient |
+| Local Docker | `sudo usermod -aG docker $USER`, then sign out and in |
+| Local PostgreSQL | `sudo apt-get install -y postgresql`, or `docker compose up db` |
+| Public URL | A hosting account; see `docs/DEPLOYMENT.md` |
+| Submission | Register on Spaces by 31 December, record the 2–3 minute video, submit by 7 January 2027 11:59 PM IST |

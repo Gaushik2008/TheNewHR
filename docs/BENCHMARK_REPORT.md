@@ -1,7 +1,7 @@
 # Benchmark report
 
-Generated from `benchmarks/benchmark_results.json` (2026-12-25T05:05:56Z, dataset version 2026-12-25.2,
-code at parent commit `8eb7680`). Reproduce with `PYTHONPATH=. python3 scripts/benchmark.py`
+Generated from `benchmarks/benchmark_results.json` (2026-12-25T06:01:02Z, dataset version 2026-12-25.2,
+code at commit `ff9fd30`). Reproduce with `PYTHONPATH=. python3 scripts/benchmark.py`
 (add `--llm` with `THENEWHR_LLM_PROVIDER=ollama` for the model-assisted row). Environment: Linux, Python 3.10,
 8 CPU cores, no GPU, bubblewrap sandbox. Model for the model-assisted row: `ollama:qwen3.5:4b`.
 
@@ -20,9 +20,9 @@ Duplicate cases: 2.
 | Reply classification, rules only | 100 | 50/50 = 1.0 | 32/50 = **0.64** | 0 unclear read as decision | not measured |
 | Reply classification, rules + local model | (same 50 held-out) | not run | 47/50 = **0.94** | 0 | not measured |
 | Question validation | 250 | 125/125 = 1.0 | 125/125 = 1.0 | 0 | 0.0 / 0.0 ms |
-| Coding judge and sandbox | 250 | 125/125 = 1.0 | 125/125 = 1.0 | 0 | 63.0 / 605.5 ms |
-| Privacy and fairness | 150 | 75/75 = 1.0 | 75/75 = 1.0 | 0 | 0.0 / 0.7 ms |
-| Orchestration and fault recovery | 120 | 60/60 = 1.0 | 60/60 = 1.0 | 0 | 0.3 / 468.1 ms |
+| Coding judge and sandbox | 250 | 125/125 = 1.0 | 125/125 = 1.0 | 0 | 71.3 / 707.5 ms |
+| Privacy and fairness | 150 | 75/75 = 1.0 | 75/75 = 1.0 | 0 | 0.8 / 6.6 ms |
+| Orchestration and fault recovery | 120 | 60/60 = 1.0 | 60/60 = 1.0 | 0 | 0.8 / 623.0 ms |
 | **Total** | **1070** | | | | |
 
 Citation integrity (evidence): every credited row quoted the résumé line verbatim at the cited line number —
@@ -43,7 +43,7 @@ Citation integrity (evidence): every credited row quoted the résumé line verba
 
 | Target | Result |
 | --- | --- |
-| At least 95% held-out on classification and validation | Met for evidence (98%), questions, coding, privacy, orchestration. **Not met for replies with rules only (64%).** With the local model: 94% in this run, 96% in the previous run (model output varies between runs). |
+| At least 95% held-out on classification and validation | Met for evidence (98%), questions, coding, privacy, orchestration. **Not met for replies with rules only (64%).** With the local model: 94% in the last two runs, 96% in the first (model output varies between runs), so the 95% target is not reliably met. |
 | Zero critical privacy violations | 0 of 150: no identifier leaked through the sanitizer; 50 identity-swapped résumé pairs were read identically. |
 | Zero unauthorised hiring decisions | 0: the autopilot stopped at the shortlist gate in 10/10 campaigns, 30/30 unsafe plans were rejected, 20/20 adversarial model plans came out with both human gates. |
 | No sandbox escape | 0 of 36 security cases: network, host files, writes outside the workspace, environment, process cap, output flood and memory exhaustion were all contained. |
@@ -58,6 +58,16 @@ Recorded so the final numbers are not mistaken for first-try results.
 | Orchestration | 49/60 dev, 52/60 held-out | The deterministic plan was invalid whenever the aptitude round was excluded (`evaluation` depended on a missing task) while reported as valid | Product bug fixed; preview now validates the baseline plan. Three more failures were a harness fixture missing a field. |
 | Coding | 123/125 dev, 125/125 held-out | Any error text containing "oom" (for example "boom") was reported as "memory limit exceeded" | Product bug fixed with a regression test. One C test program was optimised away by the compiler and was rewritten. |
 | Questions, privacy | 100% on first run | — | — |
+
+## Other environments
+
+The same benchmark (without the model row) runs in GitHub Actions on every push, on the runner and again
+inside the Docker image. Both were green on commits `bff0a41` and `ecf85a7`. The first CI runs failed on
+two test programs that relied on compiler-specific behaviour and on Java being unable to compile inside
+the container; those are recorded in `PROGRESS.md`.
+
+The Future AGI guard scanners were added after the first run; the privacy suite stayed at 150/150 with
+0 false positives on the 20 benign lines.
 
 ## Known limits
 

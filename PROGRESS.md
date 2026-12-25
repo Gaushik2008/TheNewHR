@@ -1,59 +1,56 @@
 # Progress
 
-Last updated: 2026-12-25 · branch `main`
+Last updated: 2026-12-25 · branch `main` · readiness 7.1/10 on the original rubric (was 6.1), 6.9/10 on
+the weighted rubric. Details and evidence: `docs/RELEASE_READINESS.md`.
 
-**Current phase:** Phase 0 (audit) complete; Phase 1 (agentic intelligence) in progress.
-
-## Done in this pass (all pushed to `main`)
+## Second pass (after `8eb7680`)
 
 | Commit | Change |
 | --- | --- |
-| `831d337` | Sandbox: Java works again, per-sandbox process cap, stale `/etc` test fixed |
-| `f191274` | Live LLM planning works on CPU-only local models; negation and urgency parsing fixed |
-| `992d3a5` | Validator rejections are fed back to the model; deterministic fallback instead of blocked tasks |
-| `28b0920` | Browser test order and dialog handling fixed; assertions no longer vacuous |
-| `c2f4e0a` | CI workflow, unused-import cleanup, audit and readiness documents |
-| `307bc2a` | Supervisor autopilot (`POST /api/campaigns/{id}/advance`); activation no longer drops plan stages |
-| `eebfd30` | Real benchmark (200 evidence + 100 reply cases); model-assisted reply reading with verbatim-quote check |
+| `de595fd` | Benchmarks grown from 300 to 1,070 cases; two product bugs fixed (invalid plans reported valid; "boom" read as out-of-memory) |
+| `defe16e` | Alembic migrations; PostgreSQL and Docker CI jobs; Dockerfile with sandbox tools; login throttling; `PyJWT` and `pytest` upgrades |
+| `ecba65a` | Email adapter contract tests; SMTP delivery was broken and is fixed; webhook fails closed |
+| `0f7bd41` | Benchmark programs made deterministic; sandbox status reports why a probe failed |
+| `9b08e0f` | Load test; application list queries batched |
+| `1b78272` | Future AGI Guard (local scanners) in résumé sanitising and reply reading |
+| `11f406c` | Group-discussion audio/video made to work; two-participant browser test |
+| `bff0a41` | Java works in the sandbox inside Docker |
+| `ecf85a7` | Candidate data erasure; structured access log |
+| `ff9fd30` | Accessibility audit; session loss on refresh, mobile overflow and keyboard access fixed |
+| (this commit) | Documentation set and final audit |
 
-## Actual test results (this machine, 2026-12-25)
+## Product bugs found by the new tests in this pass
 
-- `python3 -m pytest tests --ignore=tests/browser` → 46 passed, 2 skipped (live Ollama and live GitHub;
-  both pass when `THENEWHR_TEST_OLLAMA=1 THENEWHR_TEST_GITHUB=1`).
-- `python3 -m unittest` → 15 OK. `python3 evaluate_cases.py` → 12/12.
-- `tests/browser/test_workflows.py` against a fresh server → 26/26.
-- `scripts/demo_end_to_end.py` → exit 0; 20 applications, 98 evaluations (97 passed, 1 injected fault
-  caught), 41 messages, 3 replies classified, 3 HR notifications.
-- `scripts/benchmark.py` → evidence: precision 1.0, recall 0.975 dev / 0.95 held-out, citations 77/77.
-  Replies: rules only 100% dev / 64% held-out; with local model 96% held-out; 0 unclear replies read as a decision.
-- GitHub Actions CI: green on `c2f4e0a`; failed on `307bc2a` (duplicate function name caught by lint); fixed in `eebfd30`.
-- Frontend `npm run typecheck` and `npm run build` → clean.
-- Live local model (`qwen3.5:4b` on CPU): plan in 8–29 s; full planning run 39 s, 15 tasks, 0 failed.
+1. Deterministic plans were invalid whenever the aptitude round was excluded, yet reported as valid.
+2. An error message containing "oom" was reported to candidates as a memory-limit failure.
+3. SMTP delivery read settings that did not exist and always failed.
+4. The email webhook accepted unauthenticated events when no secret was set.
+5. The application list ran four queries per row and did not finish at 1,000 applications.
+6. Group-discussion audio/video could never connect (four separate signalling defects), and a second
+   participant saw an empty room.
+7. Java could not compile inside the Docker image.
+8. A failed or aborted profile request signed the user out, so a quick refresh lost the session.
+9. Most HR pages overflowed horizontally at 360 px; scrollable regions were not keyboard reachable.
+10. `PyJWT 2.3.0`, which signs the session tokens, had critical known vulnerabilities.
 
-## Security findings
+## Results (2026-12-25)
 
-- Fixed: missing process limit in the coding sandbox; Java silently unavailable.
-- Open: demo credentials are seeded by default (`THENEWHR_DEMO_MODE=1`); JWT kept in browser storage;
-  no login rate limit; Docker image cannot run the sandbox. See `docs/RELEASE_READINESS.md`.
+- pytest: 61 passed, 2 skipped (live Ollama and GitHub, opt-in). Legacy: 15 OK, 12/12.
+- Browser: workflows 26/26, WebRTC 6/6, accessibility 0 violations on 38 checks.
+- Benchmark: 1,070 cases, 0 critical violations. Held-out: evidence 98%, questions 100%, coding 100%,
+  privacy 100%, orchestration 100%, replies 64% with rules only and 94% with the local model.
+- Load: 0 errors at 10, 100 and 1,000 applications; numbers in `docs/PERFORMANCE.md`.
+- CI: backend, PostgreSQL, Docker and frontend green on `bff0a41` and `ecf85a7`.
 
-## Remaining work, in priority order
+## Environment note
 
-1. Future AGI: cloud Observe verification and Guard, once keys are available.
-2. Benchmarks still missing: question validation (400), coding evaluation (100), privacy and
-   counterfactual (100), scheduling (50), recovery (50), communication safety (50), end to end (20).
-   Present: 300 of the 1,070 target cases.
-3. Tests for IMAP/Gmail/Graph/webhook providers with fake servers; WebRTC two-participant test.
-4. Alembic migrations and a PostgreSQL run.
-5. Dockerfile with bubblewrap and compilers; build and run it.
-6. Login rate limiting; demo mode off by default outside local runs.
-7. Autopilot triggers on events (last exam submitted) instead of a button; outcome emails after the
-   final human decision without a second click.
-8. UI and accessibility audit, screenshots, deployment, remaining documents from the brief.
+While testing a dependency upgrade, `litellm`, `openai` and `cachetools` in the user-level Python
+packages were upgraded and then restored to `1.80.0`, `1.109.1` and `6.2.6`. `pip check` afterwards
+reported version mismatches among `opentelemetry-instrumentation-*` packages; whether those predate this
+session is unknown.
 
-## External blockers
+## Remaining work
 
-Future AGI keys, NVIDIA NIM key, email credentials, Docker daemon access, PostgreSQL, hosting account.
-
-## Next development action
-
-Item 2 above (it needs no external credentials).
+See "Not done" and "External blockers" in `docs/RELEASE_READINESS.md`, and the submission checklist in
+`docs/HACKATHON_SUBMISSION.md`. Next action: obtain Future AGI keys and verify cloud tracing, because
+it is both the hackathon bonus and the largest unverified integration.

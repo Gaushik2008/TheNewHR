@@ -15,7 +15,9 @@ The repository also keeps the original localhost prototype (`app.py`, `index.htm
 | --- | --- |
 | `thenewhr/` | FastAPI + SQLAlchemy platform, 15 agents, LangGraph assessment workflow, deterministic local engine, Future AGI local evaluators |
 | `frontend/` | React + TypeScript + Vite + Tailwind UI: HR Command Center, Candidate Portal, Agent Operations Center |
-| `tests/` | pytest suite (46 tests) and a Playwright browser suite (26 steps) |
+| `tests/` | pytest suite (61 tests) and three Playwright suites (workflows, WebRTC, accessibility) |
+| `scripts/benchmark.py`, `benchmarks/` | 1,070-case benchmark, datasets and results |
+| `migrations/` | Alembic migrations (SQLite and PostgreSQL) |
 | `scripts/demo_end_to_end.py` | Drive a full 20-application synthetic campaign through the real HTTP API |
 | `app.py`, `index.html`, `demo.py`, `test_app.py`, `evaluate_cases.py` | Original prototype and its tests (unchanged) |
 | `docs/` | Architecture, evaluation report with real numbers, API reference, security, deployment, demo guide, audit and planning docs |
@@ -87,48 +89,47 @@ The script prints only values read back from the API. A captured run is in `docs
 
 ## What is local, simulated or limited (accurate on 2026-12-25)
 
-* **AI model calls:** the default is the deterministic local engine (`THENEWHR_LLM_PROVIDER=deterministic`).
-  Set `THENEWHR_LLM_PROVIDER=ollama` (or `nvidia_nim`, `openai_compatible`, `groq`, `openrouter`,
-  `anthropic`, or a comma-separated fallback chain) for model-backed planning, topic generation,
-  communication drafts and reply reading. Verified live here with local Ollama `qwen3.5:4b` on CPU.
-  The other providers are covered only by a fake-server test. Every result records whether it came
-  from a model, from the deterministic engine or from a fallback.
-* **Supervisor autopilot:** "Let the Supervisor continue" runs routine stages (evidence review, paper
-  generation and verification, invitations, discussion groups, report compilation) and stops at every
-  shortlist and selection decision. Final outcome emails still need the HR confirmation step.
-* **Future AGI:** local evaluation through the official `fi.evals` SDK is active and tested. Cloud
-  Observe needs `FI_API_KEY` and `FI_SECRET_KEY`, which are not set here, so it is untested. Guard is
-  not integrated.
-* **Email:** without credentials, mail goes to a labelled simulated outbox. SMTP, Gmail API, Microsoft
-  Graph and IMAP adapters exist but have not been run against real services and have no automated tests.
-* **GitHub:** live public lookup works (verified with `THENEWHR_TEST_GITHUB=1`). Public signals never
-  affect résumé coverage and missing public work is never penalised.
-* **Coding sandbox:** bubblewrap with a verified empty network namespace, hidden host `/etc`, no
-  inherited environment, and limits on processes, CPU, memory, file size, output and wall-clock time.
-  Python, JavaScript, C, C++ and Java run. Without verified isolation the judge refuses to run code.
-  The Docker image does not yet include bubblewrap or compilers, so the judge is disabled inside it.
-* **Group discussion:** the text room and moderator are tested. WebRTC signalling for audio/video
-  exists in the code but has not been verified with several participants.
-* **Database:** SQLite is tested. PostgreSQL is untested and there are no Alembic migrations.
-* **Deployment:** local only. No public URL.
+* **AI model calls:** the default is the deterministic local engine. Set `THENEWHR_LLM_PROVIDER=ollama`
+  (or `nvidia_nim`, `openai_compatible`, `groq`, `openrouter`, `anthropic`, or a comma-separated fallback
+  chain) for model-backed planning, topics, drafts and reply reading. Verified live only with local Ollama
+  `qwen3.5:4b` on CPU. Every result records whether it came from a model, the deterministic engine or a
+  fallback.
+* **Supervisor autopilot:** "Let the Supervisor continue" runs routine stages and stops at every
+  shortlist and selection decision. It is started by HR, not by events.
+* **Future AGI:** Evaluate (local `fi.evals`) and Guard (the SDK's local scanners) run inside the
+  workflow and are tested. Observe export needs `FI_API_KEY` and `FI_SECRET_KEY` and has never been run.
+* **Email:** without credentials, mail goes to a labelled simulated outbox. The SMTP, Gmail, Microsoft
+  Graph and IMAP adapters pass contract tests against fake servers; none has sent or read real mail.
+* **GitHub:** live public lookup works (`THENEWHR_TEST_GITHUB=1`). Missing public work is never penalised.
+* **Coding sandbox:** bubblewrap with a verified empty network namespace and limits on processes, CPU,
+  memory, files and output, for Python, JavaScript, C, C++ and Java. Verified on the host and inside the
+  Docker image. Without verified isolation the judge refuses to run code.
+* **Group discussion:** text room, moderator and peer-to-peer audio/video. Verified with two browser
+  contexts on one machine, not across networks.
+* **Database:** SQLite locally; PostgreSQL with Alembic migrations passes the suite in CI.
+* **Deployment:** local and container. No public URL.
+* **Interface:** accessible and responsive by automated checks; it has not had a visual redesign.
 * Use synthetic data only.
 
 ## Verification (observed on 2026-12-25, Python 3.10.12)
 
 | Check | Result |
 | --- | --- |
-| `python3 -m pytest tests --ignore=tests/browser` | **46 passed, 2 skipped** (the 2 are live Ollama and live GitHub; both pass when enabled) |
-| `python3 -m unittest` (legacy prototype) | **15 OK** |
-| `python3 evaluate_cases.py` | **12/12** (keyword baseline 6/12) |
-| `tests/browser/test_workflows.py` (Chromium, fresh server) | **26/26** |
+| `python3 -m pytest tests --ignore=tests/browser` | **61 passed, 2 skipped** (live Ollama and GitHub, opt-in) |
+| Legacy prototype: `python3 -m unittest`, `python3 evaluate_cases.py` | **15 OK**, **12/12** |
+| Browser: workflows / two-participant WebRTC / accessibility | **26/26** / **6/6** / **0 violations on 38 checks** |
 | `scripts/demo_end_to_end.py` | exit 0: 20 applications, 98 evaluations (97 passed, 1 injected fault caught), 41 messages, 3 replies, 3 HR notifications |
-| `scripts/benchmark.py` evidence, 200 synthetic cases | precision **1.0**; recall **0.975** dev, **0.95** held-out; citations **77/77** verbatim |
-| `scripts/benchmark.py` replies, 100 synthetic cases | rules only: **100%** dev, **64%** held-out. Rules plus local model: **96%** held-out. Unclear replies read as a decision: **0** |
-| Frontend `npm run typecheck`, `npm run build` | clean |
-| GitHub Actions CI | lint, pytest with bubblewrap, legacy tests, frontend build |
+| `scripts/benchmark.py`, 1,070 synthetic cases | **0 critical violations.** Held-out: evidence 98%, questions 100%, coding 100%, privacy 100%, orchestration 100%, replies 64% rules-only and 94% with the local model |
+| `scripts/load_test.py` | 0 errors at 10, 100 and 1,000 applications (`docs/PERFORMANCE.md`) |
+| GitHub Actions | backend, PostgreSQL, Docker and frontend jobs green |
 
-The benchmark numbers describe text extraction and classification on synthetic cases. They are not a
-measure of hiring accuracy. See `PROGRESS.md`, `docs/BASELINE_AUDIT.md` and `docs/RELEASE_READINESS.md`.
+Benchmark numbers describe extraction, validation and isolation on synthetic inputs, not hiring accuracy.
+Readiness is assessed at about 7/10 in `docs/RELEASE_READINESS.md`, with the gaps listed.
+
+## Hackathon
+
+Future AGI Hacks, Track 03 (Hiring and people). Deadline, judging criteria, the submission checklist and
+the "how the agent avoids hallucinating" paragraph are in `docs/HACKATHON_SUBMISSION.md`.
 
 ## Legacy prototype (`app.py`)
 
@@ -153,13 +154,11 @@ Reference commands for the legacy prototype: `python app.py` (serves the origina
 
 ## Documentation
 
-* `docs/ARCHITECTURE.md` – system design, agents, data flow, checkpoints
-* `docs/EVALUATION_REPORT.md` – what was measured, with denominators and known limits
-* `docs/TESTING.md` – test suites and how to run them
-* `docs/API_REFERENCE.md` – HTTP API overview
-* `docs/SECURITY_AND_PRIVACY.md` – controls and threat model
-* `docs/DEPLOYMENT.md` – local, Docker and production notes
-* `docs/DEMO_GUIDE.md` – judge walkthrough and Q&A
-* `docs/FUTURE_AGI_INTEGRATION.md` – evaluators and Observe spans
-* `docs/CODING_SANDBOX.md`, `docs/GROUP_DISCUSSION.md`, `docs/EMAIL_INTEGRATION.md`
-* `docs/DEVELOPMENT_PROGRESS.md`, `docs/INITIAL_AUDIT.md`, `docs/REQUIREMENTS_MATRIX.md` – audit and planning records
+* `PROGRESS.md`, `docs/RELEASE_READINESS.md`, `docs/BASELINE_AUDIT.md` – status, scores and audit trail
+* `docs/HACKATHON_SUBMISSION.md`, `docs/JUDGE_QA.md`, `docs/DEMO_GUIDE.md` – submission and demo
+* `docs/BENCHMARK_REPORT.md`, `docs/TESTING.md`, `docs/PERFORMANCE.md` – measured results
+* `SECURITY.md`, `docs/PRIVACY.md`, `docs/FAIRNESS_REPORT.md` – controls, scan results and limits
+* `docs/ARCHITECTURE.md`, `docs/API_REFERENCE.md`, `docs/DEPLOYMENT.md` – design, API and operations
+* `docs/FUTURE_AGI_INTEGRATION.md`, `docs/CODING_SANDBOX.md`, `docs/GROUP_DISCUSSION.md`, `docs/EMAIL_INTEGRATION.md`
+* Older planning records (`docs/DEVELOPMENT_PROGRESS.md`, `docs/INITIAL_AUDIT.md`, `docs/REQUIREMENTS_MATRIX.md`,
+  `docs/EVALUATION_REPORT.md`, `docs/SECURITY_AND_PRIVACY.md`) predate these and are partly out of date.
