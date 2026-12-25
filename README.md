@@ -101,30 +101,33 @@ The script prints only values read back from the API. A captured run is in `docs
 * **Email:** without credentials, mail goes to a labelled simulated outbox. The SMTP, Gmail, Microsoft
   Graph and IMAP adapters pass contract tests against fake servers; none has sent or read real mail.
 * **GitHub:** live public lookup works (`THENEWHR_TEST_GITHUB=1`). Missing public work is never penalised.
-* **Coding sandbox:** bubblewrap with a verified empty network namespace and limits on processes, CPU,
-  memory, files and output, for Python, JavaScript, C, C++ and Java. Verified on the host and inside the
-  Docker image. Without verified isolation the judge refuses to run code.
+* **Coding judge:** candidate code runs in a separate worker (bubblewrap, no network, no secrets, no
+  database), for Python, JavaScript, C, C++ and Java. If isolation cannot be verified or the worker is
+  unreachable, code is not run.
 * **Group discussion:** text room, moderator and peer-to-peer audio/video. Verified with two browser
   contexts on one machine, not across networks.
 * **Database:** SQLite locally; PostgreSQL with Alembic migrations passes the suite in CI.
 * **Deployment:** local and container. No public URL.
-* **Interface:** accessible and responsive by automated checks; it has not had a visual redesign.
+* **Interviews:** scheduling with conflict detection and time zones against a local mock calendar; no
+  external calendar is contacted.
+* **Free-text answers:** rubric scoring is available through the API with a person confirming marks; it is
+  not yet a question type in published papers.
+* **Interface:** redesigned; accessible and responsive by automated checks, not tested with users.
 * Use synthetic data only.
 
-## Verification (observed on 2026-12-25, Python 3.10.12)
+## Verification (observed on 2026-12-25, Python 3.10 and 3.11)
 
 | Check | Result |
 | --- | --- |
-| `python3 -m pytest tests --ignore=tests/browser` | **61 passed, 2 skipped** (live Ollama and GitHub, opt-in) |
-| Legacy prototype: `python3 -m unittest`, `python3 evaluate_cases.py` | **15 OK**, **12/12** |
-| Browser: workflows / two-participant WebRTC / accessibility | **26/26** / **6/6** / **0 violations on 38 checks** |
-| `scripts/demo_end_to_end.py` | exit 0: 20 applications, 98 evaluations (97 passed, 1 injected fault caught), 41 messages, 3 replies, 3 HR notifications |
-| `scripts/benchmark.py`, 1,070 synthetic cases | **0 critical violations.** Held-out: evidence 98%, questions 100%, coding 100%, privacy 100%, orchestration 100%, replies 64% rules-only and 94% with the local model |
-| `scripts/load_test.py` | 0 errors at 10, 100 and 1,000 applications (`docs/PERFORMANCE.md`) |
-| GitHub Actions | backend, PostgreSQL, Docker and frontend jobs green |
+| `python3 -m pytest tests --ignore=tests/browser` | **83 passed, 2 skipped** (live Ollama and GitHub, opt-in) |
+| Browser: workflows / two-participant WebRTC / accessibility | **26/26** / **6/6** / **0 violations on 42 checks** |
+| `scripts/benchmark.py`, 1,430 synthetic cases | **0 critical violations.** Held-out: evidence 98%, questions, coding, privacy, orchestration 100%, free-text scoring 90%, replies 73–74% with rules only (model-assisted not measured in the last run) |
+| Docker Compose stack in CI | app, PostgreSQL and isolated judge worker: workflow, benchmark, restart and persistence |
+| GitHub Actions | backend, postgres, compose, browser, dependency-scan, frontend |
 
-Benchmark numbers describe extraction, validation and isolation on synthetic inputs, not hiring accuracy.
-Readiness is assessed at about 7/10 in `docs/RELEASE_READINESS.md`, with the gaps listed.
+Benchmark numbers describe extraction, validation, scoring and isolation on synthetic inputs, not hiring
+accuracy. Readiness is assessed at about 7.7/10 in `docs/RELEASE_READINESS.md`, with the gaps listed.
+Screens before and after the redesign: `docs/screenshots/`.
 
 ## Hackathon
 
@@ -155,7 +158,7 @@ Reference commands for the legacy prototype: `python app.py` (serves the origina
 ## Documentation
 
 * `PROGRESS.md`, `docs/RELEASE_READINESS.md`, `docs/BASELINE_AUDIT.md` – status, scores and audit trail
-* `docs/HACKATHON_SUBMISSION.md`, `docs/JUDGE_QA.md`, `docs/DEMO_GUIDE.md` – submission and demo
+* `docs/HACKATHON_SUBMISSION.md`, `docs/JUDGE_QA.md`, `docs/DEMO_SCRIPT.md`, `docs/DEMO_GUIDE.md` – submission and demo
 * `docs/BENCHMARK_REPORT.md`, `docs/TESTING.md`, `docs/PERFORMANCE.md` – measured results
 * `SECURITY.md`, `docs/PRIVACY.md`, `docs/FAIRNESS_REPORT.md` – controls, scan results and limits
 * `docs/ARCHITECTURE.md`, `docs/API_REFERENCE.md`, `docs/DEPLOYMENT.md` – design, API and operations

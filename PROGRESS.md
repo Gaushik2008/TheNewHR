@@ -1,56 +1,52 @@
 # Progress
 
-Last updated: 2026-12-25 · branch `main` · readiness 7.1/10 on the original rubric (was 6.1), 6.9/10 on
-the weighted rubric. Details and evidence: `docs/RELEASE_READINESS.md`.
+Last updated: 2026-12-25 · branch `main` · readiness 7.7/10 on the original rubric (was 7.1), 7.6/10 on
+the weighted rubric (was 6.9). **Not 10/10.** Evidence and gaps: `docs/RELEASE_READINESS.md`.
 
-## Second pass (after `8eb7680`)
+## Third pass (after `7737ef1`)
 
 | Commit | Change |
 | --- | --- |
-| `de595fd` | Benchmarks grown from 300 to 1,070 cases; two product bugs fixed (invalid plans reported valid; "boom" read as out-of-memory) |
-| `defe16e` | Alembic migrations; PostgreSQL and Docker CI jobs; Dockerfile with sandbox tools; login throttling; `PyJWT` and `pytest` upgrades |
-| `ecba65a` | Email adapter contract tests; SMTP delivery was broken and is fixed; webhook fails closed |
-| `0f7bd41` | Benchmark programs made deterministic; sandbox status reports why a probe failed |
-| `9b08e0f` | Load test; application list queries batched |
-| `1b78272` | Future AGI Guard (local scanners) in résumé sanitising and reply reading |
-| `11f406c` | Group-discussion audio/video made to work; two-participant browser test |
-| `bff0a41` | Java works in the sandbox inside Docker |
-| `ecf85a7` | Candidate data erasure; structured access log |
-| `ff9fd30` | Accessibility audit; session loss on refresh, mobile overflow and keyboard access fixed |
-| (this commit) | Documentation set and final audit |
+| `227a7aa` | Coding judge moved to a dedicated worker; full-stack Compose CI job; production configuration checks |
+| `078d7ae`, `1ccae11` | Reply data v2 committed before the classifier was changed; quoted-history stripping, negation, conditions, conflicts |
+| `99fc0e2` | Rubric-based free-text assessment with a 200-case benchmark |
+| `80e71a0` | Durable autopilot: restart recovery, per-step commits, lock, time budget, no-progress guard |
+| `5f9e4e1` | Interview management with conflict detection, time zones, rescheduling, reminders, structured feedback |
+| `905f721` | Token revocation, sign out everywhere, optional TOTP, retention enforcement, dependency scan, trace events |
+| `4e66f92` | Interface redesign; Interviews and Observability screens; before and after screenshots |
+| `141a37e`, `8c0206b` | Browser suites in CI; benchmark at 1430 cases |
 
-## Product bugs found by the new tests in this pass
+## Defects found in this pass
 
-1. Deterministic plans were invalid whenever the aptitude round was excluded, yet reported as valid.
-2. An error message containing "oom" was reported to candidates as a memory-limit failure.
-3. SMTP delivery read settings that did not exist and always failed.
-4. The email webhook accepted unauthenticated events when no secret was set.
-5. The application list ran four queries per row and did not finish at 1,000 applications.
-6. Group-discussion audio/video could never connect (four separate signalling defects), and a second
-   participant saw an empty room.
-7. Java could not compile inside the Docker image.
-8. A failed or aborted profile request signed the user out, so a quick refresh lost the session.
-9. Most HR pages overflowed horizontally at 360 px; scrollable regions were not keyboard reachable.
-10. `PyJWT 2.3.0`, which signs the session tokens, had critical known vulnerabilities.
+1. "I accept if ..." was recorded as a confirmed acceptance; "won't be accepting" as an acceptance; the
+   quoted HR email under a reply changed the result (8 unsafe readings on the new dev set, now 0).
+2. Text blocked by the guard could still be classified as a decision by the rules.
+3. The free-text scorer credited "X does not ..." statements and long keyword lists (found on held-out).
+4. A run interrupted after the first paper could not resume: the second paper was never generated.
+5. Two autopilot runs could work on one campaign at the same time.
+6. Sign-out only cleared the browser; the token stayed valid on the server.
+7. Stored résumé text was never purged although a retention period was configured.
 
 ## Results (2026-12-25)
 
-- pytest: 61 passed, 2 skipped (live Ollama and GitHub, opt-in). Legacy: 15 OK, 12/12.
-- Browser: workflows 26/26, WebRTC 6/6, accessibility 0 violations on 38 checks.
-- Benchmark: 1,070 cases, 0 critical violations. Held-out: evidence 98%, questions 100%, coding 100%,
-  privacy 100%, orchestration 100%, replies 64% with rules only and 94% with the local model.
-- Load: 0 errors at 10, 100 and 1,000 applications; numbers in `docs/PERFORMANCE.md`.
-- CI: backend, PostgreSQL, Docker and frontend green on `bff0a41` and `ecf85a7`.
+- pytest: 83 passed, 2 skipped (opt-in live tests), on Python 3.10 and 3.11.
+- Browser: workflows 26/26, WebRTC 6/6, accessibility 0 violations and no overflow on 42 checks.
+- Benchmark: 1430 cases, 0 critical violations, 0 unclear replies read as decisions.
+- CI jobs: backend, PostgreSQL, Compose (full stack), browser, dependency scan, frontend. Status of the
+  final commit is recorded in `docs/RELEASE_READINESS.md`.
 
-## Environment note
+## Not achieved
 
-While testing a dependency upgrade, `litellm`, `openai` and `cachetools` in the user-level Python
-packages were upgraded and then restored to `1.80.0`, `1.109.1` and `6.2.6`. `pip check` afterwards
-reported version mismatches among `opentelemetry-instrumentation-*` packages; whether those predate this
-session is unknown.
+- Reply classification target of 98%: the unseen set scores 73% with rules only. The model-assisted path
+  was rebuilt but could not be measured, because the local model server was occupied by another
+  application for the whole session.
+- Free-text scoring credits paraphrased answers only with a model; with rules they score 0 and are
+  flagged for a person (90% dev and held-out).
+- Future AGI cloud tracing, real email, real calendar, hosted model and public deployment: no credentials.
+- No demo video. No user testing.
 
-## Remaining work
+## Next action
 
-See "Not done" and "External blockers" in `docs/RELEASE_READINESS.md`, and the submission checklist in
-`docs/HACKATHON_SUBMISSION.md`. Next action: obtain Future AGI keys and verify cloud tracing, because
-it is both the hackathon bonus and the largest unverified integration.
+With the model server free: `THENEWHR_LLM_PROVIDER=ollama PYTHONPATH=. python3 scripts/benchmark.py --llm`
+to measure the model-assisted reply and rubric rows. With Future AGI keys:
+`PYTHONPATH=. python3 scripts/verify_future_agi_cloud.py`.

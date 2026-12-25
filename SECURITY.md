@@ -25,6 +25,42 @@ Open a private security advisory on the GitHub repository.
 | SQL injection | SQLAlchemy bound parameters throughout; no string-built SQL | code review, semgrep |
 | CSRF | Not applicable to the API: the token is sent in the `Authorization` header, not in a cookie | design |
 
+## Added in the third pass
+
+| Area | Control | Evidence |
+| --- | --- | --- |
+| Untrusted code | Runs only in the judge worker: shared-token jobs, no database URL or application secret, internal network with no route to the database or the internet. The application container keeps default container security and refuses to run code if the worker is unreachable | `tests/test_judge_worker.py`, Compose CI job |
+| Sessions | Sign-out revokes the token on the server; "sign out everywhere" and candidate erasure invalidate earlier tokens | `tests/test_security.py` |
+| MFA | Optional TOTP for HR users; a wrong code counts towards the sign-in throttle | `tests/test_security.py` (RFC 6238 vector) |
+| Production configuration | Refuses to start with demo mode, default or short secrets, SQLite, or no judge worker | `tests/test_security.py` |
+| Retention | Résumé text older than `THENEWHR_RETENTION_DAYS` is blanked at every start and on demand | `tests/test_security.py` |
+| Dependency and container scans | `pip-audit` against a documented exception list, trivy on the Docker configuration, `npm audit`, in CI | `.github/workflows/ci.yml`, `security/` |
+
+## Open vulnerabilities (2026-12-25, Python 3.11)
+
+**litellm 1.80.0 — 24 advisories** (PYSEC-2026-388, -390, -2597 to -2600, -3476 to -3479, -3861, -4066,
+-4067, -4069 to -4076; GHSA-69x8-hrgq-fjj8, GHSA-g5ff-637f-6q2m, GHSA-hhww-mrg2-969h).
+- *Why it is present:* required by the Future AGI SDK `ai-evaluation 1.1.0`, the latest release.
+- *Why it is not upgraded:* fixed releases (1.95.1, 1.96.2) need `openai>=2.20`; the SDK pins `openai<2`.
+  Forcing the upgrade breaks the SDK's declared dependencies.
+- *What was tried:* with the SDK installed without `litellm`, the Guard scanners and the tracing package
+  work, but `fi.evals.evaluate()` raises `ModuleNotFoundError`. So `litellm` cannot be removed while
+  Future AGI evaluations are used.
+- *Exposure:* the package is imported in-process when an evaluation runs. This code never calls
+  `litellm` itself, never runs its proxy server, and passes it no candidate text: the evaluators used are
+  the SDK's local `equals`, `contains` and `is_json`. The individual advisories were not reviewed one by
+  one, so "not reachable" is not claimed.
+- *Mitigation available:* if the SDK cannot be imported, `thenewhr/evaluation.py` falls back to its own
+  deterministic evaluators, so a deployment that must not ship `litellm` can omit `ai-evaluation` and
+  keep Guard and tracing. The hackathon's Future AGI evaluation requirement is then met only by Guard.
+- *Remaining risk:* a vulnerable library is loaded in the application process. Re-check when a new SDK
+  release appears; the CI scan lists it on every run.
+
+**pillow 13.0.0 — CVE-2026-137940**, no fixed release. Pulled in by `pdfplumber` for PDF parsing.
+
+On Python 3.10 the fixed `pillow` and `filelock` releases are not installable; CI and the Docker image
+use Python 3.11, where they are pinned.
+
 ## Scan results (2026-12-25, `secscan`: gitleaks, semgrep, osv-scanner, trivy, ruff security rules)
 
 - **gitleaks:** 2 findings, both false positives (a variable named `question_answer_key`, and minified
@@ -43,10 +79,10 @@ Open a private security advisory on the GitHub repository.
 ## Known weaknesses
 
 - The browser stores the JWT in `localStorage`; a script-injection bug would expose it. There is no
-  server-side token revocation, MFA or SSO.
+  refresh-token rotation or SSO. The MFA secret is stored unencrypted in the database.
 - Login throttling is in process memory; it does not hold across several workers.
-- The Docker image needs `seccomp=unconfined`, `apparmor=unconfined` and `systempaths=unconfined` so
-  bubblewrap can build the sandbox. That weakens the outer container. For production, run the judge in a
-  separate worker or a microVM.
-- No rate limiting on endpoints other than sign-in. No dependency scan in CI.
+- The judge worker container needs `seccomp=unconfined`, `apparmor=unconfined` and
+  `systempaths=unconfined` so bubblewrap can build the sandbox. It holds no secrets and has no route out,
+  but a microVM would be a stronger boundary.
+- No rate limiting on endpoints other than sign-in.
 - Erasure anonymises rows rather than deleting them, and does not reach database backups.

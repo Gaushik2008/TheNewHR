@@ -14,20 +14,23 @@ bash scripts/run_local.sh                                                # http:
 SQLite, the deterministic engine, a simulated outbox and synthetic demo accounts. For local model
 reasoning: `THENEWHR_LLM_PROVIDER=ollama` with Ollama running (tested with `qwen3.5:4b` on CPU).
 
-## Mode B: Docker Compose with PostgreSQL
+## Mode B: Docker Compose (verified in CI)
 
 ```bash
-docker compose up --build        # app on http://127.0.0.1:8080, PostgreSQL 16, migrations run at start
+docker compose up --build        # app on http://127.0.0.1:8080
 ```
 
-Verified in GitHub Actions: the image builds, starts, reports a network-isolated sandbox with all five
-languages, and passes the 1,070-case benchmark inside the container. The compose file itself (app plus
-database together) was **not** run end to end; PostgreSQL was verified separately in its own CI job.
+Three services: `app` (API and built frontend, default container security), `db` (PostgreSQL 16) and
+`judge` (the only service that runs candidate code). The judge is on an internal network with no route to
+the database or the internet and holds only the shared job token. Migrations run when the app starts.
 
-The app container needs `seccomp=unconfined`, `apparmor=unconfined` and `systempaths=unconfined` so
-bubblewrap can create the sandbox. Without them the judge reports isolation as unavailable and refuses
-to run code; everything else works. On Ubuntu 24.04 hosts also run
-`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
+The CI `compose` job starts this stack, asserts that isolation is verified through the worker for all five
+languages, that the app container has no relaxed security options, that the judge has no database or
+secret settings and cannot reach the database or the internet, runs the 20-application workflow and the
+benchmark through the stack, restarts all services and checks that the data is still there.
+
+Not verified: the stack on this workstation (no Docker daemon access), an optional local model inside
+Compose, and running several app replicas.
 
 ## Mode C: production-oriented (not deployed)
 
@@ -36,12 +39,13 @@ to run code; everything else works. On Ubuntu 24.04 hosts also run
 | `THENEWHR_ENV` | `production` (demo accounts are then off unless `THENEWHR_DEMO_MODE=1`) |
 | `THENEWHR_JWT_SECRET` | a long random string |
 | `THENEWHR_DB_URL` | `postgresql+psycopg://user:password@host:5432/thenewhr` |
+| `THENEWHR_JUDGE_URL`, `THENEWHR_JUDGE_TOKEN` | the judge worker's address and a random token of at least 32 characters |
 | `THENEWHR_LLM_PROVIDER` | for example `nvidia_nim,ollama` (fallback chain); provider keys as in `.env.example` |
 | `FI_API_KEY`, `FI_SECRET_KEY` | enables Future AGI Observe export |
 | `EMAIL_WEBHOOK_SECRET` | required before the email webhook accepts anything |
 | `SMTP_*` or `GMAIL_ACCESS_TOKEN` or `GRAPH_ACCESS_TOKEN` | real delivery; without them mail stays in the simulated outbox |
 
-Run the coding judge as a separate worker or microVM rather than relaxing the main container.
+Production refuses to start with demo mode, default or short secrets, SQLite or no judge worker.
 Probes: `/api/live` (liveness), `/api/health` (database, sandbox, providers). Logs: one JSON line per
 request on the `thenewhr.access` logger.
 

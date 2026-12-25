@@ -17,7 +17,7 @@ Source: the official page and participant guide, read on 2026-12-25.
 | --- | ---: | --- | --- |
 | Real problem, real value | 25% | Recruiters lose hours to screening, scheduling and follow-ups; the platform automates those between two human decisions | No recruiter has used it; no user interviews |
 | Works live | 25% | End-to-end demo script, 26-step browser suite, two-browser discussion room, Docker image verified in CI | No public URL; live model is a small CPU model (8–29 s per plan) |
-| Doesn't hallucinate | 25% | See the paragraph below; 1,070-case benchmark with 0 critical violations | Technical multiple-choice answers have no independent solver |
+| Doesn't hallucinate | 25% | See the paragraph below; 1,430-case benchmark with 0 critical violations | Technical multiple-choice answers have no independent solver |
 | Agent design | 25% | Model-selected plans from a typed catalog, tools, memory, checkpoints, feedback-driven retry, human gates | Autopilot is started by a button, not by events |
 | Bonus: Future AGI tracing and evals shown in the demo | +10 | Evals: local `fi.evals` checks and guard scanners run in the workflow | **Tracing screenshots need Future AGI keys (see below)** |
 
@@ -38,18 +38,18 @@ sees it. No agent can shortlist, rank, reject or select: those steps wait for a 
 
 - [x] Public GitHub repository with a README — <https://github.com/Gaushik2008/TheNewHR>
 - [x] Setup steps another team can follow — README quick start, `docs/DEPLOYMENT.md`, CI proves them
-- [ ] **2–3 minute demo video** — not recorded (needs a person; script in `docs/DEMO_GUIDE.md`)
+- [ ] **2–3 minute demo video** — not recorded (needs a person; shot list in `docs/DEMO_SCRIPT.md`)
 - [x] Track, stack and problem — this file and the README
-- [ ] **Screenshots of Future AGI traces and evals** — evals can be captured now from the Evaluations
-      page; traces need keys
+- [ ] **Screenshots of Future AGI traces and evals** — product screenshots are in `docs/screenshots/after`
+      (including the Observability page); Future AGI dashboard traces need keys
 - [x] One paragraph on avoiding hallucination — above
 - [ ] Registration on Spaces and submission from the dashboard — must be done by the team
 
 ## To earn the tracing bonus
 
 1. Create a Future AGI account and copy the API key and secret key.
-2. `export FI_API_KEY=... FI_SECRET_KEY=...` and start the app. The header badge changes to
-   "Future AGI Observe on" and agent spans are exported.
+2. `export FI_API_KEY=... FI_SECRET_KEY=...`, run `PYTHONPATH=. python3 scripts/verify_future_agi_cloud.py`,
+   then start the app. The Observability page shows "Cloud export is on".
 3. Run `PYTHONPATH=. python3 scripts/demo_end_to_end.py --base-url http://127.0.0.1:8080`.
 4. Screenshot one full run in the Future AGI dashboard and the Evaluations page in the app.
 
