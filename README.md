@@ -93,8 +93,8 @@ The script prints only values read back from the API. A captured run is in `docs
   turns on the model hierarchy in `docs/MODELS.md`: a primary hosted model for complex reasoning, a second
   hosted model for independent checks and failover, a fast one for routine text, and local `qwen3.5:4b` as the
   offline fallback. Other providers (`openai_compatible`, `groq`, `openrouter`, `anthropic`) still work.
-  Verified live so far only with local Ollama `qwen3.5:4b` on CPU; the hosted models are implemented and
-  unit-tested but not yet measured (no API key was available). Every result records which model answered,
+  Measured live with local Ollama `qwen3.5:4b` and with NVIDIA-hosted Nemotron 3.5 Super 120B (primary) and
+  Lightning 30B; Kimi K3.1 Pro and Nemotron 3 Ultra could not be reached with the project's key. Every result records which model answered,
   or that rules or a fallback did.
 * **Supervisor autopilot:** "Let the Supervisor continue" runs routine stages and stops at every
   shortlist and selection decision. It is started by HR, not by events.

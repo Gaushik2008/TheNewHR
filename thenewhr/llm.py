@@ -25,6 +25,8 @@ import json
 import os
 import re
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -85,6 +87,7 @@ class LLMResponse:
     fallback_used: bool = False
     tool_calls: list[dict] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    served_model: str = ""  # the model name the provider reports in its answer
 
     @property
     def total_tokens(self) -> int:
@@ -192,10 +195,24 @@ def _nim_pace(max_wait: float = 20.0) -> None:
     _NIM_CALLS.append(time.monotonic())
 
 
+_REDACT_NAMES: ContextVar[tuple[str, ...]] = ContextVar("thenewhr_redact_names", default=())
+
+
+@contextmanager
+def redacting_names(*names: str):
+    """Model calls made inside this block have these people's names removed before text leaves the machine."""
+    token = _REDACT_NAMES.set(tuple(n for n in names if n))
+    try:
+        yield
+    finally:
+        _REDACT_NAMES.reset(token)
+
+
 def _redact_messages(messages: list[dict]) -> list[dict]:
     """Copy of the messages with direct identifiers removed, for providers outside this machine."""
     from .privacy import redact_for_hosted_model
-    return [{**m, "content": redact_for_hosted_model(m["content"])} if isinstance(m.get("content"), str) else m
+    names = _REDACT_NAMES.get()
+    return [{**m, "content": redact_for_hosted_model(m["content"], names)} if isinstance(m.get("content"), str) else m
             for m in messages]
 
 
@@ -273,7 +290,7 @@ def _call_openai(spec: ProviderSpec, messages: list[dict], *, tools: list[dict] 
         text=text, provider=spec.name, model=spec.model, prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens, latency_ms=latency,
         cost_usd=round(prompt_tokens / 1_000_000 * spec.cost_input + completion_tokens / 1_000_000 * spec.cost_output, 8),
-        tool_calls=_tool_calls_openai(message),
+        tool_calls=_tool_calls_openai(message), served_model=str(data.get("model") or ""),
     )
 
 

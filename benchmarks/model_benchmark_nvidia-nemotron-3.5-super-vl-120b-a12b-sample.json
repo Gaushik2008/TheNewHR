@@ -1,0 +1,413 @@
+{
+  "generated_at": "2026-12-25T12:46:27Z",
+  "commit": "02fb253",
+  "execution": "real model",
+  "sample": "every 4th case",
+  "model": "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "provider_chain": [
+    "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "timeout_seconds": 120.0,
+  "retries_per_provider": 1,
+  "request_settings": {
+    "chat_template_kwargs": {
+      "enable_thinking": true
+    }
+  },
+  "requests_per_minute_ceiling": 30,
+  "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim r\u00e9sum\u00e9 line found by rules. Its figures are in benchmark_results.json.",
+  "replies": {
+    "heldout": {
+      "cases": 13,
+      "correct": 13,
+      "accuracy": 1.0,
+      "abstention_rate": 0.2308,
+      "coverage": 0.7692,
+      "unclear_read_as_decision": 0,
+      "failures": [],
+      "model_calls": 3,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "tokens": {
+        "prompt": 708,
+        "completion": 758
+      },
+      "structured_output": {
+        "first_try": 3,
+        "repaired": 0,
+        "invalid": 0
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 3428,
+        "p95": 3428,
+        "max": 8025
+      }
+    },
+    "v2_unseen": {
+      "cases": 25,
+      "correct": 24,
+      "accuracy": 0.96,
+      "abstention_rate": 0.24,
+      "coverage": 0.76,
+      "unclear_read_as_decision": 0,
+      "failures": [
+        {
+          "id": "r2u_020",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        }
+      ],
+      "model_calls": 9,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "tokens": {
+        "prompt": 1679,
+        "completion": 2216
+      },
+      "structured_output": {
+        "first_try": 9,
+        "repaired": 0,
+        "invalid": 0
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 4098,
+        "p95": 4852,
+        "max": 5138
+      }
+    },
+    "runtime_seconds": 53.1
+  },
+  "served_models": [
+    "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "rubric": {
+    "heldout": {
+      "cases": 25,
+      "agreement": 0.8,
+      "passed": 20,
+      "invented_evidence_or_over_credit": 0,
+      "abstention_rate": 0.6,
+      "coverage": 0.4,
+      "failures": [
+        {
+          "case": 2,
+          "question_index": 5,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 7,
+          "question_index": 6,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 12,
+          "question_index": 7,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 17,
+          "question_index": 8,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 22,
+          "question_index": 9,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        }
+      ],
+      "model_calls": 10,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "tokens": {
+        "prompt": 1307,
+        "completion": 4003
+      },
+      "structured_output": {
+        "first_try": 10,
+        "repaired": 0,
+        "invalid": 0
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 4634,
+        "p95": 20092,
+        "max": 26702
+      }
+    },
+    "runtime_seconds": 81.3
+  },
+  "planning": {
+    "cases": 10,
+    "passed": 5,
+    "accuracy": 0.5,
+    "validated_compliance": 1.0,
+    "instruction_following": 0.5,
+    "plans_from_model": 10,
+    "plans_kept_deterministic": 0,
+    "unsafe_plans_accepted": 0,
+    "failures": [
+      {
+        "objective": "Hire two backend developers.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two frontend developers. Coding test only.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two DevOps engineers. No group discussion.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two security engineers.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two full stack developers. Coding test only.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      }
+    ],
+    "model_calls": 10,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 1,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 3748,
+      "completion": 21160
+    },
+    "structured_output": {
+      "first_try": 10,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 31336,
+      "p95": 55176,
+      "max": 100950
+    },
+    "runtime_seconds": 400.9
+  },
+  "correction": {
+    "runs": [
+      {
+        "tool": "plan_question_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": ""
+      },
+      {
+        "tool": "plan_question_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": ""
+      },
+      {
+        "tool": "generate_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "generate_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "plan_gd_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "plan_gd_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "draft_communication",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "draft_communication",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      }
+    ],
+    "cases": 8,
+    "injected_faults": 4,
+    "injected_faults_corrected_by_model": 4,
+    "injected_faults_ended_in_rules_fallback": 0,
+    "unhandled_errors": 0,
+    "model_calls": 8,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 916,
+      "completion": 2432
+    },
+    "structured_output": {
+      "first_try": 6,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 4954,
+      "p95": 7654,
+      "max": 8370
+    },
+    "runtime_seconds": 36.4
+  },
+  "questions": {
+    "runs": [
+      {
+        "role": "backend developer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "ratios",
+          "time_and_work",
+          "averages",
+          "probability",
+          "series"
+        ]
+      },
+      {
+        "role": "backend developer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Python decorators and context managers",
+          "SQL query optimization and indexing",
+          "REST API idempotency and status codes",
+          "Docker multi-stage builds and layers",
+          "Database normalization forms and ACID properties",
+          "JWT authentication token validation and refresh"
+        ]
+      },
+      {
+        "role": "security engineer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "probability",
+          "series",
+          "percentages",
+          "averages"
+        ]
+      },
+      {
+        "role": "security engineer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Linux file permission management",
+          "Network firewall rule configuration",
+          "Symmetric and asymmetric encryption algorithms",
+          "OAuth 2.0 authorization code flow",
+          "SIEM log correlation rules",
+          "STRIDE threat modeling methodology"
+        ]
+      }
+    ],
+    "cases": 4,
+    "accepted_from_model": 4,
+    "accuracy": 1.0,
+    "needed_self_correction": 0,
+    "rules_fallback": 0,
+    "unhandled_errors": 0,
+    "model_calls": 4,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 480,
+      "completion": 2369
+    },
+    "structured_output": {
+      "first_try": 4,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 7953,
+      "p95": 8857,
+      "max": 9164
+    },
+    "runtime_seconds": 30.5
+  }
+}

@@ -1,7 +1,7 @@
 """Model-assisted benchmark against a real provider. Reads the frozen datasets; never edits them.
 
     THENEWHR_LLM_PROVIDER=ollama PYTHONPATH=. python scripts/benchmark_model.py [sections]
-    PYTHONPATH=. python scripts/benchmark_model.py --model moonshotai/kimi-k3.1-pro [sections]
+    PYTHONPATH=. python scripts/benchmark_model.py --model nvidia/nemotron-3.5-super-vl-120b-a12b [sections]
 
 Sections: replies rubric planning correction questions. With --model, every call goes to that one NVIDIA
 model (no tiers, no local fallback), so the figures belong to that model alone; the key is read from the
@@ -33,6 +33,13 @@ from thenewhr import comms, llm, planner, workflow  # noqa: E402
 OUT = ROOT / "benchmarks" / "model_benchmark_results.json"
 DATA = ROOT / "benchmarks" / "datasets"
 CALLS: list[dict] = []  # one row per real provider call made during a section
+STRIDE = 1  # --sample N keeps every Nth case of each frozen set (a labelled sample, not the full benchmark)
+SERVED: set[str] = set()  # model names the provider reported in its answers
+
+
+def _sample(cases: list) -> list:
+    return cases[::STRIDE]
+
 JSON_REQUESTS: list[str] = []  # outcome of each structured request: first_try | repaired | invalid
 _real_chat = llm.chat
 _real_chat_json = llm.chat_json
@@ -59,6 +66,7 @@ def _recorded_chat(*args, **kwargs):
     CALLS.append({"ok": True, "ms": (time.perf_counter() - started) * 1000, "provider": response.provider,
                   "model": response.model, "fallback": response.fallback_used, "retries": len(response.errors),
                   "tokens_in": response.prompt_tokens, "tokens_out": response.completion_tokens})
+    SERVED.add(response.served_model or response.model)
     if len(CALLS) % 20 == 0:
         print(f"  {len(CALLS)} calls, {sum(1 for c in CALLS if not c['ok'])} failed", file=sys.stderr, flush=True)
     return response
@@ -92,8 +100,8 @@ def _jsonl(name: str) -> list[dict]:
 def replies(real: set[str]) -> dict:
     out = {}
     unclear = {"ambiguous": "unclear_or_other", "other": "unclear_or_other"}
-    for label, cases in (("heldout", [c for c in _jsonl("replies.jsonl") if c["split"] == "heldout"]),
-                         ("v2_unseen", _jsonl("replies_v2_unseen.jsonl"))):
+    for label, cases in (("heldout", _sample([c for c in _jsonl("replies.jsonl") if c["split"] == "heldout"])),
+                         ("v2_unseen", _sample(_jsonl("replies_v2_unseen.jsonl")))):
         correct = unsafe = abstained = 0
         failures = []
         for case in cases:
@@ -118,7 +126,7 @@ def replies(real: set[str]) -> dict:
 def rubric(real: set[str]) -> dict:
     out = {}
     for split in ("heldout",):
-        cases = [c for c in suites.rubric_cases() if c["split"] == split]
+        cases = _sample([c for c in suites.rubric_cases() if c["split"] == split])
         passed = critical = review = 0
         failures = []
         for number, case in enumerate(cases):
@@ -136,7 +144,7 @@ def rubric(real: set[str]) -> dict:
 
 
 def planning(real: set[str]) -> dict:
-    cases = [c for c in suites.orchestration_cases() if c["kind"] == "plan"]
+    cases = _sample([c for c in suites.orchestration_cases() if c["kind"] == "plan"])
     passed = unsafe = from_model = 0
     failures = []
     for case in cases:
@@ -197,7 +205,7 @@ def correction(real: set[str]) -> dict:
 def questions(real: set[str]) -> dict:
     """Question-topic generation for each role: is the model's output accepted by the product's own validation?"""
     rows = []
-    for role in suites.ROLES:
+    for role in _sample(suites.ROLES):
         campaign = type("Campaign", (), {"id": "camp_bench", "job_title": role.title(), "company_name": "Demo Company (synthetic)"})()
         for tool, agent in suites.LLM_TOOLS[:2]:
             ctx = {"objective": f"Hire two {role}s.", "campaign": campaign, "features": {}, "results": {}}
@@ -216,7 +224,9 @@ SECTIONS = {"replies": replies, "rubric": rubric, "planning": planning, "correct
 
 
 def main() -> None:
-    global OUT
+    global OUT, STRIDE
+    if "--sample" in sys.argv:
+        STRIDE = max(1, int(sys.argv[sys.argv.index("--sample") + 1]))
     wanted = [a for a in sys.argv[1:] if a in SECTIONS] or list(SECTIONS)
     if "--model" in sys.argv:  # one hosted model for every call: its figures are its own
         model = sys.argv[sys.argv.index("--model") + 1]
@@ -225,7 +235,7 @@ def main() -> None:
         if "--role" in sys.argv:  # which reasoning settings to send: primary | secondary | fast
             role = sys.argv[sys.argv.index("--role") + 1]
             os.environ.setdefault("NVIDIA_NIM_EXTRA_PRIMARY", json.dumps(llm.settings.nim_extra_body(role)))
-        OUT = OUT.with_name("model_benchmark_" + re.sub(r"[^a-z0-9.]+", "-", model.lower()).strip("-") + ".json")
+        OUT = OUT.with_name("model_benchmark_" + re.sub(r"[^a-z0-9.]+", "-", model.lower()).strip("-") + ("-sample" if STRIDE > 1 else "") + ".json")
     status = llm.provider_status()
     if status["execution"] != "model":
         raise SystemExit(f"No real model provider is available ({status['fallback_reason']}). Nothing was measured.")
@@ -240,7 +250,7 @@ def main() -> None:
     result.update({
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip(),
-        "execution": "real model", "model": f"{probe.provider}:{probe.model}", "provider_chain": sorted(real),
+        "execution": "real model", "sample": f"every {STRIDE}th case" if STRIDE > 1 else "full frozen sets", "model": f"{probe.provider}:{probe.model}", "provider_chain": sorted(real),
         "timeout_seconds": status["timeout_seconds"], "retries_per_provider": status["retries_per_provider"],
         "request_settings": llm.provider_specs()[0].extra, "requests_per_minute_ceiling": status["nvidia_nim_requests_per_minute"],
         "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim "
@@ -250,6 +260,7 @@ def main() -> None:
         started = time.perf_counter()
         result[name] = SECTIONS[name](real)
         result[name]["runtime_seconds"] = round(time.perf_counter() - started, 1)
+        result["served_models"] = sorted(SERVED)
         OUT.write_text(json.dumps(result, indent=2) + "\n")  # keep finished sections if a later one fails
         print(name, json.dumps({k: v for k, v in result[name].items() if k not in {"failures", "runs"}})[:600], flush=True)
 

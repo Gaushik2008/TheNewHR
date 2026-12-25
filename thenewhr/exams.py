@@ -10,9 +10,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import rubric as rubric_engine
+from . import llm, rubric as rubric_engine
 from .models import (
     AssessmentResult,
+    Candidate,
     CandidateAnswer,
     CodingSubmission,
     CodingTestCase,
@@ -332,6 +333,8 @@ def submit_session(db: Session, session: ExaminationSession, auto: bool = False)
         a.question_id: loads(a.answer)
         for a in db.scalars(select(CandidateAnswer).where(CandidateAnswer.session_id == session.id)).all()
     }
+    candidate = db.get(Candidate, session.candidate_id)
+    candidate_name = candidate.name if candidate else ""
     breakdown = []
     score = 0.0
     max_score = 0.0
@@ -352,7 +355,8 @@ def submit_session(db: Session, session: ExaminationSession, auto: bool = False)
         }
         if q.qtype == FREE_TEXT:
             # Suggested marks with verbatim evidence. They count only once a person has confirmed them.
-            item["evaluation"] = rubric_engine.evaluate(str(answer or ""), free_text_rubric(q))
+            with llm.redacting_names(candidate_name):
+                item["evaluation"] = rubric_engine.evaluate(str(answer or ""), free_text_rubric(q))
             item["awarded"] = awarded = item["evaluation"]["score"]
             item["confirmed"] = None
         score += awarded

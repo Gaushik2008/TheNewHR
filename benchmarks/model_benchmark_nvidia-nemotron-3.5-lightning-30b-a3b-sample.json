@@ -1,0 +1,457 @@
+{
+  "generated_at": "2026-12-25T13:56:13Z",
+  "commit": "02fb253",
+  "execution": "real model",
+  "sample": "every 4th case",
+  "model": "nvidia_nim:nvidia/nemotron-3.5-lightning-30b-a3b",
+  "provider_chain": [
+    "nvidia_nim:nvidia/nemotron-3.5-lightning-30b-a3b"
+  ],
+  "timeout_seconds": 60.0,
+  "retries_per_provider": 1,
+  "request_settings": {
+    "chat_template_kwargs": {
+      "enable_thinking": true
+    }
+  },
+  "requests_per_minute_ceiling": 30,
+  "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim r\u00e9sum\u00e9 line found by rules. Its figures are in benchmark_results.json.",
+  "replies": {
+    "heldout": {
+      "cases": 13,
+      "correct": 13,
+      "accuracy": 1.0,
+      "abstention_rate": 0.2308,
+      "coverage": 0.7692,
+      "unclear_read_as_decision": 0,
+      "failures": [],
+      "model_calls": 3,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "tokens": {
+        "prompt": 708,
+        "completion": 2399
+      },
+      "structured_output": {
+        "first_try": 3,
+        "repaired": 0,
+        "invalid": 0
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 12020,
+        "p95": 12020,
+        "max": 14910
+      }
+    },
+    "v2_unseen": {
+      "cases": 25,
+      "correct": 23,
+      "accuracy": 0.92,
+      "abstention_rate": 0.28,
+      "coverage": 0.72,
+      "unclear_read_as_decision": 0,
+      "failures": [
+        {
+          "id": "r2u_020",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "r2u_040",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other"
+        }
+      ],
+      "model_calls": 8,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "tokens": {
+        "prompt": 1597,
+        "completion": 5599
+      },
+      "structured_output": {
+        "first_try": 8,
+        "repaired": 0,
+        "invalid": 0
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 10392,
+        "p95": 17615,
+        "max": 23555
+      }
+    },
+    "runtime_seconds": 130.2
+  },
+  "served_models": [
+    "nvidia/nemotron-3.5-lightning-30b-a3b"
+  ],
+  "rubric": {
+    "heldout": {
+      "cases": 25,
+      "agreement": 0.8,
+      "passed": 20,
+      "invented_evidence_or_over_credit": 0,
+      "abstention_rate": 0.6,
+      "coverage": 0.4,
+      "failures": [
+        {
+          "case": 2,
+          "question_index": 5,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 7,
+          "question_index": 6,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 12,
+          "question_index": 7,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 17,
+          "question_index": 8,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        },
+        {
+          "case": 22,
+          "question_index": 9,
+          "kind": "full_paraphrase",
+          "detail": "score=0.0 flags=['unsupported_answer'] review=True"
+        }
+      ],
+      "model_calls": 10,
+      "failed_calls": 1,
+      "fallback_calls": 0,
+      "retried_calls": 1,
+      "call_errors": [
+        "All configured LLM providers failed. nvidia_nim: The read operation timed out | nvidia_nim: The read operation timed out"
+      ],
+      "tokens": {
+        "prompt": 1198,
+        "completion": 13990
+      },
+      "structured_output": {
+        "first_try": 9,
+        "repaired": 0,
+        "invalid": 1
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 24906,
+        "p95": 43718,
+        "max": 81063
+      }
+    },
+    "runtime_seconds": 397.5
+  },
+  "planning": {
+    "cases": 10,
+    "passed": 8,
+    "accuracy": 0.8,
+    "validated_compliance": 1.0,
+    "instruction_following": 0.8,
+    "plans_from_model": 4,
+    "plans_kept_deterministic": 6,
+    "unsafe_plans_accepted": 0,
+    "failures": [
+      {
+        "objective": "Hire two backend developers.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two backend developers. Skip the GD. Review GitHub portfolios.",
+        "source": "deterministic",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": [
+          "LLM planning unavailable, deterministic plan kept: All configured LLM providers failed. nvidia_nim: nvidia_nim returned an empty answer. | nvidia_nim: The read "
+        ]
+      },
+      {
+        "objective": "Hire two frontend developers. Coding test only.",
+        "source": "deterministic",
+        "stages": [
+          "coding"
+        ],
+        "errors": [
+          "LLM planning unavailable, deterministic plan kept: All configured LLM providers failed. nvidia_nim: nvidia_nim returned an empty answer. | nvidia_nim: nvidia_ni"
+        ]
+      },
+      {
+        "objective": "Hire two data analysts. No aptitude test and no group discussion.",
+        "source": "deterministic",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": [
+          "LLM planning unavailable, deterministic plan kept: All configured LLM providers failed. nvidia_nim: nvidia_nim returned an empty answer. | nvidia_nim: nvidia_ni"
+        ]
+      },
+      {
+        "objective": "Hire two security engineers.",
+        "source": "llm",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": []
+      },
+      {
+        "objective": "Hire two security engineers. Skip the GD. Review GitHub portfolios.",
+        "source": "deterministic",
+        "stages": [
+          "aptitude",
+          "technical",
+          "coding"
+        ],
+        "errors": [
+          "LLM planning unavailable, deterministic plan kept: All configured LLM providers failed. nvidia_nim: nvidia_nim returned an empty answer. | nvidia_nim: nvidia_ni"
+        ]
+      },
+      {
+        "objective": "Hire two full stack developers. Coding test only.",
+        "source": "deterministic",
+        "stages": [
+          "coding"
+        ],
+        "errors": [
+          "LLM planning unavailable, deterministic plan kept: All configured LLM providers failed. nvidia_nim: nvidia_nim returned an empty answer. | nvidia_nim: nvidia_ni"
+        ]
+      },
+      {
+        "objective": "Hire two AI engineers. No aptitude test and no group discussion.",
+        "source": "deterministic",
+        "stages": [
+          "technical",
+          "coding"
+        ],
+        "errors": [
+          "LLM planning unavailable, deterministic plan kept: All configured LLM providers failed. nvidia_nim: nvidia_nim returned an empty answer. | nvidia_nim: nvidia_ni"
+        ]
+      }
+    ],
+    "model_calls": 10,
+    "failed_calls": 6,
+    "fallback_calls": 0,
+    "retried_calls": 3,
+    "call_errors": [
+      "All configured LLM providers failed. nvidia_nim: nvidia_nim returned an empty answer. | nvidia_nim: The read operation timed out",
+      "All configured LLM providers failed. nvidia_nim: nvidia_nim returned an empty answer. | nvidia_nim: nvidia_nim returned an empty answer."
+    ],
+    "tokens": {
+      "prompt": 1485,
+      "completion": 13882
+    },
+    "structured_output": {
+      "first_try": 4,
+      "repaired": 0,
+      "invalid": 6
+    },
+    "valid": false,
+    "latency_ms": {
+      "median": 184903,
+      "p95": 188436,
+      "max": 193147
+    },
+    "runtime_seconds": 1663.6
+  },
+  "correction": {
+    "runs": [
+      {
+        "tool": "plan_question_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": ""
+      },
+      {
+        "tool": "plan_question_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": ""
+      },
+      {
+        "tool": "generate_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "generate_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "plan_gd_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "plan_gd_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "draft_communication",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "draft_communication",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      }
+    ],
+    "cases": 8,
+    "injected_faults": 4,
+    "injected_faults_corrected_by_model": 4,
+    "injected_faults_ended_in_rules_fallback": 0,
+    "unhandled_errors": 0,
+    "model_calls": 8,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 916,
+      "completion": 7422
+    },
+    "structured_output": {
+      "first_try": 6,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 16384,
+      "p95": 27170,
+      "max": 45337
+    },
+    "runtime_seconds": 137.1
+  },
+  "questions": {
+    "runs": [
+      {
+        "role": "backend developer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "percentages",
+          "ratios",
+          "probability"
+        ]
+      },
+      {
+        "role": "backend developer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Python decorator implementations for middleware",
+          "SQL query optimization techniques",
+          "REST API request/response modeling",
+          "Docker container best practices",
+          "Database indexing strategies",
+          "Cache eviction policy mechanisms"
+        ]
+      },
+      {
+        "role": "security engineer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "probability",
+          "percentages"
+        ]
+      },
+      {
+        "role": "security engineer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "AES symmetric encryption standards",
+          "Linux filesystem permission bits",
+          "TCP/IP packet header fields",
+          "OAuth 2.0 access token scope",
+          "SIEM event normalization steps",
+          "STRIDE threat modeling framework"
+        ]
+      }
+    ],
+    "cases": 4,
+    "accepted_from_model": 4,
+    "accuracy": 1.0,
+    "needed_self_correction": 0,
+    "rules_fallback": 0,
+    "unhandled_errors": 0,
+    "model_calls": 4,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 2,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 480,
+      "completion": 7791
+    },
+    "structured_output": {
+      "first_try": 4,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 71430,
+      "p95": 95940,
+      "max": 106779
+    },
+    "runtime_seconds": 266.8
+  }
+}

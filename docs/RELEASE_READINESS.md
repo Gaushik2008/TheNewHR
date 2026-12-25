@@ -7,9 +7,9 @@
 | Category | Weight | Third pass | Now | Evidence | Main gap |
 | --- | ---: | ---: | ---: | --- | --- |
 | Core functionality | 15% | 8.0 | 8.2 | Full lifecycle, interviews, durable autopilot, audio/video room; written-answer questions from rubric to confirmed report | Real email and calendar never used; autopilot is started by a button |
-| AI intelligence and innovation | 15% | 7.0 | 7.2 | Model paths measured on a real model: replies 98% / 96%, 4/4 injected faults repaired, 0 unsafe outputs; bounded retries and availability status | Model plans follow round instructions in 60% of cases; the model adds nothing to written-answer scoring; one small local model |
+| AI intelligence and innovation | 15% | 7.0 | 7.3 | Hosted primary verified and measured on the full sets with the same accuracy as the local model; model paths measured on a real model: replies 98% / 96%, 4/4 injected faults repaired, 0 unsafe outputs; bounded retries and availability status | Model plans follow round instructions in 60% of cases; the model adds nothing to written-answer scoring; one small local model |
 | Assessment reliability | 15% | 8.0 | 8.5 | Independent solver, correction loop, written answers scored with verbatim evidence inside published papers, mandatory human confirmation, 700 assessment cases | Paraphrased answers earn marks only with a model; MCQ keys not independently solved |
-| Security, privacy and fairness | 15% | 8.0 | 8.2 | Isolated judge, token revocation, TOTP, retention, scans in CI; Pillow removed; LiteLLM proxy code proven unloaded by a test | 24 `litellm` advisories still installed; token in localStorage; no external audit |
+| Security, privacy and fairness | 15% | 8.0 | 8.3 | Candidate names removed before hosted-model calls; isolated judge, token revocation, TOTP, retention, scans in CI; Pillow removed; LiteLLM proxy code proven unloaded by a test | 24 `litellm` advisories still installed; token in localStorage; no external audit |
 | Testing and benchmarks | 10% | 8.5 | 8.7 | 88 pytest, 4 browser suites in CI, 1,430 benchmark cases plus a real-model benchmark, 6 CI jobs, crash tests for report compilation | Synthetic data; reply target met on one of two sets; written-answer target not met |
 | Future AGI integration | 10% | 6.5 | 6.5 | Evaluate and Guard in the workflow; redacted trace events; observability screen; verification script | Cloud export never run: no keys |
 | UI/UX and accessibility | 10% | 7.5 | 7.6 | Redesign; 0 axe violations and no overflow on 42 checks; model availability shown; written-answer editor and review panel | No manual screen-reader pass; no user feedback |
@@ -61,7 +61,11 @@
   reply classification is 98% on the frozen held-out set but 96% on the unseen set (target 98%);
   written-answer scoring is 90% (target 95%), because paraphrased answers still earn no marks;
   model plans match the requested rounds in only 24 of 40 cases. Safety counts are all zero.
-  No hosted model was tried: no NVIDIA NIM key exists.
+  The hosted primary (Nemotron 3.5 Super 120B on NVIDIA NIM) gives the same three figures (98% / 96%, 90%,
+  23 of 40) with 0 failed calls and 3 s replies: the misses come from the checks around the model, not its size.
+  Kimi K3.1 Pro (no answer) and Nemotron 3 Ultra (no access for the key) were not measured; the secondary is
+  the same vendor as the primary. Candidate names are now removed before text reaches a hosted model, except a
+  third person's name in the middle of a sentence.
 - **Future AGI cloud:** `scripts/verify_future_agi_cloud.py` exits with "FI_API_KEY and FI_SECRET_KEY are not
   set. Nothing was sent."
 - **Public deployment:** no hosting account was authorised. **Local Compose:** the Docker socket is not

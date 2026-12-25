@@ -124,9 +124,30 @@ def redact_for_telemetry(value: str, limit: int = 120) -> str:
     return clean[:limit]
 
 
-def redact_for_hosted_model(value: str) -> str:
-    """Remove direct identifiers before text is sent to a model outside this machine. Length is kept."""
+_NAME = r"[A-Z][\w'’.-]+(?:[ \t]+[A-Z][\w'’.-]+){0,3}"
+# Places where people write their own or someone's name: sign-offs, greetings and self-introductions.
+SIGN_OFF_RE = re.compile(r"((?i:regards|sincerely|thanks|thank you|best|cheers|yours \w+|yours)[,.!]?[ \t]*\n[ \t]*)" + _NAME + r"(?=[ \t]*(?:\n|$))")
+GREETING_RE = re.compile(r"\b((?i:dear|hi|hello)[ \t]+)" + _NAME)
+INTRO_RE = re.compile(r"\b((?i:my name is|i am|i'm|this is|myself)[ \t]+)" + _NAME)
+LAST_LINE_NAME_RE = re.compile(r"(\n[ \t]*)" + _NAME + r"[ \t]*$")
+
+
+def redact_for_hosted_model(value: str, names: tuple[str, ...] = ()) -> str:
+    """Remove direct identifiers before text is sent to a model outside this machine.
+
+    Known names (the candidate the text belongs to) are removed wherever they occur. Names the caller could
+    not supply are removed where people usually write them. A name in the middle of a sentence that was not
+    supplied can still pass: callers with candidate text must supply the name.
+    """
     clean = EMAIL_RE.sub("[email]", value or "")
     clean = URL_RE.sub("[link]", clean)
     clean = PHONE_RE.sub("[phone]", clean)
-    return LONG_DIGITS_RE.sub("[number]", clean)
+    clean = LONG_DIGITS_RE.sub("[number]", clean)
+    parts = {part for name in names for part in [name, *name.split()] if len(part.strip()) >= 3}
+    for part in sorted(parts, key=len, reverse=True):
+        clean = re.sub(rf"(?<!\w){re.escape(part.strip())}(?!\w)", "[name]", clean, flags=re.I)
+    for pattern in (SIGN_OFF_RE, GREETING_RE):
+        clean = pattern.sub(lambda m: m.group(1) + "[name]", clean)
+    # Self-introductions: only when a capitalised name follows ("I am Asha Rao", not "I am happy").
+    clean = INTRO_RE.sub(lambda m: m.group(1) + "[name]" if m.group(0)[len(m.group(1))].isupper() else m.group(0), clean)
+    return LAST_LINE_NAME_RE.sub(lambda m: m.group(1) + "[name]", clean) if clean.count("\n") >= 1 else clean

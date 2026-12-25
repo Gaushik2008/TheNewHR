@@ -1,0 +1,199 @@
+{
+  "generated_at": "2026-12-25T17:05:32Z",
+  "commit": "02fb253",
+  "execution": "real model",
+  "sample": "every 4th case",
+  "model": "nvidia_nim:nvidia/nemotron-3.5-lightning-30b-a3b",
+  "provider_chain": [
+    "nvidia_nim:nvidia/nemotron-3.5-lightning-30b-a3b"
+  ],
+  "timeout_seconds": 60.0,
+  "retries_per_provider": 1,
+  "request_settings": {
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "requests_per_minute_ceiling": 30,
+  "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim r\u00e9sum\u00e9 line found by rules. Its figures are in benchmark_results.json.",
+  "correction": {
+    "runs": [
+      {
+        "tool": "plan_question_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": ""
+      },
+      {
+        "tool": "plan_question_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": ""
+      },
+      {
+        "tool": "generate_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "generate_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "plan_gd_topics",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "plan_gd_topics",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "draft_communication",
+        "injected_invalid_first_answer": false,
+        "error": false,
+        "self_corrected": false,
+        "fallback": false,
+        "source": "llm"
+      },
+      {
+        "tool": "draft_communication",
+        "injected_invalid_first_answer": true,
+        "error": false,
+        "self_corrected": true,
+        "fallback": false,
+        "source": "llm"
+      }
+    ],
+    "cases": 8,
+    "injected_faults": 4,
+    "injected_faults_corrected_by_model": 4,
+    "injected_faults_ended_in_rules_fallback": 0,
+    "unhandled_errors": 0,
+    "model_calls": 8,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 916,
+      "completion": 503
+    },
+    "structured_output": {
+      "first_try": 6,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 1332,
+      "p95": 2355,
+      "max": 3955
+    },
+    "runtime_seconds": 14.0
+  },
+  "served_models": [
+    "nvidia/nemotron-3.5-lightning-30b-a3b"
+  ],
+  "questions": {
+    "runs": [
+      {
+        "role": "backend developer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "time_and_work",
+          "probability"
+        ]
+      },
+      {
+        "role": "backend developer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Python error handling",
+          "SQL query optimization",
+          "REST API design patterns",
+          "Docker container networking",
+          "Database indexing strategies",
+          "JWT authentication flow"
+        ]
+      },
+      {
+        "role": "security engineer",
+        "tool": "plan_question_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "probability",
+          "time_and_work"
+        ]
+      },
+      {
+        "role": "security engineer",
+        "tool": "generate_topics",
+        "accepted_from_model": true,
+        "self_corrected": false,
+        "error": false,
+        "topics": [
+          "Linux privilege escalation vectors",
+          "Network packet capture analysis",
+          "Symmetric encryption algorithm modes",
+          "OAuth 2.0 authorization code flow",
+          "SIEM log correlation rules",
+          "Threat model attack trees"
+        ]
+      }
+    ],
+    "cases": 4,
+    "accepted_from_model": 4,
+    "accuracy": 1.0,
+    "needed_self_correction": 0,
+    "rules_fallback": 0,
+    "unhandled_errors": 0,
+    "model_calls": 4,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 480,
+      "completion": 211
+    },
+    "structured_output": {
+      "first_try": 4,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 1819,
+      "p95": 2399,
+      "max": 3518
+    },
+    "runtime_seconds": 8.1
+  }
+}

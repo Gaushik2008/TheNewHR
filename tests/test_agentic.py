@@ -157,8 +157,20 @@ def test_model_tiers_failover_redaction_and_rate_limit(monkeypatch):
         # Direct identifiers never leave the machine.
         sent = first["messages"][0]["content"]
         assert "asha@example.test" not in sent and "98765" not in sent and "x.test" not in sent and "[email]" in sent
+        # Names: the candidate's own name wherever it appears, and names in sign-offs, greetings and introductions.
+        server.responses[:] = [_ok("ok")]
+        with llm.redacting_names("Asha Rao"):
+            llm.chat([{"role": "user", "content": "Dear Priya Nair,\nI am happy to accept. asha rao here; Rao is my surname.\n"
+                                                  "My name is Chen Li and I am available.\nRegards,\nA. Rao"}],
+                     chain=["nvidia_nim"], purpose="communication_draft")
+        sent_names = server.calls[-1]["body"]["messages"][0]["content"]
+        assert not any(word in sent_names for word in ("Asha", "asha", "Rao", "Priya", "Nair", "Chen"))
+        assert "I am happy to accept" in sent_names and sent_names.count("[name]") >= 5
+        from thenewhr.privacy import redact_for_hosted_model
+        assert redact_for_hosted_model("I am Available on Monday. Thanks!") == "I am [name] on Monday. Thanks!"  # known over-redaction
+        assert redact_for_hosted_model("An index speeds up lookups.") == "An index speeds up lookups."
         # Reasoning settings: only documented fields, and room to think for the two reasoning models.
-        assert second["chat_template_kwargs"] == {"enable_thinking": True} and "chat_template_kwargs" not in first
+        assert first["chat_template_kwargs"] == second["chat_template_kwargs"] == {"enable_thinking": True}
         assert first["max_tokens"] >= llm.REASONING_MIN_TOKENS
 
         server.calls.clear()

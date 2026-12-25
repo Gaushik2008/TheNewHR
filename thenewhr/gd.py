@@ -417,11 +417,12 @@ def follow_up_question(db: Session, session: DiscussionSession, use_llm: bool = 
     if use_llm:
         try:
             from . import llm
-            raw, _response = llm.chat_json(
-                [{"role": "system", "content": "You are a neutral discussion moderator. Return JSON only."},
-                 {"role": "user", "content": f"Topic: {group.topic}\nRecent contributions: {[l.text for l in lines[-5:]]}\nWrite one concise follow-up question."}],
-                required=["question"],
-            )
+            with llm.redacting_names(*[c.name for _, c in members]):  # participants name each other in contributions
+                raw, _response = llm.chat_json(
+                    [{"role": "system", "content": "You are a neutral discussion moderator. Return JSON only."},
+                     {"role": "user", "content": f"Topic: {group.topic}\nRecent contributions: {[l.text for l in lines[-5:]]}\nWrite one concise follow-up question."}],
+                    required=["question"],
+                )
             candidate = str(raw.get("question", "")).strip()
             if 10 <= len(candidate) <= 240:
                 question = candidate

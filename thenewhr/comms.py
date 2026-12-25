@@ -537,7 +537,8 @@ def process_inbound_reply(
     )
     db.add(inbound)
     db.flush()
-    result = classify_reply(subject, body)
+    with llm.redacting_names(candidate.name if candidate else ""):  # the name never reaches a hosted model
+        result = classify_reply(subject, body)
     application.status = "candidate_replied"
     application.updated_at = now_iso()
 

@@ -154,12 +154,12 @@ class Settings:
     @property
     def nim_model(self) -> str:
         """Primary hosted model: complex reasoning."""
-        return os.getenv("NVIDIA_NIM_MODEL", "moonshotai/kimi-k3.1-pro")
+        return os.getenv("NVIDIA_NIM_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b")
 
     @property
     def nim_model_secondary(self) -> str:
         """Independent verification and failover."""
-        return os.getenv("NVIDIA_NIM_MODEL_SECONDARY", "nvidia/nemotron-3-ultra-550b-a55b")
+        return os.getenv("NVIDIA_NIM_MODEL_SECONDARY", "nvidia/nemotron-3.5-lightning-30b-a3b")
 
     @property
     def nim_model_fast(self) -> str:
@@ -169,11 +169,11 @@ class Settings:
     def nim_extra_body(self, role: str) -> dict:
         """Extra request fields per model role (reasoning settings). Override with NVIDIA_NIM_EXTRA_<ROLE> as JSON.
 
-        Defaults use only fields NVIDIA documents for that model. No reasoning field is documented for the
-        primary model, so none is sent unless configured.
+        Defaults use only the field verified by real requests on 2026-12-25 for the default models
+        (thinking on for primary and secondary, off for fast). Set the override to {} for a model without it.
         """
         defaults = {
-            "primary": {},
+            "primary": {"chat_template_kwargs": {"enable_thinking": True}},
             "secondary": {"chat_template_kwargs": {"enable_thinking": True}},
             "fast": {"chat_template_kwargs": {"enable_thinking": False}},
         }
