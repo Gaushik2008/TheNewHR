@@ -59,12 +59,22 @@ Open a private security advisory on the GitHub repository.
   LiteLLM **proxy server** (its management, SSO, MCP, health and prompt endpoints). This application
   never starts that server: `tests/test_core.py` runs the application's evaluation paths in a fresh
   process and fails if `litellm.proxy.proxy_server`, its management endpoints, its auth layer or its
-  MCP server are loaded. The other three were not analysed line by line.
-- *Isolation into a separate service, evaluated and not done:* the three evaluators could run in a
-  second container with no database credentials and no outbound network, as the coding judge does.
-  That needs a new service, an internal API and a Compose and CI change. It is the right step before
-  production; it was left out of a release-hardening pass because it adds a component rather than
-  hardening one.
+  MCP server are loaded.
+- *The three advisories that do not name the proxy server, reviewed 2026-12-26 against the installed files:*
+  - PYSEC-2026-390 (OIDC userinfo cache key): only with `enable_jwt_auth`, a proxy setting; the code is in
+    `litellm/proxy/auth/`, which is never loaded here.
+  - PYSEC-2026-3477 (path traversal in uploaded skill archives): reached through the proxy's `/v1/skills`
+    route; litellm 1.80.0 as installed contains no skills module.
+  - PYSEC-2026-4074 (`enterprise/enterprise_hooks/banned_keywords.py`): a proxy pre-call hook from the
+    enterprise package, which is not installed.
+  So all 24 concern code that is absent or never imported. The test above now also fails if the proxy
+  hooks, the enterprise package or a skills module is loaded. This is a statement about this installation,
+  not a fix: the advisories stay listed by the CI scan.
+- *Isolation switch (2026-12-26):* `THENEWHR_FI_LOCAL_EVALS=0` stops the application from importing
+  `fi.evals.evaluate`, so LiteLLM is never loaded into the process; the same equals, contains and JSON
+  checks run on the built-in evaluators and the Guard scanners keep working (`tests/test_core.py` checks
+  that no `litellm` module is loaded). The default stays on because the hackathon asks for Future AGI
+  evaluations. Running the SDK in a separate container with no credentials or network is still not done.
 - *Remaining risk:* a vulnerable library is loaded in the application process when an evaluation runs.
   Re-check when a new SDK release appears; the CI scan lists it on every run.
 
@@ -72,25 +82,27 @@ Open a private security advisory on the GitHub repository.
 for rendering pages as images, which this application never does. PDF text is now read with
 `pdfminer.six` directly (the library `pdfplumber` itself uses for text), so `pdfplumber`, `pillow` and
 `pypdfium2` are no longer installed and CVE-2026-137940 no longer applies. On a generated two-page PDF the
-extracted text is identical to the previous output; résumés with multi-column layouts were not compared.
+extracted text is identical to the previous output. A two-column page is read column by column
+(`tests/test_core.py`, generated PDF); real résumés with tables or text boxes were not compared.
 
 Python 3.11 is the supported version (Docker image, CI, local virtual environment). On Python 3.10 the
 fixed `filelock` release is not installable.
 
-## Scan results (2026-12-25, `secscan`: gitleaks, semgrep, osv-scanner, trivy, ruff security rules)
+## Scan results (2026-12-26, `secscan`: gitleaks, semgrep, osv-scanner, trivy, ruff security rules)
 
-- **gitleaks:** 2 findings, both false positives (a variable named `question_answer_key`, and minified
-  editor code in `frontend/dist`). No secret is committed.
-- **trivy** (Dockerfile, compose): clean at the time of the scan. The compose file was changed afterwards.
-- **osv-scanner:** `PyJWT 2.3.0` (critical advisories) upgraded to 2.15.1; `pytest` upgraded to 9.0.3.
-  **Still open:** `litellm 1.80.0` (24 advisories), pulled in by the Future AGI SDK
-  `ai-evaluation 1.1.0`. `pillow` was removed on 2026-12-25 (see above). The first fixed `litellm` needs `openai>=2.20` while the SDK requires
-  `openai<2`, so it cannot be upgraded without dropping the SDK. This code never calls `litellm`
-  directly; it uses the SDK's local evaluators and guard scanners.
-- **semgrep:** warnings only: GitHub Actions pinned by tag rather than commit, two `urlopen` calls with
-  fixed hosts, and four inefficient counts.
-- **ruff security rules:** about 40 low-severity notes (non-cryptographic randomness for shuffling, broad
-  exception handlers, subprocess use in the sandbox). Reviewed, not changed.
+- **gitleaks:** 3 findings. One is the NVIDIA key in the local `.env`, which is git-ignored and was never
+  committed (`git ls-files` does not list it). Two are false positives (a variable named
+  `question_answer_key`, minified editor code in `frontend/dist`).
+- **trivy:** the project's `Dockerfile` is clean. One low finding (no HEALTHCHECK) is in a Dockerfile that
+  ships inside the Future AGI SDK package in the virtual environment, not in this repository.
+- **osv-scanner:** `litellm 1.80.0`, 24 advisories (3 critical, 9 high, 10 medium, 2 low), reviewed above.
+  Nothing else.
+- **semgrep:** GitHub Actions were referenced by tag; they are now pinned to commit hashes. One error-level
+  note, "curl piped to a shell", is a CI step that pipes the local health endpoint's JSON into a fixed
+  inline Python assertion: nothing downloaded is executed. Two `urlopen` calls use fixed hosts
+  (`api.github.com`). Four inefficient counts. Left as they are.
+- **ruff security rules:** about 55 low-severity notes (non-cryptographic randomness for shuffling, broad
+  exception handlers, subprocess use in the sandbox and tests, test credentials). Reviewed, not changed.
 
 ## Known weaknesses
 

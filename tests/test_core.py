@@ -156,7 +156,10 @@ def _make_pdf(pages: list[list[str]]) -> bytes:
     objects = ["<< /Type /Catalog /Pages 2 0 R >>", None, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     kids = []
     for lines in pages:
-        stream = "BT /F1 12 Tf 72 720 Td 16 TL " + " ".join(f"({line}) Tj T*" for line in lines) + " ET"
+        # A tuple of line lists is a page with that many columns, each starting at its own left edge.
+        columns = lines if isinstance(lines, tuple) else (lines,)
+        stream = " ".join(f"BT /F1 11 Tf {72 + 250 * n} 720 Td 16 TL " + " ".join(f"({line}) Tj T*" for line in column) + " ET"
+                          for n, column in enumerate(columns))
         objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
         objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {len(objects)} 0 R "
                        "/Resources << /Font << /F1 3 0 R >> >> >>")
@@ -182,14 +185,34 @@ def test_pdf_text_is_extracted_line_by_line_without_an_image_library():
     assert doc.text == "Asha Rao\nBuilt a Python API for order tracking.\nWrote SQL queries.\nDeployed services with Docker."
     assert [(p["page"], p["lines"]) for p in doc.pages] == [(1, 3), (2, 1)]
     assert documents.parse_document("big.pdf", _make_pdf([["x"]] * 41)).error == "The PDF has too many pages (limit 40)."
+    # Two columns side by side: each column is read top to bottom, never line by line across the page.
+    left = ["EXPERIENCE", "Backend developer at a logistics firm.", "Built a Python API for order tracking.", "Cut query time with SQL indexes."]
+    right = ["SKILLS", "Python, SQL, Docker.", "EDUCATION", "B.E. Computer Science, 2021."]
+    two = documents.parse_document("resume.pdf", _make_pdf([(left, right)]))
+    assert two.ok and two.text.splitlines() == left + right
     # Dependency exposure. Pillow is gone. The Future AGI SDK loads the LiteLLM library for a local evaluation, but
     # the LiteLLM proxy server, where its advisories are, is never loaded or started (see SECURITY.md).
     probe = ("import sys, thenewhr.main, thenewhr.documents as d; from thenewhr import evaluation as e; "
              "e.guard_scan('hello'); e.evaluate_equals('a', 'a'); d.parse_document('r.txt', b'Built a Python API.'); "
              "print(sorted(m for m in sys.modules if m.split('.')[0] in {'PIL', 'pdfplumber'} "
              "or m.startswith(('litellm.proxy.proxy_server', 'litellm.proxy.management_endpoints', "
-             "'litellm.proxy.auth', 'litellm.proxy._experimental'))))")
+             "'litellm.proxy.auth', 'litellm.proxy._experimental', 'litellm.proxy.hooks', 'litellm_enterprise', 'enterprise', "
+             "'litellm.llms.anthropic.skills', 'litellm.skills'))))")
     out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=120,
                          env={**__import__("os").environ, "PYTHONPATH": "."})
+    assert out.returncode == 0, out.stderr[-800:]
+    assert out.stdout.strip().splitlines()[-1] == "[]"
+
+
+def test_litellm_is_never_imported_when_local_sdk_evaluators_are_switched_off():
+    import os
+    import subprocess
+    import sys
+    probe = ("import sys, thenewhr.main; from thenewhr import evaluation as e; "
+             "assert e.evaluate_equals('a', 'a')['evaluator'] == 'deterministic.equals'; "
+             "assert e.evaluate_contains('abc', 'b')['passed'] and e.guard_scan('hello')['passed']; "
+             "print(sorted(m for m in sys.modules if m.split('.')[0] == 'litellm'))")
+    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "PYTHONPATH": ".", "THENEWHR_FI_LOCAL_EVALS": "0"})
     assert out.returncode == 0, out.stderr[-800:]
     assert out.stdout.strip().splitlines()[-1] == "[]"

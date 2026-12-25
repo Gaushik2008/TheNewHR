@@ -18,6 +18,11 @@ from .models import EvaluationResult
 from .utils import dumps, new_id, now_iso
 
 try:  # Official Future AGI evaluation SDK
+    import os as _os
+    if _os.getenv("THENEWHR_FI_LOCAL_EVALS", "1") == "0":
+        # Isolation switch: the SDK's evaluate() loads LiteLLM (open advisories, see SECURITY.md). With it off the
+        # same checks run on the built-in evaluators and LiteLLM is never imported into this process.
+        raise ImportError("Future AGI local evaluators are switched off")
     from fi.evals import evaluate as _fi_evaluate  # type: ignore
 
     FI_EVALS_AVAILABLE = True
