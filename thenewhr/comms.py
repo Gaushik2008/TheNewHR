@@ -304,7 +304,7 @@ COURTESY_RE = re.compile(
     r"|unfortunately|regrettably|sadly|with\s+regret)[^.!?\n]{0,60}?,?\s+(?:but|however|though)\b,?", re.I)
 # Conditions and indecision: with these in the message no reading, by rules or by a model, is a firm decision.
 HARD_HEDGE_RE = re.compile(
-    r"\b(?:if|provided|as\s+long\s+as|subject\s+to|on\s+(?:the\s+)?condition|unless|depends?|depending|contingent|pending|once\s+i"
+    r"\b(?:if|provided|as\s+long\s+as|so\s+long\s+as|assuming|otherwise|in\s+case|subject\s+to|on\s+(?:the\s+)?condition|unless|depends?|depending|contingent|pending|once\s+i"
     r"|maybe|perhaps|not\s+sure|unsure|i\s+think|possibly|might|probably|undecided|not\s+decided|haven't\s+decided"
     r"|need\s+(?:more\s+|some\s+)?time|think\s+(?:about|it\s+over)|second\s+thoughts?|or\s+not|torn|first\s+see|not\s+yet|for\s+now)\b", re.I)
 CONDITION_RE = re.compile(r"\b(?:subject\s+to|provided|on\s+(?:the\s+)?condition|as\s+long\s+as|contingent|only\s+if)\b", re.I)
@@ -320,16 +320,30 @@ WITHDRAW_RE = re.compile(
     r"|\bpull(?:ing)?\s+out\b|\btake\s+me\s+out\s+of\b|\bremove\s+me\s+from\b", re.I)
 # A decision next to any of these is not a decision yet: a person has to read it.
 HEDGE_RE = re.compile(
-    r"\b(?:if|provided|as\s+long\s+as|subject\s+to|on\s+(?:the\s+)?condition|unless|depends?|depending|but|however|although|though"
+    r"\b(?:if|provided|as\s+long\s+as|so\s+long\s+as|assuming|otherwise|in\s+case|subject\s+to|on\s+(?:the\s+)?condition|unless|depends?|depending|but|however|although|though"
     r"|maybe|perhaps|not\s+sure|unsure|i\s+think|possibly|might|probably|undecided|not\s+decided|haven't\s+decided"
     r"|need\s+(?:more\s+|some\s+)?time|think\s+(?:about|it\s+over)|actually|wait|second\s+thoughts?|or\s+not|torn|first\s+see)\b", re.I)
+
+
+# The decision words above are English. A negation in another language next to one of them ("offer accept nahi
+# kar sakta") reverses it, so the rules do not confirm anything in such a message.
+# shortcut: a word list for Hindi, Tamil, Spanish, French and German; other languages need a language check.
+FOREIGN_NEGATION_RE = re.compile(
+    r"(?<!\w)(?:nahi|nahin|nahee|nhi|mat|na\s+hai|illai|illa|vendam|no\s+puedo|no\s+voy|tampoco|nicht|kein\w*|leider|ne\s+\w+\s+pas|n'\w+\s+pas"
+    r"|malheureusement|नहीं|नही|मत|இல்லை|வேண்டாம்)(?!\w)", re.I)
+# "I would sign if ...", "if the bonus were fixed I'd say yes": a yes that depends on something.
+CONDITIONAL_YES_RE = re.compile(
+    r"\b(?:say\s+yes|accept|join|sign|i'?m\s+in)\b[^.?!\n]*\bif\b"
+    r"|\bif\b[^.?!\n]*\b(?:say\s+yes|i\s*(?:will|would|can|'ll|'d)\s+(?:accept|join|sign)|i'?m\s+in)\b", re.I)
+# Someone who declines and also asks for the contract or a start date has said two things.
+PROCEED_CUE_RE = re.compile(r"\b(?:sign(?:ing)?|contract|start(?:ing)?\s+date|joining\s+date|onboarding|look(?:ing)?\s+forward)\b", re.I)
 
 
 def _classify_by_rules(subject: str, body: str) -> dict:
     return _rules(subject, body)[0]
 
 
-def _rules(subject: str, body: str) -> tuple[dict, dict]:
+def _rules(subject: str, body: str, context: str = "") -> tuple[dict, dict]:
     """Decisions first, with negation, conditions and conflicts; then routine categories.
 
     Also returns what the rules saw (decision words, conditions), which bounds what a model may conclude later.
@@ -341,14 +355,23 @@ def _rules(subject: str, body: str) -> tuple[dict, dict]:
     accept = None if negated_accept else ACCEPT_RE.search(text)
     decline = DECLINE_RE.search(text) or negated_accept
     withdraw = WITHDRAW_RE.search(text)
+    if withdraw and decline and not accept:
+        decline = None  # "I withdraw, I won't be taking it up" says one thing twice: the candidate is out
     decisions = [(name, m) for name, m in (("offer_acceptance", accept), ("offer_decline", decline), ("withdrawal", withdraw)) if m]
+    words = re.findall(r"\w+", strip_quoted(body or ""))
+    # "No, thank you." names no decision: it counts only when the message it answers is known to be an offer.
+    bare = bool(decisions) and len(words) <= 4 and context not in {"offer", "offer_letter"} and bool(
+        re.fullmatch(r"no,?\s+thank|say\s+no|pass\s+on\s+this", decisions[0][1].group(0), re.I))
+    mixed = bool(decisions) and bool(FOREIGN_NEGATION_RE.search(text) or (not accept and PROCEED_CUE_RE.search(text)))
     hedge = HEDGE_RE.search(COURTESY_RE.sub(" ", text))
     hard = HARD_HEDGE_RE.search(text)
     negated_decline = NEGATED_DECLINE_RE.search(text)
     signals = {"decisions": [name for name, _ in decisions] + (["offer_acceptance"] if negated_decline else []),
                "condition_or_indecision": bool(hard)}
-    conditional_yes = not decisions and CONDITION_RE.search(text) and OFFER_CUE_RE.search(text)
-    if negated_decline or len(decisions) > 1 or (decisions and hedge) or conditional_yes:
+    conditional_yes = not decisions and ((CONDITION_RE.search(text) and OFFER_CUE_RE.search(text)) or CONDITIONAL_YES_RE.search(text))
+    if bare or mixed:
+        signals["condition_or_indecision"] = True  # no model may settle these either
+    if negated_decline or len(decisions) > 1 or (decisions and hedge) or conditional_yes or bare or mixed:
         # "not declining", accept-and-decline, "I accept if ...", "yes, subject to ...": never a confirmed decision.
         category, confidence, ambiguous = "ambiguous", 0.4, True
         evidence = [m.group(0) for _, m in decisions][:3] + ([hedge.group(0)] if hedge else [])
@@ -408,7 +431,7 @@ def classify_reply(subject: str, body: str, use_llm: bool | None = None, context
     acceptance, decline or withdrawal that needed a model stays flagged for HR: it is never a confirmed decision.
     ``context`` is the kind of message being answered (an allowlisted label, never its text).
     """
-    rule_result, signals = _rules(subject, body)
+    rule_result, signals = _rules(subject, body, context)
     result = {**rule_result, "source": "rules"}
     guard = guard_scan(strip_quoted(f"{subject or ''}\n{body or ''}"))
     if not guard["passed"]:  # text that tries to steer an agent is read by a person, whatever it claims

@@ -624,3 +624,26 @@ def test_two_different_decisions_in_one_reply_are_never_settled_by_a_model(monke
                  "I decline the offer, though part of me wants to accept the position."):
         got = comms.classify_reply("Re: Your application", body, use_llm=True)
         assert got["category"] == "ambiguous" and got["ambiguous"] is True
+
+
+@pytest.mark.parametrize("subject, body", [
+    ("Re: Offer of employment", "Assuming the job title can be changed to Senior Analyst, I'm in. Otherwise I'd have to say no."),
+    ("Re: Offer of employment", "I'm declining the offer.\n\nP.S. Could you send the contract so I can sign it this week?"),
+    ("Re: Your application", "No, thank you."),
+    ("Re: Offer of employment", "Maine bahut socha, lekin main yeh offer accept nahi kar sakta. Mera jawab na hai."),
+    ("Re: Offer of employment", "I would say yes tomorrow if the bonus were guaranteed. Is that something you could do?"),
+])
+def test_conditional_conflicting_bare_and_foreign_negated_replies_are_never_decisions(monkeypatch, subject, body):
+    from thenewhr import comms
+    monkeypatch.setattr(comms.llm, "chat_json", lambda *a, **k: pytest.fail("no model may settle this"))
+    got = comms.classify_reply(subject, body, use_llm=True)
+    assert got["category"] == "ambiguous" and got["ambiguous"] is True
+
+
+def test_bare_reply_to_an_offer_and_double_exit_are_read_plainly():
+    from thenewhr import comms
+    assert comms.classify_reply("Re: hello", "No, thank you.", use_llm=False, context="offer")["category"] == "offer_decline"
+    assert comms.classify_reply("Re: Offer of employment", "I accept.", use_llm=False)["category"] == "offer_acceptance"
+    got = comms.classify_reply("Re: Opening", "Please treat this email as my withdrawal from the hiring process. "
+                               "I've accepted another role elsewhere and it would not be right to take up a slot.", use_llm=False)
+    assert got["category"] == "withdrawal"
