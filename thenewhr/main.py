@@ -227,14 +227,23 @@ def campaign_to_dict(c: Campaign) -> dict:
     }
 
 
-def application_summary(db: Session, app: Application) -> dict:
+def application_summary(db: Session, app: Application, pre: dict | None = None) -> dict:
+    """``pre`` carries rows already loaded for a whole campaign, so a list costs 4 queries, not 4 per row."""
+    if pre is not None:
+        candidate, campaign = pre["candidates"].get(app.candidate_id), pre["campaign"]
+        ev, results = pre["evidence"].get(app.id, []), pre["results"].get(app.id, [])
+        return _application_summary(app, candidate, campaign, ev, results)
     candidate = db.get(Candidate, app.candidate_id)
     campaign = db.get(Campaign, app.campaign_id)
     ev = db.scalars(select(models.EvidenceRecord).where(models.EvidenceRecord.application_id == app.id)).all()
+    results = db.scalars(select(AssessmentResult).where(AssessmentResult.application_id == app.id)).all()
+    return _application_summary(app, candidate, campaign, ev, results)
+
+
+def _application_summary(app: Application, candidate, campaign, ev, results) -> dict:
     rows = [{"status": e.status, "quote": e.quote} for e in ev]
     cov = screening.coverage(rows) if rows else {"total": 0, "covered": 0, "ratio": 0, "evidence_found": 0,
                                                   "partial": 0, "ambiguous": 0, "requires_clarification": 0, "no_evidence": 0}
-    results = db.scalars(select(AssessmentResult).where(AssessmentResult.application_id == app.id)).all()
     return {
         "id": app.id, "reference": app.reference, "campaign_id": app.campaign_id,
         "campaign_title": campaign.name if campaign else "",
@@ -359,7 +368,7 @@ def campaign_overview_full(db: Session, campaign: Campaign) -> dict:
         {"id": r.id, "text": r.text, "skill": r.skill, "kind": r.kind}
         for r in db.scalars(select(models.CampaignRequirement).where(models.CampaignRequirement.campaign_id == campaign.id)).all()
     ]
-    base["messages"] = messages_for_campaign(db, campaign.id)
+    base["messages"] = messages_for_campaign(db, campaign.id, limit=100)  # the full list is /communications
     base["notifications"] = notifications_for_campaign(db, campaign.id)
     return base
 
@@ -496,8 +505,18 @@ def finalize(campaign_id: str, body: FinalizeBody, principal: Principal = Depend
 @app.get("/api/campaigns/{campaign_id}/applications")
 def campaign_applications(campaign_id: str, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
     campaign = _campaign(db, campaign_id, principal)
+    # Deliberately not paginated yet: the HR table filters client-side. Lookups are batched instead.
     apps = db.scalars(select(Application).where(Application.campaign_id == campaign.id).order_by(Application.created_at)).all()
-    return {"applications": [application_summary(db, a) for a in apps]}
+    pre: dict = {"campaign": campaign, "evidence": {}, "results": {}}
+    pre["candidates"] = {c.id: c for c in db.scalars(
+        select(Candidate).where(Candidate.id.in_(select(Application.candidate_id).where(Application.campaign_id == campaign.id)))).all()}
+    for e in db.scalars(select(models.EvidenceRecord).where(models.EvidenceRecord.application_id.in_(
+            select(Application.id).where(Application.campaign_id == campaign.id)))).all():
+        pre["evidence"].setdefault(e.application_id, []).append(e)
+    for r in db.scalars(select(AssessmentResult).where(AssessmentResult.application_id.in_(
+            select(Application.id).where(Application.campaign_id == campaign.id)))).all():
+        pre["results"].setdefault(r.application_id, []).append(r)
+    return {"applications": [application_summary(db, a, pre) for a in apps]}
 
 
 @app.get("/api/campaigns/{campaign_id}/exceptions")
@@ -800,9 +819,9 @@ def create_gd(campaign_id: str, body: GdCreateBody, principal: Principal = Depen
 # HR: communications & notifications
 # ---------------------------------------------------------------------------
 
-def messages_for_campaign(db: Session, campaign_id: str) -> list[dict]:
+def messages_for_campaign(db: Session, campaign_id: str, limit: int = 1000) -> list[dict]:
     rows = db.scalars(select(EmailMessage).where(EmailMessage.campaign_id == campaign_id)
-                      .order_by(EmailMessage.created_at.desc())).all()
+                      .order_by(EmailMessage.created_at.desc()).limit(limit)).all()
     return [{
         "id": m.id, "thread_id": m.thread_id, "application_id": m.application_id, "direction": m.direction,
         "kind": m.kind, "to_email": m.to_email, "from_email": m.from_email, "subject": m.subject,

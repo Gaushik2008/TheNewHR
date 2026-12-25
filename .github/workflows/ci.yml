@@ -62,7 +62,7 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           docker run -d --name app -p 8080:8080 -e THENEWHR_DEMO_MODE=1 \
-            --security-opt seccomp=unconfined --security-opt apparmor=unconfined \\
+            --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
             --security-opt systempaths=unconfined thenewhr:ci
           for i in $(seq 40); do curl -sf http://127.0.0.1:8080/api/live && break; sleep 2; done
           curl -sf http://127.0.0.1:8080/api/health | tee health.json
