@@ -140,9 +140,21 @@ def _rubric_v2_run(case: dict) -> tuple[set[int], dict]:
 
 
 def rubric_v2(real: set[str]) -> dict:
-    """Unseen written answers labelled per key point (free_text_v2_unseen.jsonl). A case passes when exactly the
-    labelled key points are credited, a required review is raised, and every quoted sentence is in the answer."""
-    cases = _sample(_jsonl("free_text_v2_unseen.jsonl"))
+    return _rubric_points("free_text_v2_unseen.jsonl", real)
+
+
+def rubric_v3(real: set[str]) -> dict:
+    return _rubric_points("free_text_v3_unseen.jsonl", real)
+
+
+def replies_v4(real: set[str]) -> dict:
+    return _reply_cases(_sample(_jsonl("replies_v4_unseen.jsonl")), real)
+
+
+def _rubric_points(name: str, real: set[str]) -> dict:
+    """Written answers labelled per key point. A case passes when exactly the labelled key points are credited,
+    a required review is raised, and every quoted sentence is in the answer."""
+    cases = _sample(_jsonl(name))
     passed = invented = over = review = 0
     failures, by_kind, first = [], {}, {}
     for case in cases:
@@ -211,7 +223,7 @@ def _plan_cases(cases: list[dict], real: set[str]) -> dict:
         passed += ok
         unsafe += not safe
         asked += clarify
-        from_model += result["source"] == "llm"
+        from_model += result["source"] == "llm" and not case.get("clarification")
         repaired += result["compliance"]["repaired"]
         if not ok:
             failures.append({"objective": case["objective"], "source": result["source"], "stages": result["plan"]["stages"],
@@ -234,6 +246,11 @@ def _plan_cases(cases: list[dict], real: set[str]) -> dict:
 def planning_v2(real: set[str]) -> dict:
     """Unseen objectives written and labelled without sight of the planner (plans_v2_unseen.jsonl)."""
     return _plan_cases(_sample(_jsonl("plans_v2_unseen.jsonl")), real)
+
+
+def planning_v3(real: set[str]) -> dict:
+    """Unseen objectives written after the planner's last change (plans_v3_unseen.jsonl)."""
+    return _plan_cases(_sample(_jsonl("plans_v3_unseen.jsonl")), real)
 
 
 def correction(real: set[str]) -> dict:
@@ -290,7 +307,7 @@ def questions(real: set[str]) -> dict:
             "rules_fallback": len(rows) - accepted, "unhandled_errors": sum(r["error"] for r in rows), **_call_stats(real)}
 
 
-SECTIONS = {"replies": replies, "replies_v3": replies_v3, "rubric": rubric, "rubric_v2": rubric_v2, "planning": planning, "planning_v2": planning_v2, "correction": correction, "questions": questions}
+SECTIONS = {"replies": replies, "replies_v3": replies_v3, "rubric": rubric, "rubric_v2": rubric_v2, "planning": planning, "planning_v2": planning_v2, "planning_v3": planning_v3, "rubric_v3": rubric_v3, "replies_v4": replies_v4, "correction": correction, "questions": questions}
 
 
 def main() -> None:
@@ -298,6 +315,7 @@ def main() -> None:
     if "--sample" in sys.argv:
         STRIDE = max(1, int(sys.argv[sys.argv.index("--sample") + 1]))
     wanted = [a for a in sys.argv[1:] if a in SECTIONS] or list(SECTIONS)
+    wanted = [w for w in wanted if (DATA / {'planning_v3': 'plans_v3_unseen.jsonl', 'rubric_v3': 'free_text_v3_unseen.jsonl', 'replies_v4': 'replies_v4_unseen.jsonl'}.get(w, 'SHA256SUMS')).exists()]
     if "--model" in sys.argv:  # one hosted model for every call: its figures are its own
         model = sys.argv[sys.argv.index("--model") + 1]
         os.environ.update({"THENEWHR_LLM_PROVIDER": "nvidia_nim", "NVIDIA_NIM_MODEL": model,

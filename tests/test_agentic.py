@@ -647,3 +647,37 @@ def test_bare_reply_to_an_offer_and_double_exit_are_read_plainly():
     got = comms.classify_reply("Re: Opening", "Please treat this email as my withdrawal from the hiring process. "
                                "I've accepted another role elsewhere and it would not be right to take up a slot.", use_llm=False)
     assert got["category"] == "withdrawal"
+
+
+def test_round_instruction_the_rules_miss_needs_two_models_or_goes_to_hr(monkeypatch):
+    objective = "Interns for the design team; the sole thing they should sit is the GD."
+    assert planner.round_constraints(objective)["source"] == "default"  # the rules do not understand this phrasing
+    answers = []
+
+    def fake(messages, **k):
+        answers.append(k.get("purpose"))
+        reply = first if k.get("purpose") == "supervisor_plan" else second
+        if reply is None:
+            raise llm.LLMUnavailable("down")
+        return reply, llm.LLMResponse(text="", provider="test-double", model="m")
+
+    monkeypatch.setattr(planner.llm, "chat_json", fake)
+    first = {"rounds": ["group_discussion"], "unclear": False, "tasks": ["accessibility", "coding_plan"]}
+    second = {"rounds": ["group_discussion"], "unclear": False}
+    agreed = planner.preview_plan(objective, use_llm=True)
+    assert agreed["plan"]["stages"] == ["group_discussion"] and not agreed["clarifications"] and agreed["source"] == "llm"
+    assert agreed["compliance"]["raw"] is False and agreed["compliance"]["final"] is True
+    assert "coding_plan" not in {t["id"] for t in agreed["plan"]["tasks"]} and not planner.validate_plan(agreed["plan"])
+    assert answers == ["supervisor_plan", "plan_verification"]
+    for second in ({"rounds": ["group_discussion", "coding"], "unclear": False}, None):  # second model differs, or is down
+        asked = planner.preview_plan(objective, use_llm=True)
+        assert asked["clarifications"] and asked["source"] == "deterministic"
+    first = {"rounds": ["aptitude"], "unclear": True, "tasks": []}  # the model itself is unsure: straight to HR
+    assert planner.preview_plan(objective, use_llm=True)["clarifications"]
+    # Rules read an explicit instruction and the model disagrees: HR is asked, the model never overrides the rules.
+    first, second = {"rounds": ["coding", "technical"], "unclear": False, "tasks": []}, {"rounds": ["coding", "technical"], "unclear": False}
+    disputed = planner.preview_plan("Coding test only.", use_llm=True)
+    assert disputed["clarifications"] and disputed["plan"]["stages"] == ["coding"]
+    # An objective that names no round at all: two models cannot remove rounds.
+    first = second = {"rounds": ["coding"], "unclear": False, "tasks": []}
+    assert planner.preview_plan("Hire a backend developer.", use_llm=True)["clarifications"]

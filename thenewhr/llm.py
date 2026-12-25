@@ -48,7 +48,7 @@ PROVIDER_NAMES = {
 TIER_BY_PURPOSE = {
     "supervisor_plan": "plan", "rubric_evaluation": "complex", "reply_classification": "complex",
     "question_topics": "complex", "technical_topics": "complex",
-    "reply_second_opinion": "verify", "rubric_verification": "verify",
+    "reply_second_opinion": "verify", "rubric_verification": "verify", "plan_verification": "verify",
     "gd_topics": "routine", "communication_draft": "routine", "provider_test": "routine",
 }
 # "plan": the primary only. The secondary timed out on long planning requests when measured, so a plan that

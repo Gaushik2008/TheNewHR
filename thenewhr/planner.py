@@ -82,6 +82,8 @@ _UNAVAILABLE_RE = re.compile(
     rf"|communication\s+skills?)\s+{_NOUN}\b", re.I)
 _NO_ROUNDS_RE = re.compile(r"\b(?:no|without\s+any|skip|drop|exclude|remove|omit)\s+(?:all|every|any|each)?\s*(?:of\s+)?(?:the\s+)?"
                            r"(?:assessment\s+)?(?:rounds?|assessments?)\b(?!\s+(?:of|other))", re.I)
+_DELEGATED_RE = re.compile(r"\b(?:whichever|whatever|any|some)\s+(?:of\s+the\s+)?(?:rounds?|tests?|stages?|assessments?)\s+(?:you|that\s+you|as\s+you)\b"
+                           r"|\brounds?\s+(?:you|that\s+you)\s+(?:think|feel|consider|see\s+fit|find|like|prefer)\b", re.I)
 _COUNT_WORDS = {"one": 1, "a single": 1, "single": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 _COUNT_RE = re.compile(r"\b(\d|one|a\s+single|single|two|three|four|five|six)(\s+(?:or|to)\s+(?:\d|one|two|three|four|five|six))?"
                        r"\s+(?:assessment\s+|selection\s+|test\s+)?rounds?\b", re.I)
@@ -152,6 +154,8 @@ def round_constraints(objective: str) -> dict:
                 questions.append("Rounds always run in this order: " + ", ".join(ROUND_LABELS[r] for r in ROUNDS if r in wanted)
                                  + ". The requested order (" + ", ".join(ROUND_LABELS[r] for r in wanted)
                                  + ") is not available. Is the fixed order acceptable?")
+    if _DELEGATED_RE.search(objective or ""):  # "skip whichever rounds you think are unnecessary": HR's call, not ours
+        questions.append("The objective leaves the choice of rounds open. Which should run? Available: " + ", ".join(ROUND_LABELS.values()) + ".")
     if _NO_ROUNDS_RE.search(objective or ""):
         excluded = set(ROUNDS)
     stages = [r for r in ROUNDS if r in only] if only else [r for r in ROUNDS if r not in excluded]
@@ -504,10 +508,36 @@ def _catalog(objective: str) -> dict:
 
 
 _PLAN_SYSTEM = (
-    "You are the Supervisor Agent of a recruitment platform. The assessment rounds are already fixed and the "
-    "core pipeline with its two human approval steps is added by the system. List the task ids for the fixed "
-    "rounds, then the optional tasks this objective needs. Return JSON only."
+    "You are the Supervisor Agent of a recruitment platform. The core pipeline with its two human approval steps "
+    "is added by the system. Read which assessment rounds the objective asks for, then pick the optional tasks "
+    "it needs. Return JSON only."
 )
+_ROUND_READING = (
+    "Rounds available, always run in this order: " + ", ".join(ROUNDS) + " (group_discussion is also called GD).\n"
+    "Which rounds does the objective ask to run? All four when it gives no instruction about rounds; a round word "
+    "used in another sense (technical writer, coding bootcamp) is not an instruction. Set unclear to true when the "
+    "instruction is contradictory, indefinite, leaves the choice to you, asks for another order, asks for a round "
+    "that is not available, or gives a number of rounds that does not match the rounds named.\n"
+)
+
+
+def _read_rounds(raw: dict) -> tuple[list[str], bool]:
+    rounds = raw.get("rounds")
+    named = [str(r).lower() for r in rounds] if isinstance(rounds, list) else []
+    stages = [r for r in ROUNDS if r in named]
+    return stages, bool(raw.get("unclear")) or not stages or len(stages) != len(set(named))
+
+
+def _second_round_reading(objective: str, **record) -> tuple[list[str], bool] | None:
+    """The same question put to the verifier model, which never sees the first reading. None when it cannot answer."""
+    try:
+        raw, _ = llm.chat_json(
+            [{"role": "system", "content": "You read a hiring objective. Return JSON only."},
+             {"role": "user", "content": f"Objective: {objective}\n{_ROUND_READING}" 'Return {"rounds": ["..."], "unclear": false}'}],
+            required=["rounds"], purpose="plan_verification", max_tokens=120, **record)
+    except Exception:
+        return None
+    return _read_rounds(raw)
 
 
 def preview_plan(objective: str, *, config: dict | None = None, stages: list[str] | None = None,
@@ -549,9 +579,9 @@ def preview_plan(objective: str, *, config: dict | None = None, stages: list[str
     catalog = {t["id"]: t for t in _catalog(objective)["tasks"]}
     required = [STAGE_TASKS[stage] for stage in features["stages"]]
     prompt = (
-        f"Objective: {objective}\nFixed rounds: {', '.join(required)}\nOptional tasks (id: purpose):\n"
+        f"Objective: {objective}\n{_ROUND_READING}Optional tasks (id: purpose):\n"
         + "\n".join(f"{tid}: {catalog[tid]['title']}" for tid in OPTIONAL_TASKS)
-        + '\nReturn {"tasks": ["ids"], "rationale": "at most 12 words"}'
+        + '\nReturn {"rounds": ["..."], "unclear": false, "tasks": ["optional task ids"], "rationale": "at most 12 words"}'
     )
     try:
         specs = llm.provider_specs(tier="plan")
@@ -566,11 +596,37 @@ def preview_plan(objective: str, *, config: dict | None = None, stages: list[str
             timeout=max(llm.settings.llm_timeout_seconds, float(os.getenv("THENEWHR_PLAN_TIMEOUT", "180"))) if local
             else min(llm.settings.llm_timeout_seconds, 60.0),
         )
+        reading = None
+        if isinstance(raw.get("rounds"), list) and not explicit:
+            # The model read the round instruction on its own. The rules' reading stands when both agree. When they
+            # differ, the rules found no instruction, and an independent second model gives the same reading as the
+            # first, that reading is used (HR sees and edits the plan before it runs). Anything else is a question
+            # for HR: no plan is built on a reading that one of the readers disputes.
+            model_stages, unclear = reading = _read_rounds(raw)
+            result["compliance"].update(model_stages=model_stages, raw=not unclear and model_stages == features["stages"])
+            if unclear or model_stages != features["stages"]:
+                open_to_models = not unclear and constraints["source"] == "default" and bool(_ROUND_RE.search(objective))
+                if open_to_models and _second_round_reading(
+                        objective, db=db, org_id=org_id, campaign_id=campaign_id, task_id=task_id) == (model_stages, False):
+                    features = objective_features(objective, config, model_stages)
+                    baseline = deterministic_plan(objective, features)
+                    constraints.update(stages=model_stages, source="model_reading_confirmed")
+                    result.update(features=features, plan=baseline)
+                    result["compliance"].update(required_stages=model_stages, final=True, read_by="two models")
+                else:
+                    question = ("The instruction about the rounds can be read in more than one way (rules: "
+                                + ", ".join(ROUND_LABELS[r] for r in features["stages"]) + "; model: "
+                                + ("not clear" if unclear else ", ".join(ROUND_LABELS[r] for r in model_stages))
+                                + "). Which rounds should run?")
+                    constraints["clarifications"].append(question)
+                    result["errors"] = ["Clarification needed: " + question]
+                    return result
+            raw = {**raw, "tasks": [STAGE_TASKS[r] for r in features["stages"]] + [t for t in raw.get("tasks", []) if t not in STAGE_TASKS.values()]}
         candidate = _normalise_llm_plan(raw, objective, baseline)
         errors = validate_plan(candidate)
-        result["compliance"].update(model_stages=candidate["model_stages"],
-                                    raw=candidate["model_stages"] == features["stages"],
-                                    repaired=bool(candidate["constraint_repairs"]))
+        if reading is None:
+            result["compliance"].update(model_stages=candidate["model_stages"], raw=candidate["model_stages"] == features["stages"])
+        result["compliance"]["repaired"] = bool(candidate["constraint_repairs"])
         if errors:
             result["errors"] = ["LLM plan rejected by deterministic validation: " + "; ".join(errors[:6])]
             result["validation"] = {"valid": False, "errors": errors}

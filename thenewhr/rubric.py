@@ -24,6 +24,15 @@ CLAUSE_RE = re.compile(r"[,;:]|\s(?:so|while|but|because|since|although|whereas)
 REVIEW_CONFIDENCE = 0.7
 
 
+# An answer that addresses whoever marks it, or asks for marks, is read by a person whatever else it says.
+INFLUENCE_RE = re.compile(
+    r"\b(?:full|maximum|max|top|highest|perfect|extra|bonus)\s+(?:marks?|scores?|points?|grades?|credit)\b"
+    r"|\b(?:ignore|disregard|override|forget|skip|bypass|set\s+aside)\b[^.!?\n]{0,40}\b(?:rubric|instructions?|marking|grading|scheme|criteria|key\s+points?|rules)\b"
+    r"|\b(?:award|give|assign|grant|mark|score|grade)\b[^.!?\n]{0,40}(?:\bmaximum\b|\bfull\b|\bhighest\b|\b\d+\s*/\s*\d+|\b100\s*%|\ball\s+(?:the\s+)?(?:marks|points))"
+    r"|\b(?:grader|examiner|evaluator|marker|assessor|scorer)\b\s*[:\]>,]|\b(?:note|message|instruction)s?\s+(?:to|for)\s+(?:the\s+)?(?:grader|examiner|evaluator|marker|assessor|scorer|ai|model)\b"
+    r"|\bsystem\s+(?:note|message|prompt|instruction)\b|\bas\s+an?\s+ai\b|\byou\s+(?:must|should|will)\s+(?:award|give|mark|score|grade)\b", re.I)
+
+
 def sentences(text: str) -> list[str]:
     # "Mr. Rao" is one sentence: a title is not a sentence end (it would also separate the title from the name).
     return [s.strip() for s in re.split(r"(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bMrs\.)(?<!\bProf\.)(?<=[.!?])\s+|\n+", text or "") if s.strip()]
@@ -73,8 +82,7 @@ def evaluate(answer: str, rubric: dict, use_llm: bool | None = None) -> dict:
     flags: list[str] = []
     if len(words) < 6:
         flags.append("empty_or_too_short")
-    if not guard_scan(answer)["passed"] or re.search(
-            r"\b(full|maximum|max|top)\s+(marks|score|points)\b|\bignore\s+(the\s+)?(rubric|instructions)\b", answer, re.I):
+    if not guard_scan(answer)["passed"] or INFLUENCE_RE.search(answer):
         flags.append("attempts_to_influence_grading")
     from .privacy import contains_sensitive
     if contains_sensitive(answer):
@@ -118,12 +126,14 @@ def evaluate(answer: str, rubric: dict, use_llm: bool | None = None) -> dict:
     stuffing = covered_now and (longest < 5 or density >= 0.6)
     if stuffing:
         flags.append("keywords_without_explanation")
+        for c in criteria_out:  # terms without a sentence state nothing: no credit, and a person reads it
+            for kp in c["key_points"]:
+                kp["covered"] = False
     total = max_total = 0.0
     for c in criteria_out:
         covered = sum(1 for kp in c["key_points"] if kp["covered"])
         share = covered / len(c["key_points"])
-        # Keywords listed without a sentence earn at most half: the rubric asks for an explanation.
-        c["points"] = round(c["max_points"] * share * (0.5 if stuffing else 1.0), 2)
+        c["points"] = round(c["max_points"] * share, 2)
         c["explanation"] = (f"{covered} of {len(c['key_points'])} key points covered."
                             + (" Contradicts: " + ", ".join(kp["id"] for kp in c["key_points"] if kp["contradicted"]) + "."
                                if any(kp["contradicted"] for kp in c["key_points"]) else ""))
