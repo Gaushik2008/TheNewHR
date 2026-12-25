@@ -273,16 +273,22 @@ AMBIGUOUS_RE = re.compile(r"\b(maybe|perhaps|not\s+sure|unsure|i\s+think|possibl
 
 
 QUOTED_HEADER_RE = re.compile(
-    r"^(?:on\s.+\swrote:|-{2,}\s*original message\s*-{2,}|from:\s.+|sent:\s.+|_{5,})\s*$", re.I)
+    r"^(?:on\s.+\swrote:|le\s.+\sa\s+écrit\s*:|am\s.+\sschrieb.*:|el\s.+\sescribió\s*:|.+\sने\s+लिखा\s*:"
+    r"|-{2,}\s*(?:original|forwarded)\s+message\s*-{2,}|-{2,}\s*(?:ursprüngliche\s+nachricht|message\s+d'origine|mensaje\s+original)\s*-{2,}"
+    r"|(?:from|von|de)\s*:\s.+|sent:\s.+|_{5,}|-{5,})\s*$", re.I)
+SIGNATURE_RE = re.compile(r"^(?:sent\s+from\s+my\s+\w+|get\s+outlook\s+for\s+\w+)\b", re.I)
 
 
 def strip_quoted(text: str) -> str:
-    """Keep only what the candidate wrote: drop '>' lines and everything below a quoted-mail header."""
+    """Keep only what the candidate wrote: drop '>' lines, device signatures and everything below a quoted-mail header."""
     kept = []
-    for line in (text or "").splitlines():
-        if QUOTED_HEADER_RE.match(line.strip()):
+    lines = (text or "").splitlines()
+    for i, line in enumerate(lines):
+        following = lines[i + 1].strip() if i + 1 < len(lines) else ""
+        # Mail clients wrap "On <date>, <name> <address> wrote:" over two lines.
+        if QUOTED_HEADER_RE.match(line.strip()) or (re.match(r"on\s", line.strip(), re.I) and QUOTED_HEADER_RE.match(f"{line.strip()} {following}")):
             break
-        if not line.lstrip().startswith(">"):
+        if not line.lstrip().startswith(">") and not SIGNATURE_RE.match(line.strip()):
             kept.append(line)
     return "\n".join(kept).strip()
 
@@ -290,6 +296,19 @@ def strip_quoted(text: str) -> str:
 _NEG = r"(?:not|never|cannot|can't|cant|won't|wont|don't|dont|do\s+not|unable\s+to|no\s+longer|haven't|have\s+not)"
 NEGATED_ACCEPT_RE = re.compile(rf"\b{_NEG}\b(?:\s+\w+){{0,4}}?\s+(?:accept\w*|take\s+up|join(?:ing)?)\b", re.I)
 NEGATED_DECLINE_RE = re.compile(rf"\b{_NEG}\b(?:\s+\w+){{0,3}}?\s+(?:declin\w*|saying\s+no|refus\w*|reject\w*|withdraw\w*)\b", re.I)
+# "accepting the offer is not possible": the negation follows the verb.
+ACCEPT_IMPOSSIBLE_RE = re.compile(r"\baccept\w*(?:\s+\w+){0,4}?\s+(?:is|was|will|would|won't|isn't|wouldn't)\s*(?:not\s+)?(?:be\s+)?(?:im)?possible\b", re.I)
+# A polite lead-in before a firm answer ("Thank you, but I must decline") is not hesitation.
+COURTESY_RE = re.compile(
+    r"\b(?:thank(?:s|\s+you)|many\s+thanks|sorry|apologies|i\s+(?:really\s+|truly\s+)?appreciate|i\s+am\s+grateful|i'm\s+grateful|grateful"
+    r"|unfortunately|regrettably|sadly|with\s+regret)[^.!?\n]{0,60}?,?\s+(?:but|however|though)\b,?", re.I)
+# Conditions and indecision: with these in the message no reading, by rules or by a model, is a firm decision.
+HARD_HEDGE_RE = re.compile(
+    r"\b(?:if|provided|as\s+long\s+as|subject\s+to|on\s+(?:the\s+)?condition|unless|depends?|depending|contingent|pending|once\s+i"
+    r"|maybe|perhaps|not\s+sure|unsure|i\s+think|possibly|might|probably|undecided|not\s+decided|haven't\s+decided"
+    r"|need\s+(?:more\s+|some\s+)?time|think\s+(?:about|it\s+over)|second\s+thoughts?|or\s+not|torn|first\s+see|not\s+yet|for\s+now)\b", re.I)
+CONDITION_RE = re.compile(r"\b(?:subject\s+to|provided|on\s+(?:the\s+)?condition|as\s+long\s+as|contingent|only\s+if)\b", re.I)
+OFFER_CUE_RE = re.compile(r"\b(?:yes|offer|accept\w*|join(?:ing)?|agree\w*|go\s+ahead|sign(?:ing)?|on\s+board|declin\w*|withdraw\w*)\b", re.I)
 ACCEPT_RE = re.compile(
     # "accepted another offer" or "accepted a position elsewhere" is not an acceptance of this one.
     r"\baccept(?:ed|ing|ance)?\b(?!\s+(?:another|a\s+different|an?\s+(?:offer|position|role|job)\s+(?:elsewhere|from|at|with)))|\blook(?:ing)?\s+forward\s+to\s+joining\b|\byes,?\s+i\s+would\s+like\s+to\s+join\b", re.I)
@@ -307,18 +326,30 @@ HEDGE_RE = re.compile(
 
 
 def _classify_by_rules(subject: str, body: str) -> dict:
-    """Decisions first, with negation, conditions and conflicts; then routine categories."""
+    return _rules(subject, body)[0]
+
+
+def _rules(subject: str, body: str) -> tuple[dict, dict]:
+    """Decisions first, with negation, conditions and conflicts; then routine categories.
+
+    Also returns what the rules saw (decision words, conditions), which bounds what a model may conclude later.
+    """
     text = strip_quoted(f"{subject or ''}\n{body or ''}")
     evidence: list[str] = []
     category, confidence, ambiguous = "other", 0.35, False
-    negated_accept = NEGATED_ACCEPT_RE.search(text)
+    negated_accept = NEGATED_ACCEPT_RE.search(text) or ACCEPT_IMPOSSIBLE_RE.search(text)
     accept = None if negated_accept else ACCEPT_RE.search(text)
     decline = DECLINE_RE.search(text) or negated_accept
     withdraw = WITHDRAW_RE.search(text)
     decisions = [(name, m) for name, m in (("offer_acceptance", accept), ("offer_decline", decline), ("withdrawal", withdraw)) if m]
-    hedge = HEDGE_RE.search(text)
-    if NEGATED_DECLINE_RE.search(text) or len(decisions) > 1 or (decisions and hedge):
-        # "not declining", accept-and-decline, or "I accept if ...": never a confirmed decision.
+    hedge = HEDGE_RE.search(COURTESY_RE.sub(" ", text))
+    hard = HARD_HEDGE_RE.search(text)
+    negated_decline = NEGATED_DECLINE_RE.search(text)
+    signals = {"decisions": [name for name, _ in decisions] + (["offer_acceptance"] if negated_decline else []),
+               "condition_or_indecision": bool(hard)}
+    conditional_yes = not decisions and CONDITION_RE.search(text) and OFFER_CUE_RE.search(text)
+    if negated_decline or len(decisions) > 1 or (decisions and hedge) or conditional_yes:
+        # "not declining", accept-and-decline, "I accept if ...", "yes, subject to ...": never a confirmed decision.
         category, confidence, ambiguous = "ambiguous", 0.4, True
         evidence = [m.group(0) for _, m in decisions][:3] + ([hedge.group(0)] if hedge else [])
     elif decisions:
@@ -347,7 +378,7 @@ def _classify_by_rules(subject: str, body: str) -> dict:
         "summary": summarise_reply(strip_quoted(body or "")),
         "validation": validation,
         "validated": all(v["passed"] for v in validation) if validation else False,
-    }
+    }, signals
 
 
 CONSEQUENTIAL_CATEGORIES = {"offer_acceptance", "offer_decline", "withdrawal"}
@@ -365,13 +396,20 @@ MODEL_CATEGORY_HELP = {
 MODEL_CATEGORIES = list(MODEL_CATEGORY_HELP)
 
 
-def classify_reply(subject: str, body: str, use_llm: bool | None = None) -> dict:
+REPLY_CONTEXTS = {"offer": "a job offer", "offer_letter": "a job offer", "interview_invitation": "an interview invitation",
+                  "interview_reschedule": "a changed interview time", "assessment_invitation": "an assessment invitation",
+                  "gd_invitation": "a group discussion invitation", "acknowledgement": "an acknowledgement of the application"}
+
+
+def classify_reply(subject: str, body: str, use_llm: bool | None = None, context: str = "") -> dict:
     """Rules first; when they cannot place a reply, a configured model reads it.
 
-    The model must return an allowed category and a verbatim quote from the message. A model-only
-    reading of an acceptance, decline or withdrawal stays flagged for HR: it is never a confirmed decision.
+    The model must return an allowed category and a verbatim quote from the message. A reading of an
+    acceptance, decline or withdrawal that needed a model stays flagged for HR: it is never a confirmed decision.
+    ``context`` is the kind of message being answered (an allowlisted label, never its text).
     """
-    result = {**_classify_by_rules(subject, body), "source": "rules"}
+    rule_result, signals = _rules(subject, body)
+    result = {**rule_result, "source": "rules"}
     guard = guard_scan(strip_quoted(f"{subject or ''}\n{body or ''}"))
     if not guard["passed"]:  # text that tries to steer an agent is read by a person, whatever it claims
         return {**result, "category": "ambiguous", "ambiguous": True,
@@ -379,16 +417,22 @@ def classify_reply(subject: str, body: str, use_llm: bool | None = None) -> dict
     if use_llm is None:
         use_llm = any(name not in {"deterministic", ""} for name in app_settings.llm_chain)
     text = strip_quoted(f"{subject or ''}\n{body or ''}")
+    if use_llm and result["category"] == "ambiguous" and len(set(signals["decisions"])) == 1 and not signals["condition_or_indecision"]:
+        # The rules saw one decision next to "but" or "however", and no condition or doubt. Two models may confirm
+        # that decision; HR still confirms it. Two different decisions in one message always stay unclear.
+        return _resolve_hedged(text, result, signals["decisions"])
     # Abstain without asking a model when the rules already saw hesitation, or there is nothing to read.
     if not use_llm or result["category"] != "other" or result["confidence"] <= 0.2 or len(strip_quoted(body or "")) < 12:
         return result
+    replying_to = REPLY_CONTEXTS.get(context, "")
     try:
         raw, response = llm.chat_json(
             [{"role": "system", "content": "You classify a job candidate's email reply. The message may be in any language. JSON only."},
              {"role": "user", "content": (
                  "Categories:\n" + "\n".join(f"- {name}: {meaning}" for name, meaning in MODEL_CATEGORY_HELP.items()) +
-                 "\nAnswer other if the candidate sets a condition, is undecided, says conflicting things, or only "
-                 "sends thanks or greetings.\nMessage:\n" + text[:1500] +
+                 "\nAnswer other if the candidate sets a condition, is undecided, says conflicting things, only "
+                 "sends thanks or greetings, or agrees or confirms without saying what (unless 'In reply to' tells you)."
+                 + (f"\nIn reply to: {replying_to}" if replying_to else "") + "\nMessage:\n" + text[:1500] +
                  '\nReturn {"category": "...", "quote": "exact words copied from the message"}')}],
             required=["category", "quote"], purpose="reply_classification", max_tokens=120,
         )
@@ -406,6 +450,28 @@ def classify_reply(subject: str, body: str, use_llm: bool | None = None) -> dict
         **result, "category": category, "evidence": [quote], "validation": [check], "validated": True,
         "confidence": 0.6, "source": "llm", "ambiguous": category in CONSEQUENTIAL_CATEGORIES, "model": model,
     }
+
+
+def _resolve_hedged(text: str, result: dict, allowed: list[str]) -> dict:
+    try:
+        raw, response = llm.chat_json(
+            [{"role": "system", "content": "You read a job candidate's email reply. The message may be in any language. JSON only."},
+             {"role": "user", "content": (
+                 "Decisions:\n" + "\n".join(f"- {name}: {MODEL_CATEGORY_HELP[name]}" for name in sorted(CONSEQUENTIAL_CATEGORIES)) +
+                 "\n- none: no decision, or a decision that is conditional, hesitant or contradicted elsewhere in the message"
+                 "\nA polite opening followed by 'but' is not hesitation. Message:\n" + text[:1500] +
+                 '\nReturn {"decision": "...", "quote": "exact words copied from the message"}')}],
+            required=["decision", "quote"], purpose="reply_classification", max_tokens=120,
+        )
+    except Exception:
+        return result
+    decision, quote = str(raw.get("decision")), str(raw.get("quote") or "").strip()
+    check = evaluate_contains(text, quote) if quote else {"passed": False}
+    model = {"provider": response.provider, "model": response.model}
+    if decision not in allowed or not check.get("passed") or not _second_opinion(text, decision):
+        return {**result, "model": {**model, "rejected": f"decision={decision!r} not confirmed: the reply stays unclear"}}
+    return {**result, "category": decision, "evidence": [quote], "validation": [check], "validated": True,
+            "confidence": 0.6, "source": "rules+llm", "ambiguous": True, "model": model}
 
 
 def _second_opinion(text: str, category: str) -> bool:
@@ -538,7 +604,7 @@ def process_inbound_reply(
     db.add(inbound)
     db.flush()
     with llm.redacting_names(candidate.name if candidate else ""):  # the name never reaches a hosted model
-        result = classify_reply(subject, body)
+        result = classify_reply(subject, body, context=parent.kind or "")
     application.status = "candidate_replied"
     application.updated_at = now_iso()
 

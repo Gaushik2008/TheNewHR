@@ -130,24 +130,116 @@ SIGN_OFF_RE = re.compile(r"((?i:regards|sincerely|thanks|thank you|best|cheers|y
 GREETING_RE = re.compile(r"\b((?i:dear|hi|hello)[ \t]+)" + _NAME)
 INTRO_RE = re.compile(r"\b((?i:my name is|i am|i'm|this is|myself)[ \t]+)" + _NAME)
 LAST_LINE_NAME_RE = re.compile(r"(\n[ \t]*)" + _NAME + r"[ \t]*$")
+# Other people: a title, or a word that introduces a person, followed by a capitalised name.
+_WORD = r"[A-Z][a-zA-Z'’-]+"
+TITLE_NAME_RE = re.compile(r"\b((?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Shri|Smt|Sir|Madam)\.?[ \t]+)(" + _WORD + r"(?:[ \t]+" + _WORD + r"){0,2})")
+PERSON_CUE_RE = re.compile(
+    r"\b((?i:with|from|by|to|cc|told|asked|met|contact(?:ed)?|manager|mentor|colleague|friend|recruiter|referred\s+by|spoke\s+(?:to|with)"
+    r"|thanks\s+to|supervisor|professor|teacher|boss|lead|wife|husband|brother|sister|father|mother|son|daughter|named|called"
+    r"|and|like|as)[ \t]+)(" + _WORD + r"(?:[ \t]+" + _WORD + r"){0,2})")
+NAME_PAIR_RE = re.compile(r"(?<![\w\]])(" + _WORD + r"[ \t]+" + _WORD + r"(?:[ \t]+" + _WORD + r")?)(?!\w)")
+NOT_NAMES = set("""january february march april may june july august september october november december monday tuesday wednesday
+thursday friday saturday sunday i the a an it this that these those we you he she they my our your if when while after before
+because since although however but and or so then also yes no not please thanks thank regards dear hello hi best sincerely
+objective role campaign answer message topic recent categories key points return json question decisions sentences passage point
+india english hindi tamil spanish french german mr mrs ms miss mx dr prof shri smt sir madam
+apache kafka redis rabbitmq nginx linux windows github gitlab jenkins google amazon microsoft oracle postgres mysql mongodb
+docker kubernetes python java javascript typescript react angular node django flask spring rest http https sql nosql json xml
+git ci cd api aws azure gcp tcp udp dns tls ssl oauth jwt cdn""".split())
 
 
-def redact_for_hosted_model(value: str, names: tuple[str, ...] = ()) -> str:
-    """Remove direct identifiers before text is sent to a model outside this machine.
+def _skill_words() -> set[str]:
+    from .screening import ALIASES, SKILLS  # technology names are vocabulary, not people
+    return {w.lower() for term in (*SKILLS, *ALIASES, *ALIASES.values()) for w in str(term).split()}
+# Personal identifiers and locations.
+ID_RE = re.compile(
+    r"\b[A-Z]{5}\d{4}[A-Z]\b|\b[A-Z]\d{7}\b|\b\d{3}-\d{2}-\d{4}\b|\b\d{4}[ -]\d{4}[ -]\d{4}\b"
+    r"|\b(?:aadhaar|aadhar|pan|passport|ssn|social\s+security|national\s+id|employee\s+id|voter\s+id|driving\s+licen[cs]e|licen[cs]e)"
+    r"(?:\s+(?:card|no\.?|number|#))*\s*(?:is|:|#|-)?\s*[A-Z0-9][A-Z0-9-]{4,}\b", re.I)
+BIRTH_RE = re.compile(r"\b(?:dob|d\.o\.b\.?|date\s+of\s+birth|born(?:\s+on)?)\s*[:-]?\s*[\w ,./-]{4,24}\d\b|\b\d{1,2}\s*(?:years?|yrs?)[\s-]+old\b|\b\d{1,2}-year-old\b|\baged?\s*[:-]?\s*\d{1,2}\b", re.I)
+_STREET = r"(?:street|st|road|rd|avenue|ave|lane|ln|nagar|colony|layout|cross|block|sector|marg|salai|drive|boulevard|blvd|apartments?|towers?|residency|enclave|phase)"
+ADDRESS_RE = re.compile(
+    r"\b(?:address|residence|residing\s+at|live\s+at|living\s+at|located\s+at)\s*[:-]?\s*[^\n.;]{6,90}"
+    rf"|(?:\b(?:flat|house|door|plot|apt|no)\.?\s*)?#?\b\d{{1,4}}[A-Za-z]?(?:[/-]\d+)?,?\s+(?:[\w.'-]+\s+){{0,4}}{_STREET}\b\.?(?:,\s*[A-Z][\w ]{{2,24}}){{0,3}}", re.I)
+POSTCODE_RE = re.compile(r"\b\d{3}\s?\d{3}\b|\b\d{5}(?:-\d{4})?\b")
+# Things a person may disclose about themselves that a recruitment model has no business reading.
+SENSITIVE_RE = re.compile(
+    r"\b(?:pregnan\w*|maternity|miscarriage|ivf|disabilit\w+|disabled|wheelchair|diagnos\w+|cancer|chemotherapy|tumou?r|surgery|hospitali[sz]ed"
+    r"|depress\w+|anxiety\s+disorder|bipolar|autis\w+|adhd|dyslexi\w+|epilep\w+|diabet\w+|hiv|mental\s+health|psychiatr\w+|rehab\w*"
+    r"|medical\s+(?:condition|leave|history|treatment)|my\s+(?:health|illness|therapy|medication)"
+    r"|my\s+(?:religion|faith|caste|ethnicity|race|sexual\s+orientation|gender\s+identity)|i\s+am\s+(?:gay|lesbian|bisexual|transgender|muslim|hindu|christian|sikh|jewish|buddhist|dalit)"
+    r"|criminal\s+record|convict\w+|on\s+bail|bankrupt\w*|my\s+(?:divorce|immigration\s+status|visa\s+status|asylum)|trade\s+union\s+member\w*|political\s+(?:party|affiliation))\b", re.I)
 
-    Known names (the candidate the text belongs to) are removed wherever they occur. Names the caller could
-    not supply are removed where people usually write them. A name in the middle of a sentence that was not
-    supplied can still pass: callers with candidate text must supply the name.
+
+def contains_sensitive(text: str) -> bool:
+    """Health, belief, orientation, criminal or similar personal disclosures: such text is never sent to a hosted model."""
+    return bool(SENSITIVE_RE.search(text or ""))
+
+
+class Pseudonyms:
+    """Stand-ins for names within one model call. The model sees ``[name_1]``; its answer is mapped back here,
+    on this machine, so a quoted sentence still matches the original text."""
+
+    def __init__(self) -> None:
+        self.originals: dict[str, str] = {}
+
+    def tag(self, original: str) -> str:
+        for tag, known in self.originals.items():
+            if known.lower() == original.lower():
+                return tag
+        tag = f"[name_{len(self.originals) + 1}]"
+        self.originals[tag] = original
+        return tag
+
+    def restore(self, text: str) -> str:
+        for tag, original in self.originals.items():
+            text = text.replace(tag, original)
+        return text
+
+
+def redact_for_hosted_model(value: str, names: tuple[str, ...] = (), pseudonyms: Pseudonyms | None = None,
+                            known_words: frozenset[str] = frozenset()) -> str:
+    """Minimise personal data before text is sent to a model outside this machine.
+
+    Removed: e-mail addresses, links, phone numbers, identity numbers, dates of birth and ages, postal addresses
+    and codes. Names are replaced: the known names (the candidate, the participants) wherever they occur; names
+    after a greeting, sign-off, self-introduction, title or a word that introduces a person; and any two
+    capitalised words in a row. ``known_words`` are lower-case words of the same request: a capitalised word
+    that also occurs in lower case there is vocabulary, not a name.
+    Limit: a single unknown first name with nothing around it that marks a person can still pass.
     """
+    name = pseudonyms.tag if pseudonyms else (lambda original: "[name]")
     clean = EMAIL_RE.sub("[email]", value or "")
     clean = URL_RE.sub("[link]", clean)
+    clean = ADDRESS_RE.sub("[address]", clean)
+    clean = BIRTH_RE.sub("[date of birth or age]", clean)
+    clean = ID_RE.sub("[id]", clean)
     clean = PHONE_RE.sub("[phone]", clean)
     clean = LONG_DIGITS_RE.sub("[number]", clean)
-    parts = {part for name in names for part in [name, *name.split()] if len(part.strip()) >= 3}
+    clean = POSTCODE_RE.sub("[postcode]", clean)
+    parts = {part for full in names for part in [full, *full.split()] if len(part.strip()) >= 3}
     for part in sorted(parts, key=len, reverse=True):
-        clean = re.sub(rf"(?<!\w){re.escape(part.strip())}(?!\w)", "[name]", clean, flags=re.I)
+        clean = re.sub(rf"(?<!\w){re.escape(part.strip())}(?!\w)", lambda m: name(m.group(0)), clean, flags=re.I)
     for pattern in (SIGN_OFF_RE, GREETING_RE):
-        clean = pattern.sub(lambda m: m.group(1) + "[name]", clean)
+        clean = pattern.sub(lambda m: m.group(1) + name(m.group(0)[len(m.group(1)):]), clean)
     # Self-introductions: only when a capitalised name follows ("I am Asha Rao", not "I am happy").
-    clean = INTRO_RE.sub(lambda m: m.group(1) + "[name]" if m.group(0)[len(m.group(1))].isupper() else m.group(0), clean)
-    return LAST_LINE_NAME_RE.sub(lambda m: m.group(1) + "[name]", clean) if clean.count("\n") >= 1 else clean
+    clean = INTRO_RE.sub(lambda m: m.group(1) + name(m.group(0)[len(m.group(1)):]) if m.group(0)[len(m.group(1))].isupper() else m.group(0), clean)
+
+    skills = _skill_words()
+
+    def vocabulary(word: str) -> bool:
+        return word.lower() in NOT_NAMES or word.lower() in known_words or word.lower() in skills or word.isupper()
+
+    def person(m: re.Match) -> str:
+        words = m.group(2).split()
+        while words and vocabulary(words[-1]):
+            words.pop()
+        if not words or vocabulary(words[0]):
+            return m.group(0)
+        kept = " ".join(words)
+        return m.group(1) + name(kept) + m.group(2)[len(kept):]
+
+    clean = TITLE_NAME_RE.sub(lambda m: m.group(1) + name(m.group(2)), clean)
+    clean = PERSON_CUE_RE.sub(person, clean)
+    clean = NAME_PAIR_RE.sub(lambda m: m.group(0) if any(vocabulary(w) for w in m.group(1).split()) else name(m.group(1)), clean)
+    return LAST_LINE_NAME_RE.sub(lambda m: m.group(1) + name(m.group(0)[len(m.group(1)):].strip()), clean) if clean.count("\n") >= 1 else clean

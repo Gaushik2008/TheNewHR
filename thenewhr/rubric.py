@@ -3,12 +3,13 @@
 A rubric is a list of criteria; each criterion has key points worth equal shares of its marks.
 Marks are computed here, deterministically, from which key points the answer covers. Every
 credited point carries the sentence it rests on, copied verbatim from the answer. A model may
-only suggest that an existing key point is covered, with a quote; the quote is checked against
-the answer and against the key point before it counts, and it can never add a criterion or
+only say that an existing key point is stated by one sentence of the answer; that sentence is
+quoted verbatim, a second model checks it independently, and no model can add a criterion or
 change the marks. Anything doubtful is flagged for a person.
 """
 from __future__ import annotations
 
+import os
 import re
 
 from . import llm
@@ -24,7 +25,8 @@ REVIEW_CONFIDENCE = 0.7
 
 
 def sentences(text: str) -> list[str]:
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text or "") if s.strip()]
+    # "Mr. Rao" is one sentence: a title is not a sentence end (it would also separate the title from the name).
+    return [s.strip() for s in re.split(r"(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bMrs\.)(?<!\bProf\.)(?<=[.!?])\s+|\n+", text or "") if s.strip()]
 
 
 def _content_words(text: str) -> set[str]:
@@ -74,6 +76,9 @@ def evaluate(answer: str, rubric: dict, use_llm: bool | None = None) -> dict:
     if not guard_scan(answer)["passed"] or re.search(
             r"\b(full|maximum|max|top)\s+(marks|score|points)\b|\bignore\s+(the\s+)?(rubric|instructions)\b", answer, re.I):
         flags.append("attempts_to_influence_grading")
+    from .privacy import contains_sensitive
+    if contains_sensitive(answer):
+        flags.append("sensitive_personal_information")  # no model reads this answer: a person does
     longest = max((len(WORD_RE.findall(s)) for s in sents), default=0)
     criteria_out = []
     unmatched: list[tuple[dict, dict]] = []
@@ -129,6 +134,10 @@ def evaluate(answer: str, rubric: dict, use_llm: bool | None = None) -> dict:
         flags.append("contradiction")
     if not covered_any and len(words) >= 20:
         flags.append("unsupported_answer")  # long answer that touches nothing in the rubric
+    if any((kp.get("assessment") or {}).get("disagreement") for c in criteria_out for kp in c["key_points"]):
+        flags.append("model_disagreement")  # two models read a sentence differently: no marks, a person reads it
+    if any((kp.get("assessment") or {}).get("unverified") for c in criteria_out for kp in c["key_points"]):
+        flags.append("unverified_model_reading")  # one model's reading with no second check: no marks, a person reads it
     confidence = 0.9
     if any(kp["source"] == "model" for c in criteria_out for kp in c["key_points"]):
         confidence = 0.6
@@ -143,31 +152,80 @@ def evaluate(answer: str, rubric: dict, use_llm: bool | None = None) -> dict:
 
 
 def _model_suggestions(answer: str, sents: list[str], unmatched: list[tuple[dict, dict]]) -> bool:
-    """Ask a model which remaining key points the answer covers. Accept only verified, verbatim evidence."""
+    """Semantic matching for key points the keyword rules did not find, in separate steps:
+
+    1. Semantic judgement: the primary model says, per key point, whether a sentence states it, states it only
+       in part, says the opposite, or does not address it, and names that sentence by number.
+    2. Evidence: the sentence is taken from the answer by its number, so the quote is verbatim by construction.
+    3. Applicability: only key points of this rubric that the rules left open can be credited.
+    4. Independent check: a second model sees just the key point and the quoted sentence, not the first verdict.
+       A point counts only when both say it is stated. A different verdict is flagged, never credited.
+    Marks are then computed by the caller from the covered points; model-supported marks always go to a person.
+    """
+    numbered = "\n".join(f"S{i + 1}: {s}" for i, s in enumerate(sents))
     listing = "\n".join(f"{entry['id']}: {entry['text']}" for _, entry in unmatched)
     try:
-        raw, _ = llm.chat_json(
-            [{"role": "system", "content": "You check whether an answer covers listed key points. JSON only. Never invent text."},
+        raw, first = llm.chat_json(
+            [{"role": "system", "content": "You grade exam answers against key points. Judge meaning, not wording. JSON only."},
              {"role": "user", "content": (
-                 f"Answer:\n{answer[:3000]}\n\nKey points:\n{listing}\n\nFor each key point the answer clearly states, give its id "
-                 'and one sentence copied exactly from the answer. Return {"covered": [{"id": "...", "quote": "..."}]}')}],
-            required=["covered"], purpose="rubric_evaluation", max_tokens=300,
+                 f"Answer sentences:\n{numbered[:3000]}\n\nKey points:\n{listing}\n\n"
+                 "For each key point give the one sentence that addresses it and a verdict: states (the sentence says "
+                 "the whole point, in any words), partial (related but the essential claim is missing), opposite "
+                 "(it says the contrary), absent.\n"
+                 'Return {"points": [{"id": "...", "sentence": 1, "verdict": "states|partial|opposite|absent"}]}')}],
+            required=["points"], purpose="rubric_evaluation", max_tokens=200,
+            thinking=os.getenv("THENEWHR_RUBRIC_THINKING", "0") == "1",
         )
     except Exception:
         return False
     by_id = {entry["id"]: entry for _, entry in unmatched}
-    used = False
-    for item in raw.get("covered") or []:
+    claims: list[tuple[dict, str, str]] = []
+    for item in raw.get("points") or []:
         if not isinstance(item, dict):
             continue
         entry = by_id.get(str(item.get("id")))  # ids outside the rubric are ignored
-        quote = str(item.get("quote") or "").strip()
-        sentence = next((s for s in sents if quote and (quote in s or s in quote)), None)
-        if not entry or not sentence or entry["covered"]:
-            continue  # invented or non-verbatim evidence does not count
-        # Independent check: the quoted sentence must share real content with the key point and not negate it.
-        overlap = _content_words(sentence) & _content_words(entry["text"])
-        if len(overlap) >= 2 and not NEGATION_RE.search(sentence):
+        verdict = str(item.get("verdict") or "").lower()
+        try:
+            sentence = sents[int(str(item.get("sentence")).lstrip("Ss")) - 1]
+        except (ValueError, IndexError):
+            continue  # no such sentence: nothing to quote, nothing to credit
+        if not entry or entry.get("assessment") or verdict not in {"states", "opposite"}:
+            continue
+        if len(_content_words(sentence)) < 3:
+            continue  # too little said to carry a key point
+        entry["assessment"] = {"semantic": verdict, "sentence": sentence, "assessed_by": first.model, "verified": ""}
+        claims.append((entry, sentence, verdict))
+    if not claims:
+        return True
+    pairs = "\n".join(f"{n + 1}. Point: {entry['text']}\n   Passage: {sentence}" for n, (entry, sentence, _) in enumerate(claims))
+    second_model, verdicts = "", {}
+    try:
+        checked, second = llm.chat_json(
+            [{"role": "system", "content": "You compare a passage with a statement. Judge meaning, not wording. JSON only."},
+             {"role": "user", "content": (
+                 f"{pairs}\n\nFor each numbered pair: does the passage state the whole point (states), say the contrary "
+                 "(opposite), or neither (no)? A passage on the same topic that does not make the point is no.\n"
+                 'Return {"pairs": [{"n": 1, "verdict": "states|opposite|no"}]}')}],
+            required=["pairs"], purpose="rubric_verification", max_tokens=120,
+        )
+        second_model = second.model
+        for item in checked.get("pairs") or []:
+            if isinstance(item, dict):
+                verdicts[str(item.get("n"))] = str(item.get("verdict") or "").lower()
+    except Exception:
+        pass  # no second reading: nothing is credited on one model's word
+    for n, (entry, sentence, verdict) in enumerate(claims):
+        confirmed = verdicts.get(str(n + 1), "")
+        entry["assessment"].update(verified=confirmed or "unavailable", verified_by=second_model)
+        independent = bool(second_model) and second_model != entry["assessment"]["assessed_by"]
+        # The same model asked twice is not an independent check: the sentence must then also share words with the point.
+        shares_words = len(_content_words(sentence) & _content_words(entry["text"])) >= 2
+        if verdict == confirmed == "states" and (independent or shares_words):
             entry.update(covered=True, evidence=sentence, source="model")
-            used = True
-    return used
+        elif verdict == confirmed == "opposite":
+            entry.update(contradicted=True, evidence=sentence, source="model")
+        elif not confirmed:
+            entry["assessment"]["unverified"] = True  # no second reading was available: a person decides
+        else:
+            entry["assessment"]["disagreement"] = True  # the two readings differ: a person decides
+    return True

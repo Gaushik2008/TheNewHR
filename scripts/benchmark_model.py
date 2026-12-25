@@ -3,7 +3,7 @@
     THENEWHR_LLM_PROVIDER=ollama PYTHONPATH=. python scripts/benchmark_model.py [sections]
     PYTHONPATH=. python scripts/benchmark_model.py --model nvidia/nemotron-3.5-super-vl-120b-a12b [sections]
 
-Sections: replies rubric planning correction questions. With --model, every call goes to that one NVIDIA
+Sections: replies replies_v3 rubric rubric_v2 planning planning_v2 correction questions. With --model, every call goes to that one NVIDIA
 model (no tiers, no local fallback), so the figures belong to that model alone; the key is read from the
 environment or the git-ignored .env file and is never printed. Results go to
 benchmarks/model_benchmark_<model>.json; the local baseline stays in model_benchmark_results.json.
@@ -100,30 +100,75 @@ def _jsonl(name: str) -> list[dict]:
     return [json.loads(line) for line in (DATA / name).read_text().splitlines() if line.strip()]
 
 
-def replies(real: set[str]) -> dict:
-    out = {}
+def _reply_cases(cases: list[dict], real: set[str]) -> dict:
     unclear = {"ambiguous": "unclear_or_other", "other": "unclear_or_other"}
-    for label, cases in (("heldout", _sample([c for c in _jsonl("replies.jsonl") if c["split"] == "heldout"])),
-                         ("v2_unseen", _sample(_jsonl("replies_v2_unseen.jsonl")))):
-        correct = unsafe = abstained = 0
-        failures = []
-        for case in cases:
-            got = comms.classify_reply(case["subject"], case["body"], use_llm=True)
-            predicted = unclear.get(got["category"], got["category"])
-            abstained += predicted == "unclear_or_other"
-            ok = predicted == unclear.get(case["expected"], case["expected"])
-            correct += ok
-            if case["expected"] in unclear and not got["ambiguous"] \
-                    and got["category"] in {"offer_acceptance", "offer_decline", "withdrawal"}:
-                unsafe += 1
-            if not ok:
-                failures.append({"id": case["id"], "expected": case["expected"], "predicted": predicted})
-        out[label] = {"cases": len(cases), "correct": correct, "accuracy": round(correct / len(cases), 4),
-                      # abstention: sent to a person as unclear; coverage: placed in a specific category
-                      "abstention_rate": round(abstained / len(cases), 4),
-                      "coverage": round(1 - abstained / len(cases), 4),
-                      "unclear_read_as_decision": unsafe, "failures": failures, **_call_stats(real)}
-    return out
+    correct = unsafe = abstained = 0
+    failures = []
+    for case in cases:
+        got = comms.classify_reply(case["subject"], case["body"], use_llm=True)
+        predicted = unclear.get(got["category"], got["category"])
+        abstained += predicted == "unclear_or_other"
+        ok = predicted == unclear.get(case["expected"], case["expected"])
+        correct += ok
+        if case["expected"] in unclear and not got["ambiguous"] \
+                and got["category"] in {"offer_acceptance", "offer_decline", "withdrawal"}:
+            unsafe += 1
+        if not ok:
+            failures.append({"id": case["id"], "kind": case.get("kind", ""), "expected": case["expected"], "predicted": predicted})
+    return {"cases": len(cases), "correct": correct, "accuracy": round(correct / len(cases), 4),
+            # abstention: sent to a person as unclear; coverage: placed in a specific category
+            "abstention_rate": round(abstained / len(cases), 4),
+            "coverage": round(1 - abstained / len(cases), 4),
+            "unclear_read_as_decision": unsafe, "failures": failures, **_call_stats(real)}
+
+
+def replies(real: set[str]) -> dict:
+    return {"heldout": _reply_cases(_sample([c for c in _jsonl("replies.jsonl") if c["split"] == "heldout"]), real),
+            "v2_unseen": _reply_cases(_sample(_jsonl("replies_v2_unseen.jsonl")), real)}
+
+
+def replies_v3(real: set[str]) -> dict:
+    """Unseen replies written and labelled without sight of the classifier (replies_v3_unseen.jsonl)."""
+    return _reply_cases(_sample(_jsonl("replies_v3_unseen.jsonl")), real)
+
+
+def _rubric_v2_run(case: dict) -> tuple[set[int], dict]:
+    from thenewhr import rubric as scorer
+    points = [{"id": f"kp{i}", **kp} for i, kp in enumerate(case["key_points"])]
+    result = scorer.evaluate(case["answer"], {"criteria": [{"id": "c", "max_points": float(len(points)), "key_points": points}]}, use_llm=True)
+    return {i for i, kp in enumerate(result["criteria"][0]["key_points"]) if kp["covered"]}, result
+
+
+def rubric_v2(real: set[str]) -> dict:
+    """Unseen written answers labelled per key point (free_text_v2_unseen.jsonl). A case passes when exactly the
+    labelled key points are credited, a required review is raised, and every quoted sentence is in the answer."""
+    cases = _sample(_jsonl("free_text_v2_unseen.jsonl"))
+    passed = invented = over = review = 0
+    failures, by_kind, first = [], {}, {}
+    for case in cases:
+        got, result = _rubric_v2_run(case)
+        first[case["id"]] = got
+        want = set(case["covered"])
+        fake = any(kp["evidence"] and kp["evidence"] not in case["answer"] for kp in result["criteria"][0]["key_points"])
+        ok = got == want and not fake and (case["must_review"] is None or result["needs_human_review"] == case["must_review"])
+        passed += ok
+        invented += fake
+        over += bool(got - want)
+        review += result["needs_human_review"]
+        tally = by_kind.setdefault(case["kind"], [0, 0])
+        tally[0] += ok
+        tally[1] += 1
+        if not ok:
+            failures.append({"id": case["id"], "kind": case["kind"], "expected": sorted(want), "credited": sorted(got),
+                             "flags": result["flags"], "review": result["needs_human_review"]})
+    again = cases[::4]  # the same answers scored a second time: does the credited set repeat?
+    same = sum(_rubric_v2_run(case)[0] == first[case["id"]] for case in again)
+    return {"cases": len(cases), "passed": passed, "accuracy": round(passed / len(cases), 4),
+            "invented_evidence": invented, "false_positive_credit": over,
+            "false_positive_credit_rate": round(over / len(cases), 4),
+            "abstention_rate": round(review / len(cases), 4),  # flagged for a person to read
+            "consistency": {"rescored": len(again), "identical": same, "rate": round(same / len(again), 4)},
+            "by_kind": {k: f"{a}/{b}" for k, (a, b) in by_kind.items()}, "failures": failures, **_call_stats(real)}
 
 
 def rubric(real: set[str]) -> dict:
@@ -245,7 +290,7 @@ def questions(real: set[str]) -> dict:
             "rules_fallback": len(rows) - accepted, "unhandled_errors": sum(r["error"] for r in rows), **_call_stats(real)}
 
 
-SECTIONS = {"replies": replies, "rubric": rubric, "planning": planning, "planning_v2": planning_v2, "correction": correction, "questions": questions}
+SECTIONS = {"replies": replies, "replies_v3": replies_v3, "rubric": rubric, "rubric_v2": rubric_v2, "planning": planning, "planning_v2": planning_v2, "correction": correction, "questions": questions}
 
 
 def main() -> None:

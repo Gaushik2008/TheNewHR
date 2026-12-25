@@ -30,21 +30,69 @@ def test_partial_credit_evidence_and_contradiction():
         rubric.evaluate("x", {"criteria": [{"id": "a", "max_points": 0, "key_points": []}]}, use_llm=False)
 
 
-def test_model_cannot_invent_evidence_add_criteria_or_change_marks(monkeypatch):
-    answer = "With an index the engine jumps straight to matching rows, so reads and lookups finish sooner. Nothing else changes."
-    replies = [{"covered": [
-        {"id": "kp0", "quote": "the engine jumps straight to matching rows, so reads and lookups finish sooner"},  # real sentence
-        {"id": "kp1", "quote": "Writes get slower because the index is updated."},                               # not in the answer
-        {"id": "kp9", "quote": "Nothing else changes."},                                                          # not in the rubric
-        {"id": "kp2", "quote": "Nothing else changes."},                                                          # unrelated to kp2
-    ], "score": 6, "criteria": [{"id": "bonus", "max_points": 10}]}]
-    monkeypatch.setattr(rubric.llm, "chat_json", lambda *a, **k: (replies[0], llm.LLMResponse(text="", provider="fake", model="f")))
-    out = rubric.evaluate(answer, RUBRIC, use_llm=True)
-    covered = {kp["id"]: kp for c in out["criteria"] for kp in c["key_points"]}
-    assert covered["kp0"]["covered"] and covered["kp0"]["source"] == "model" and covered["kp0"]["evidence"] in answer
-    assert not covered["kp1"]["covered"] and not covered["kp2"]["covered"]
-    assert out["score"] == 2.0 and out["max_score"] == 6.0 and [c["id"] for c in out["criteria"]] == ["concept", "practice"]
+def _models(monkeypatch, first, second, second_model="checker"):
+    """First call: the assessor. Second call: the independent verifier."""
+    calls = []
+
+    def fake(messages, **k):
+        calls.append({"purpose": k.get("purpose"), "text": messages[-1]["content"]})
+        if k.get("purpose") == "rubric_verification":
+            if second is None:
+                raise llm.LLMUnavailable("verifier down")
+            return second, llm.LLMResponse(text="", provider="fake", model=second_model)
+        return first, llm.LLMResponse(text="", provider="fake", model="assessor")
+    monkeypatch.setattr(rubric.llm, "chat_json", fake)
+    return calls
+
+
+PARAPHRASE = ("With an index the engine jumps straight to the matching rows instead of reading every one. "
+              "Each insert now has extra work to keep that structure in order. Indexes were invented long ago.")
+
+
+def test_paraphrase_is_credited_only_with_verbatim_evidence_and_an_independent_second_reading(monkeypatch):
+    first = {"points": [
+        {"id": "kp0", "sentence": 1, "verdict": "states"}, {"id": "kp1", "sentence": "S2", "verdict": "states"},
+        {"id": "kp2", "sentence": 9, "verdict": "states"},   # no such sentence: nothing to quote
+        {"id": "kp9", "sentence": 3, "verdict": "states"},   # not in the rubric
+    ], "score": 6, "criteria": [{"id": "bonus", "max_points": 10}]}
+    calls = _models(monkeypatch, first, {"pairs": [{"n": 1, "verdict": "states"}, {"n": 2, "verdict": "states"}]})
+    out = rubric.evaluate(PARAPHRASE, RUBRIC, use_llm=True)
+    kp = {k["id"]: k for c in out["criteria"] for k in c["key_points"]}
+    # No keyword of the rubric is in these sentences, and none is needed.
+    assert kp["kp0"]["covered"] and kp["kp0"]["evidence"] == "With an index the engine jumps straight to the matching rows instead of reading every one."
+    assert kp["kp1"]["covered"] and kp["kp1"]["evidence"] in PARAPHRASE and kp["kp1"]["source"] == "model"
+    assert not kp["kp2"]["covered"]
+    assert out["score"] == 4.0 and out["max_score"] == 6.0 and [c["id"] for c in out["criteria"]] == ["concept", "practice"]
     assert out["confidence"] == 0.6 and out["needs_human_review"] is True  # model-supported marks are always reviewed
+    # The verifier sees the key point and the quoted sentence, not the first model's verdict or the whole answer.
+    assert [c["purpose"] for c in calls] == ["rubric_evaluation", "rubric_verification"]
+    assert "Indexes were invented" not in calls[1]["text"] and "states" not in calls[1]["text"].split("For each")[0]
+
+
+@pytest.mark.parametrize("first_verdict,second,flag,contradicted", [
+    ("states", {"pairs": [{"n": 1, "verdict": "no"}]}, "model_disagreement", False),        # misleading similarity
+    ("states", {"pairs": [{"n": 1, "verdict": "opposite"}]}, "model_disagreement", False),  # contradiction seen by one
+    ("states", None, "unverified_model_reading", False),                                                           # verifier unavailable
+    ("opposite", {"pairs": [{"n": 1, "verdict": "opposite"}]}, "contradiction", True),      # opposite without a negation word
+    ("partial", {"pairs": []}, None, False),                                                 # partly right is not credited
+])
+def test_no_marks_on_one_model_alone(monkeypatch, first_verdict, second, flag, contradicted):
+    _models(monkeypatch, {"points": [{"id": "kp0", "sentence": 1, "verdict": first_verdict}]}, second)
+    out = rubric.evaluate("With an index the engine reads every single row one after another, which takes much longer than before.",
+                          RUBRIC, use_llm=True)
+    kp0 = out["criteria"][0]["key_points"][0]
+    assert out["score"] == 0.0 and not kp0["covered"] and kp0["contradicted"] is contradicted
+    assert (flag in out["flags"]) if flag else "model_disagreement" not in out["flags"]
+    if flag:
+        assert out["needs_human_review"] is True
+
+
+def test_same_model_twice_is_not_an_independent_check(monkeypatch):
+    first = {"points": [{"id": "kp0", "sentence": 1, "verdict": "states"}]}
+    _models(monkeypatch, first, {"pairs": [{"n": 1, "verdict": "states"}]}, second_model="assessor")
+    assert rubric.evaluate(PARAPHRASE, RUBRIC, use_llm=True)["score"] == 0.0  # no shared words with the point either
+    shares = "With an index the lookups and reads of rows finish sooner than a scan of the table would."
+    assert rubric.evaluate(shares, RUBRIC, use_llm=True)["score"] == 2.0
 
 
 def test_endpoint_requires_hr(client, hr):

@@ -165,7 +165,7 @@ def test_model_tiers_failover_redaction_and_rate_limit(monkeypatch):
                      chain=["nvidia_nim"], purpose="communication_draft")
         sent_names = server.calls[-1]["body"]["messages"][0]["content"]
         assert not any(word in sent_names for word in ("Asha", "asha", "Rao", "Priya", "Nair", "Chen"))
-        assert "I am happy to accept" in sent_names and sent_names.count("[name]") >= 5
+        assert "I am happy to accept" in sent_names and sent_names.count("[name_") >= 5
         from thenewhr.privacy import redact_for_hosted_model
         assert redact_for_hosted_model("I am Available on Monday. Thanks!") == "I am [name] on Monday. Thanks!"  # known over-redaction
         assert redact_for_hosted_model("An index speeds up lookups.") == "An index speeds up lookups."
@@ -540,3 +540,87 @@ def test_frozen_datasets_match_their_checksums():
     runs = {subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=data.parents[1],
                            env={**os.environ, "PYTHONHASHSEED": seed}).stdout for seed in ("1", "2", "3")}
     assert len(runs) == 1 and "[" in runs.pop()
+
+
+PII = ["Priya", "Nair", "Kavya", "Raman", "Sundar", "Meena", "priya.nair@example.test", "98765", "Gandhi Road", "600020",
+       "ABCDE1234F", "1998"]
+PERSONAL = ("My colleague Kavya Raman and Mr. Sundar agree with Meena. Write to priya.nair@example.test or call +91 98765 43210. "
+            "I live at 12 Gandhi Road, Adyar, Chennai 600020. PAN ABCDE1234F, born on 12 March 1998.")
+ANYTHING = json.dumps({"tasks": [], "topics": ["percentages", "ratios", "averages", "time and work", "series", "probability"],
+                       "points": [{"id": "kp0", "sentence": 1, "verdict": "states"}], "pairs": [{"n": 1, "verdict": "states"}],
+                       "category": "offer_decline", "decision": "offer_decline", "quote": "stay with my present employer", "answer": "yes",
+                       "question": "Which trade-off matters most for a small team here?"})
+
+
+def test_no_personal_data_reaches_a_hosted_model_from_any_call_site(monkeypatch, client, hr):
+    """Every place that calls a hosted model, with personal data in its input: nothing personal is in any request."""
+    from types import SimpleNamespace
+
+    from thenewhr import comms, gd, rubric, workflow
+    server, url = _server([])
+    try:
+        _nim_env(monkeypatch, url)
+        monkeypatch.setenv("THENEWHR_LLM_PROVIDER", "nvidia_nim")
+        seen = {}
+
+        def site(name, run):
+            server.calls.clear()
+            server.responses[:] = [(200, {"choices": [{"message": {"content": ANYTHING}}], "usage": {}})] * 6
+            out = run()
+            assert server.calls, f"{name}: no hosted call was made, so nothing was tested"
+            sent = json.dumps([c["body"] for c in server.calls], ensure_ascii=False)
+            assert not [p for p in PII if p in sent], f"{name}: personal data sent: {[p for p in PII if p in sent]}"
+            seen[name] = len(server.calls)
+            return out
+
+        objective = "Hire two backend developers to replace Priya Nair. " + PERSONAL
+        site("supervisor plan", lambda: planner.preview_plan(objective, use_llm=True))
+        campaign = SimpleNamespace(id="c1", job_title="Backend Developer", company_name="Demo Company (synthetic)")
+        for tool in ("plan_question_topics", "generate_topics", "plan_gd_topics", "draft_communication"):
+            ctx = {"objective": objective, "campaign": campaign, "features": {}, "results": {}}
+            site(tool, lambda tool=tool, ctx=ctx: workflow._safe_handler(ctx, {"id": "t", "tool": tool, "agent": "supervisor", "title": "t"}))
+        rubric_def = {"criteria": [{"id": "c", "max_points": 2, "key_points": [
+            {"id": "kp0", "text": "A cache keeps frequently used data close", "keywords": ["frequently used"]}]}]}
+        with llm.redacting_names("Priya Nair"):
+            scored = site("written answer: assessment and verification", lambda: rubric.evaluate(
+                "As my mentor Kavya Raman showed me, a cache holds hot items near the application. " + PERSONAL, rubric_def, use_llm=True))
+            assert seen["written answer: assessment and verification"] == 2
+            # The evidence shown to HR is the candidate's own sentence, with the name the model never saw.
+            assert scored["criteria"][0]["key_points"][0]["evidence"].startswith("As my mentor Kavya Raman showed me")
+            site("reply: classification and second opinion", lambda: comms.classify_reply(
+                "Re: Offer", "Priya Nair here. After talking to Kavya Raman I have chosen to stay with my present employer. " + PERSONAL, use_llm=True))
+            assert seen["reply: classification and second opinion"] == 2
+            hedged = site("reply: hedged decision", lambda: comms.classify_reply(
+                "Re: Offer", "Kavya Raman, I wanted to join, however I must decline and stay with my present employer. " + PERSONAL, use_llm=True))
+            assert hedged["category"] == "offer_decline" and hedged["ambiguous"] is True and seen["reply: hedged decision"] == 2
+        members = [(None, SimpleNamespace(name="Priya Nair")), (None, SimpleNamespace(name="Meena Iyer"))]
+        monkeypatch.setattr(gd, "group_members", lambda db, gid: members)
+        lines = [SimpleNamespace(speaker="Priya Nair", text="I agree with Meena, and Kavya Raman said remote work helps. " + PERSONAL)]
+        fake_db = SimpleNamespace(get=lambda *a: SimpleNamespace(id="g", topic="Remote work"),
+                                  scalars=lambda *a: SimpleNamespace(all=lambda: lines))
+        monkeypatch.setattr(gd, "_add_line", lambda *a, **k: None)
+        fake_db.flush = lambda: None
+        question = site("group discussion follow-up", lambda: gd.follow_up_question(fake_db, SimpleNamespace(id="s", group_id="g", moderator=""), use_llm=True))
+        assert "trade-off" in question
+        site("provider test", lambda: client.post("/api/llm/test", headers=hr["headers"],
+                                                  json={"prompt": "Say hello to Priya Nair. " + PERSONAL, "provider_chain": ["nvidia_nim"]}))
+        assert len(seen) == 10
+        # Health and similar disclosures are not sent at all: the answer goes to a person.
+        server.calls.clear()
+        private = rubric.evaluate("A cache holds hot items near the application. I was diagnosed with epilepsy last year, so I type slowly.",
+                                  rubric_def, use_llm=True)
+        assert not server.calls and "sensitive_personal_information" in private["flags"] and private["needs_human_review"]
+        with pytest.raises(llm.LLMUnavailable):
+            llm.chat([{"role": "user", "content": "I am pregnant and need to move the interview."}], chain=["nvidia_nim"])
+        assert not server.calls
+    finally:
+        server.shutdown()
+
+
+def test_two_different_decisions_in_one_reply_are_never_settled_by_a_model(monkeypatch):
+    from thenewhr import comms
+    monkeypatch.setattr(comms.llm, "chat_json", lambda *a, **k: pytest.fail("no model may be asked"))
+    for body in ("Please withdraw my application. Actually, keep it open, I accept the offer.",
+                 "I decline the offer, though part of me wants to accept the position."):
+        got = comms.classify_reply("Re: Your application", body, use_llm=True)
+        assert got["category"] == "ambiguous" and got["ambiguous"] is True

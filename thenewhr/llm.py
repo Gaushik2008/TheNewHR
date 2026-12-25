@@ -213,12 +213,17 @@ def redacting_names(*names: str):
         _REDACT_NAMES.reset(token)
 
 
-def _redact_messages(messages: list[dict]) -> list[dict]:
-    """Copy of the messages with direct identifiers removed, for providers outside this machine."""
-    from .privacy import redact_for_hosted_model
+def _redact_messages(messages: list[dict]):
+    """Copy of the messages with personal data minimised, for providers outside this machine, and the
+    stand-ins used for names so that the answer can be mapped back locally."""
+    from .privacy import EMAIL_RE, URL_RE, Pseudonyms, redact_for_hosted_model
     names = _REDACT_NAMES.get()
-    return [{**m, "content": redact_for_hosted_model(m["content"], names)} if isinstance(m.get("content"), str) else m
-            for m in messages]
+    pseudonyms = Pseudonyms()
+    text = " ".join(m["content"] for m in messages if isinstance(m.get("content"), str))
+    text = URL_RE.sub(" ", EMAIL_RE.sub(" ", text))  # an address is not evidence that a word is ordinary vocabulary
+    known_words = frozenset(re.findall(r"\b[a-z][a-z'-]+\b", text))
+    return [{**m, "content": redact_for_hosted_model(m["content"], names, pseudonyms, known_words)}
+            if isinstance(m.get("content"), str) else m for m in messages], pseudonyms
 
 
 def _ollama_reachable() -> bool:
@@ -413,7 +418,13 @@ def chat(
     if thinking is not None:
         specs = [replace(s, extra={**s.extra, "chat_template_kwargs": {"enable_thinking": thinking}})
                  if "chat_template_kwargs" in s.extra else s for s in specs]
-    hosted_messages = _redact_messages(messages)
+    hosted_messages, pseudonyms = _redact_messages(messages)
+    from .privacy import contains_sensitive
+    if any(m.get("role") != "system" and isinstance(m.get("content"), str) and contains_sensitive(m["content"]) for m in messages):
+        # Health, belief and similar disclosures cannot be redacted reliably: such text stays on this machine.
+        specs = [s for s in specs if s.kind == "ollama"]
+        if not specs:
+            raise LLMUnavailable("Sensitive personal information is not sent to a hosted model; a person reads this.")
     if not specs:
         raise LLMUnavailable("No LLM provider is configured.")
     temperature = settings.llm_temperature if temperature is None else temperature
@@ -431,6 +442,8 @@ def chat(
                     spec, messages if spec.kind == "ollama" else hosted_messages, tools=tools, temperature=temperature,
                     max_tokens=max_tokens, timeout=timeout,
                 )
+                if spec.kind != "ollama":
+                    result.text = pseudonyms.restore(result.text)
                 result.attempts = attempt_no
                 result.fallback_used = position > 0
                 result.errors = list(errors)
