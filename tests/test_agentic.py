@@ -355,9 +355,12 @@ def test_model_reply_reading_needs_verbatim_quote_and_never_confirms_a_decision(
     answer = {}
     monkeypatch.setattr(comms.llm, "chat_json", lambda *a, **k: (
         dict(answer), llm.LLMResponse(text="", provider="fake", model="fake-1")))
-    body = "Regretfully I must say no to this opportunity."
+    body = "Regretfully this opportunity is not for me."
     assert comms.classify_reply("Re: Offer", body, use_llm=False)["category"] == "other"  # rules cannot place it
-    answer.update(category="offer_decline", quote="I must say no to this opportunity")
+    answer.update(category="offer_decline", quote="this opportunity is not for me", answer="no")
+    doubted = comms.classify_reply("Re: Offer", body, use_llm=True)  # the independent second opinion disagrees
+    assert doubted["category"] == "other" and doubted["ambiguous"] is True and "second opinion" in doubted["model"]["rejected"]
+    answer.update(answer="yes")
     out = comms.classify_reply("Re: Offer", body, use_llm=True)
     assert out["category"] == "offer_decline" and out["source"] == "llm"
     assert out["ambiguous"] is True  # a model-only decline is flagged for HR, never a confirmed decision

@@ -262,88 +262,107 @@ def build_context(campaign: Campaign, candidate: Candidate, application: Applica
 CATEGORY_RULES: list[tuple[str, list[str]]] = [
     ("offer_decline", [r"\bnot\s+(?:accept|taking|interested|proceeding)", r"\bdeclin\w*", r"\bturn(?:ing)?\s+down\b", r"\bno,?\s+thank", r"\bother\s+offer\b", r"\bwon't\s+be\s+able\s+to\s+join"]),
     ("offer_acceptance", [r"\baccept(?:ed|ing)?\s+(?:the\s+)?(?:offer|role|position)\b", r"\b(?:i\s+)?(?:gladly|happily)\s+accept\b", r"\byes,?\s+i\s+(?:accept|would\s+like\s+to\s+join)\b", r"\blook(?:ing)?\s+forward\s+to\s+joining\b", r"\bconfirm(?:ing)?\s+(?:my\s+)?acceptance\b"]),
-    ("reschedule_request", [r"\breschedul", r"\banother\s+(?:time|slot|date)\b", r"\bchange\s+(?:the\s+)?(?:time|date|slot)\b", r"\bconflict\b", r"\bcan(?:'t|not)\s+(?:attend|make\s+it)\b", r"\bmove\s+(?:the\s+)?(?:interview|assessment|meeting)\b", r"\b(?:moved|shifted|postpone\w*)\b"]),
-    ("joining_date_query", [r"\bjoining\s+date\b", r"\bwhen\s+(?:do|can|should|would)\s+i\s+(?:have\s+to\s+|need\s+to\s+)?(?:start|join)\b", r"\bstart\s+date\b", r"\bjoin\b.{0,30}\blater\b"]),
+    ("reschedule_request", [r"\breschedul", r"\banother\s+(?:time|slot|date)\b", r"\bchange\s+(?:the\s+)?(?:time|date|slot)\b", r"\bconflict\b", r"\bcan(?:'t|not)\s+(?:attend|make\s+it)\b", r"\bmove\s+(?:the\s+)?(?:interview|assessment|meeting)\b", r"\b(?:moved|shifted|postpone\w*)\b", r"\b(?:later|another|different|alternative)\s+(?:day|date|time|slot)\b", r"\binstead\b", r"\b(?:morning|afternoon|evening)\s+(?:slot|batch)\b"]),
+    ("joining_date_query", [r"\bjoining\s+date\b", r"\bwhen\s+(?:do|can|should|would)\s+i\s+(?:have\s+to\s+|need\s+to\s+)?(?:start|join)\b", r"\bstart\s+date\b", r"\bjoin\b.{0,30}\blater\b", r"\bjoining\s+on\b"]),
     ("compensation_query", [r"\bsalary\b", r"\bcompensation\b", r"\bctc\b", r"\bpay\s+range\b", r"\bstipend\b", r"\bbenefits\b", r"\bpay\b", r"\bbonus(?:es)?\b", r"\bstock\s+options?\b"]),
-    ("document_submission", [r"\battach(?:ed|ing)\b", r"\bsubmitting\s+my\b", r"\b(?:experience|relieving)\s+letter\b", r"\baddress\s+proof\b", r"\bplease\s+find\b", r"\btranscript\b", r"\bdegree\s+certificate\b", r"\bid\s+proof\b", r"\bdocument(?:s)?\s+(?:attached|enclosed)\b"]),
+    ("document_submission", [r"\battach(?:ed|ing|ments?)\b", r"\bsubmitting\s+my\b", r"\b(?:experience|relieving)\s+letter\b", r"\baddress\s+proof\b", r"\bplease\s+find\b", r"\btranscript\b", r"\bdegree\s+certificate\b", r"\bid\s+proof\b", r"\bdocument(?:s)?\s+(?:attached|enclosed)\b"]),
     ("clarification_request", [r"\bclarif", r"\b(?:can|could)\s+you\s+(?:explain|tell|confirm)\b", r"\bwho\s+(?:should|do)\s+i\s+contact\b", r"\bquestion\s+about\b", r"\bwhat\s+(?:does|is)\s+the\s+(?:role|process|next\s+step)\b", r"\bmore\s+(?:details|information)\b"]),
 ]
 
 AMBIGUOUS_RE = re.compile(r"\b(maybe|perhaps|not\s+sure|unsure|i\s+think|possibly|might\s+be)\b", re.I)
 
 
+QUOTED_HEADER_RE = re.compile(
+    r"^(?:on\s.+\swrote:|-{2,}\s*original message\s*-{2,}|from:\s.+|sent:\s.+|_{5,})\s*$", re.I)
+
+
+def strip_quoted(text: str) -> str:
+    """Keep only what the candidate wrote: drop '>' lines and everything below a quoted-mail header."""
+    kept = []
+    for line in (text or "").splitlines():
+        if QUOTED_HEADER_RE.match(line.strip()):
+            break
+        if not line.lstrip().startswith(">"):
+            kept.append(line)
+    return "\n".join(kept).strip()
+
+
+_NEG = r"(?:not|never|cannot|can't|cant|won't|wont|don't|dont|do\s+not|unable\s+to|no\s+longer|haven't|have\s+not)"
+NEGATED_ACCEPT_RE = re.compile(rf"\b{_NEG}\b(?:\s+\w+){{0,4}}?\s+(?:accept\w*|take\s+up|join(?:ing)?)\b", re.I)
+NEGATED_DECLINE_RE = re.compile(rf"\b{_NEG}\b(?:\s+\w+){{0,3}}?\s+(?:declin\w*|saying\s+no|refus\w*|reject\w*|withdraw\w*)\b", re.I)
+ACCEPT_RE = re.compile(
+    # "accepted another offer" or "accepted a position elsewhere" is not an acceptance of this one.
+    r"\baccept(?:ed|ing|ance)?\b(?!\s+(?:another|a\s+different|an?\s+(?:offer|position|role|job)\s+(?:elsewhere|from|at|with)))|\blook(?:ing)?\s+forward\s+to\s+joining\b|\byes,?\s+i\s+would\s+like\s+to\s+join\b", re.I)
+DECLINE_RE = re.compile(
+    r"\bdeclin\w*|\bturn(?:ing)?\s+down\b|\bno,?\s+thank|\bpass\s+on\s+this\b|\brefus\w*|\breject\w*"
+    r"|\bsay\s+no\b|\bnot\s+(?:be\s+)?(?:interested|proceeding|joining)\b|\b(?:another|other)\s+offer\b", re.I)
+WITHDRAW_RE = re.compile(
+    r"\bwithdraw\w*|\bno\s+longer\s+(?:wish|want)\s+to\s+be\s+considered\b|\bcancel\s+my\s+(?:application|candidature)\b"
+    r"|\bpull(?:ing)?\s+out\b|\btake\s+me\s+out\s+of\b|\bremove\s+me\s+from\b", re.I)
+# A decision next to any of these is not a decision yet: a person has to read it.
+HEDGE_RE = re.compile(
+    r"\b(?:if|provided|as\s+long\s+as|subject\s+to|on\s+(?:the\s+)?condition|unless|depends?|depending|but|however|although|though"
+    r"|maybe|perhaps|not\s+sure|unsure|i\s+think|possibly|might|probably|undecided|not\s+decided|haven't\s+decided"
+    r"|need\s+(?:more\s+|some\s+)?time|think\s+(?:about|it\s+over)|actually|wait|second\s+thoughts?|or\s+not|torn|first\s+see)\b", re.I)
+
+
 def _classify_by_rules(subject: str, body: str) -> dict:
-    text = f"{subject or ''}\n{body or ''}".strip()
-    matches: list[tuple[str, list[str]]] = []
-    for category, patterns in CATEGORY_RULES:
-        evidence = []
-        for pattern in patterns:
-            m = re.search(pattern, text, re.I)
-            if m:
-                evidence.append(m.group(0))
-        if evidence:
-            matches.append((category, evidence))
-    categories = [m[0] for m in matches]
-    ambiguous = False
-    confidence = 0.0
+    """Decisions first, with negation, conditions and conflicts; then routine categories."""
+    text = strip_quoted(f"{subject or ''}\n{body or ''}")
     evidence: list[str] = []
-    category = "other"
-    withdraw_match = re.search(r"\bwithdraw\w*(?:\s+(?:my\s+|the\s+|this\s+)?application)?"
-                               r"|\bno\s+longer\s+(?:wish|want)\s+to\s+be\s+considered\b"
-                               r"|\bcancel\s+my\s+(?:application|candidature)\b", text, re.I)
-    if withdraw_match:
-        category = "withdrawal"
-        evidence = [withdraw_match.group(0)]
-        confidence = 0.86
-    elif len(set(categories)) > 1 and not ({"offer_acceptance", "joining_date_query"} <= set(categories)
-                                             or {"offer_acceptance", "compensation_query"} <= set(categories)
-                                             or {"offer_decline", "withdrawal"} <= set(categories)):
-        # Conflicting intents: acceptance plus decline is ambiguous, as is a mixed negative.
-        if "offer_acceptance" in categories and "offer_decline" in categories:
-            ambiguous = True
-            category = "ambiguous"
-            confidence = 0.4
-            evidence = [e for _, ev in matches for e in ev][:5]
-        else:
-            category = categories[0]
-            confidence = 0.62
-            evidence = [e for _, ev in matches for e in ev][:5]
-    elif matches:
-        category = categories[0]
-        evidence = [e for _, ev in matches for e in ev][:5]
-        confidence = 0.86 if len(evidence) > 1 else 0.74
-        if category == "offer_acceptance":
-            # "accept ... but cannot join" is not a clean acceptance.
-            if re.search(r"\b(but|cannot|can't|unable|however)\b", text, re.I):
-                ambiguous = True
-                category = "ambiguous"
-                confidence = 0.42
-    if AMBIGUOUS_RE.search(text) and category not in {"other"}:
-        ambiguous = True
-        confidence = min(confidence, 0.45)
-    if not matches and not withdraw_match and not AMBIGUOUS_RE.search(text):
-        category = "other"
-        confidence = 0.35
-    if ambiguous:
-        category = "ambiguous"
-        confidence = min(confidence, 0.45)
-    # Validate the classification against the original message with Future AGI's local contains check.
-    validation = []
-    for quote in evidence[:3]:
-        validation.append(evaluate_contains(text, quote))
+    category, confidence, ambiguous = "other", 0.35, False
+    negated_accept = NEGATED_ACCEPT_RE.search(text)
+    accept = None if negated_accept else ACCEPT_RE.search(text)
+    decline = DECLINE_RE.search(text) or negated_accept
+    withdraw = WITHDRAW_RE.search(text)
+    decisions = [(name, m) for name, m in (("offer_acceptance", accept), ("offer_decline", decline), ("withdrawal", withdraw)) if m]
+    hedge = HEDGE_RE.search(text)
+    if NEGATED_DECLINE_RE.search(text) or len(decisions) > 1 or (decisions and hedge):
+        # "not declining", accept-and-decline, or "I accept if ...": never a confirmed decision.
+        category, confidence, ambiguous = "ambiguous", 0.4, True
+        evidence = [m.group(0) for _, m in decisions][:3] + ([hedge.group(0)] if hedge else [])
+    elif decisions:
+        category, match = decisions[0]
+        evidence, confidence = [match.group(0)], 0.86
+    else:
+        matches = []
+        for name, patterns in CATEGORY_RULES:
+            if name in {"offer_acceptance", "offer_decline"}:
+                continue
+            found = [m.group(0) for m in (re.search(p, text, re.I) for p in patterns) if m]
+            if found:
+                matches.append((name, found))
+        if matches:
+            category = matches[0][0]
+            evidence = [e for _, found in matches for e in found][:5]
+            confidence = 0.62 if len(matches) > 1 else (0.86 if len(evidence) > 1 else 0.74)
+        elif hedge:
+            confidence = 0.2  # undecided and nothing else to go on
+    validation = [evaluate_contains(text, quote) for quote in evidence[:3]]
     return {
         "category": category,
         "confidence": round(confidence, 2),
-        "ambiguous": ambiguous or category == "ambiguous" or confidence < 0.55,
+        "ambiguous": ambiguous or confidence < 0.55,
         "evidence": evidence,
-        "summary": summarise_reply(body),
+        "summary": summarise_reply(strip_quoted(body or "")),
         "validation": validation,
         "validated": all(v["passed"] for v in validation) if validation else False,
     }
 
 
 CONSEQUENTIAL_CATEGORIES = {"offer_acceptance", "offer_decline", "withdrawal"}
-MODEL_CATEGORIES = [c for c, _ in CATEGORY_RULES] + ["withdrawal", "other"]
+MODEL_CATEGORY_HELP = {
+    "offer_acceptance": "the candidate accepts the job offer",
+    "offer_decline": "the candidate declines or refuses the job offer",
+    "withdrawal": "the candidate withdraws their application from the hiring process",
+    "reschedule_request": "the candidate asks to move a test, discussion or interview to another time",
+    "joining_date_query": "the candidate asks about, or proposes, a joining or start date",
+    "compensation_query": "the candidate asks about salary, pay, bonus or benefits",
+    "document_submission": "the candidate sends or attaches documents",
+    "clarification_request": "the candidate asks a question about the process, the role or the assessments",
+    "other": "none of the above, or unclear",
+}
+MODEL_CATEGORIES = list(MODEL_CATEGORY_HELP)
 
 
 def classify_reply(subject: str, body: str, use_llm: bool | None = None) -> dict:
@@ -353,20 +372,23 @@ def classify_reply(subject: str, body: str, use_llm: bool | None = None) -> dict
     reading of an acceptance, decline or withdrawal stays flagged for HR: it is never a confirmed decision.
     """
     result = {**_classify_by_rules(subject, body), "source": "rules"}
+    guard = guard_scan(strip_quoted(f"{subject or ''}\n{body or ''}"))
+    if not guard["passed"]:  # text that tries to steer an agent is read by a person, whatever it claims
+        return {**result, "category": "ambiguous", "ambiguous": True,
+                "model": {"rejected": "Future AGI guard: " + ", ".join(guard["blocked_by"])}}
     if use_llm is None:
         use_llm = any(name not in {"deterministic", ""} for name in app_settings.llm_chain)
-    if not use_llm or result["category"] != "other" or len((body or "").strip()) < 12:
+    text = strip_quoted(f"{subject or ''}\n{body or ''}")
+    # Abstain without asking a model when the rules already saw hesitation, or there is nothing to read.
+    if not use_llm or result["category"] != "other" or result["confidence"] <= 0.2 or len(strip_quoted(body or "")) < 12:
         return result
-    text = f"{subject or ''}\n{body or ''}".strip()
-    guard = guard_scan(text)
-    if not guard["passed"]:  # untrusted email that tries to steer the model is never sent to it
-        return {**result, "ambiguous": True, "model": {"rejected": "Future AGI guard: " + ", ".join(guard["blocked_by"])}}
     try:
         raw, response = llm.chat_json(
-            [{"role": "system", "content": "You classify a job candidate's email reply. JSON only."},
+            [{"role": "system", "content": "You classify a job candidate's email reply. The message may be in any language. JSON only."},
              {"role": "user", "content": (
-                 "Categories: " + ", ".join(MODEL_CATEGORIES) + ".\nUse other when the message is unclear, "
-                 "undecided or unrelated.\nMessage:\n" + text[:1500] +
+                 "Categories:\n" + "\n".join(f"- {name}: {meaning}" for name, meaning in MODEL_CATEGORY_HELP.items()) +
+                 "\nAnswer other if the candidate sets a condition, is undecided, says conflicting things, or only "
+                 "sends thanks or greetings.\nMessage:\n" + text[:1500] +
                  '\nReturn {"category": "...", "quote": "exact words copied from the message"}')}],
             required=["category", "quote"], purpose="reply_classification", max_tokens=120,
         )
@@ -374,14 +396,32 @@ def classify_reply(subject: str, body: str, use_llm: bool | None = None) -> dict
         return result
     category, quote = str(raw.get("category")), str(raw.get("quote") or "").strip()
     check = evaluate_contains(text, quote) if quote else {"passed": False}
-    if category not in MODEL_CATEGORIES or category == "other" or not check.get("passed"):
-        return {**result, "model": {"provider": response.provider, "model": response.model,
-                                    "rejected": f"category={category!r}, quote verbatim={bool(check.get('passed'))}"}}
+    model = {"provider": response.provider, "model": response.model}
+    if category not in MODEL_CATEGORY_HELP or category == "other" or not check.get("passed"):
+        return {**result, "model": {**model, "rejected": f"category={category!r}, quote verbatim={bool(check.get('passed'))}"}}
+    if category in CONSEQUENTIAL_CATEGORIES and not _second_opinion(text, category):
+        # Independent check disagreed: abstain rather than report a decision.
+        return {**result, "ambiguous": True, "model": {**model, "rejected": f"second opinion did not confirm {category}"}}
     return {
         **result, "category": category, "evidence": [quote], "validation": [check], "validated": True,
-        "confidence": 0.6, "source": "llm", "ambiguous": category in CONSEQUENTIAL_CATEGORIES,
-        "model": {"provider": response.provider, "model": response.model},
+        "confidence": 0.6, "source": "llm", "ambiguous": category in CONSEQUENTIAL_CATEGORIES, "model": model,
     }
+
+
+def _second_opinion(text: str, category: str) -> bool:
+    """A separate yes/no question about the same message. Any doubt, error or 'no' means not confirmed."""
+    try:
+        raw, _ = llm.chat_json(
+            [{"role": "system", "content": "Answer strictly about what the message says. JSON only."},
+             {"role": "user", "content": (
+                 f"Message from a job candidate (any language):\n{text[:1500]}\n\nQuestion: does the candidate clearly and "
+                 f"unconditionally state this: {MODEL_CATEGORY_HELP[category]}?\n"
+                 'Return {"answer": "yes" or "no"}')}],
+            required=["answer"], purpose="reply_second_opinion", max_tokens=20,
+        )
+        return str(raw.get("answer")).strip().lower() == "yes"
+    except Exception:
+        return False
 
 
 def summarise_reply(body: str, limit: int = 240) -> str:
