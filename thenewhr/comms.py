@@ -6,6 +6,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import llm
 from .config import settings as app_settings
 from .evaluation import evaluate_contains, record_evaluation
 from .models import (
@@ -259,19 +260,19 @@ def build_context(campaign: Campaign, candidate: Candidate, application: Applica
 # ---------------------------------------------------------------------------
 
 CATEGORY_RULES: list[tuple[str, list[str]]] = [
-    ("offer_decline", [r"\bnot\s+(?:accept|taking|interested|proceeding)", r"\bdecline\b", r"\bno,?\s+thank", r"\bother\s+offer\b", r"\bwon't\s+be\s+able\s+to\s+join"]),
+    ("offer_decline", [r"\bnot\s+(?:accept|taking|interested|proceeding)", r"\bdeclin\w*", r"\bturn(?:ing)?\s+down\b", r"\bno,?\s+thank", r"\bother\s+offer\b", r"\bwon't\s+be\s+able\s+to\s+join"]),
     ("offer_acceptance", [r"\baccept(?:ed|ing)?\s+(?:the\s+)?(?:offer|role|position)\b", r"\b(?:i\s+)?(?:gladly|happily)\s+accept\b", r"\byes,?\s+i\s+(?:accept|would\s+like\s+to\s+join)\b", r"\blook(?:ing)?\s+forward\s+to\s+joining\b", r"\bconfirm(?:ing)?\s+(?:my\s+)?acceptance\b"]),
-    ("reschedule_request", [r"\breschedul", r"\banother\s+(?:time|slot|date)\b", r"\bchange\s+(?:the\s+)?(?:time|date|slot)\b", r"\bconflict\b", r"\bcan(?:'t|not)\s+(?:attend|make\s+it)\b", r"\bmove\s+(?:the\s+)?(?:interview|assessment|meeting)\b"]),
-    ("joining_date_query", [r"\bjoining\s+date\b", r"\bwhen\s+(?:do\s+i|can\s+i|should\s+i)\s+(?:start|join)\b", r"\bstart\s+date\b"]),
-    ("compensation_query", [r"\bsalary\b", r"\bcompensation\b", r"\bctc\b", r"\bpay\s+range\b", r"\bstipend\b", r"\bbenefits\b"]),
-    ("document_submission", [r"\battached\b", r"\bplease\s+find\b", r"\btranscript\b", r"\bdegree\s+certificate\b", r"\bid\s+proof\b", r"\bdocument(?:s)?\s+(?:attached|enclosed)\b"]),
-    ("clarification_request", [r"\bclarif", r"\bcould\s+you\s+(?:explain|tell)\b", r"\bquestion\s+about\b", r"\bwhat\s+(?:does|is)\s+the\s+(?:role|process|next\s+step)\b", r"\bmore\s+(?:details|information)\b"]),
+    ("reschedule_request", [r"\breschedul", r"\banother\s+(?:time|slot|date)\b", r"\bchange\s+(?:the\s+)?(?:time|date|slot)\b", r"\bconflict\b", r"\bcan(?:'t|not)\s+(?:attend|make\s+it)\b", r"\bmove\s+(?:the\s+)?(?:interview|assessment|meeting)\b", r"\b(?:moved|shifted|postpone\w*)\b"]),
+    ("joining_date_query", [r"\bjoining\s+date\b", r"\bwhen\s+(?:do|can|should|would)\s+i\s+(?:have\s+to\s+|need\s+to\s+)?(?:start|join)\b", r"\bstart\s+date\b", r"\bjoin\b.{0,30}\blater\b"]),
+    ("compensation_query", [r"\bsalary\b", r"\bcompensation\b", r"\bctc\b", r"\bpay\s+range\b", r"\bstipend\b", r"\bbenefits\b", r"\bpay\b", r"\bbonus(?:es)?\b", r"\bstock\s+options?\b"]),
+    ("document_submission", [r"\battach(?:ed|ing)\b", r"\bsubmitting\s+my\b", r"\b(?:experience|relieving)\s+letter\b", r"\baddress\s+proof\b", r"\bplease\s+find\b", r"\btranscript\b", r"\bdegree\s+certificate\b", r"\bid\s+proof\b", r"\bdocument(?:s)?\s+(?:attached|enclosed)\b"]),
+    ("clarification_request", [r"\bclarif", r"\b(?:can|could)\s+you\s+(?:explain|tell|confirm)\b", r"\bwho\s+(?:should|do)\s+i\s+contact\b", r"\bquestion\s+about\b", r"\bwhat\s+(?:does|is)\s+the\s+(?:role|process|next\s+step)\b", r"\bmore\s+(?:details|information)\b"]),
 ]
 
 AMBIGUOUS_RE = re.compile(r"\b(maybe|perhaps|not\s+sure|unsure|i\s+think|possibly|might\s+be)\b", re.I)
 
 
-def classify_reply(subject: str, body: str) -> dict:
+def _classify_by_rules(subject: str, body: str) -> dict:
     text = f"{subject or ''}\n{body or ''}".strip()
     matches: list[tuple[str, list[str]]] = []
     for category, patterns in CATEGORY_RULES:
@@ -287,7 +288,9 @@ def classify_reply(subject: str, body: str) -> dict:
     confidence = 0.0
     evidence: list[str] = []
     category = "other"
-    withdraw_match = re.search(r"\bwithdraw\w*(?:\s+(?:my\s+|the\s+|this\s+)?application)?", text, re.I)
+    withdraw_match = re.search(r"\bwithdraw\w*(?:\s+(?:my\s+|the\s+|this\s+)?application)?"
+                               r"|\bno\s+longer\s+(?:wish|want)\s+to\s+be\s+considered\b"
+                               r"|\bcancel\s+my\s+(?:application|candidature)\b", text, re.I)
     if withdraw_match:
         category = "withdrawal"
         evidence = [withdraw_match.group(0)]
@@ -336,6 +339,45 @@ def classify_reply(subject: str, body: str) -> dict:
         "summary": summarise_reply(body),
         "validation": validation,
         "validated": all(v["passed"] for v in validation) if validation else False,
+    }
+
+
+CONSEQUENTIAL_CATEGORIES = {"offer_acceptance", "offer_decline", "withdrawal"}
+MODEL_CATEGORIES = [c for c, _ in CATEGORY_RULES] + ["withdrawal", "other"]
+
+
+def classify_reply(subject: str, body: str, use_llm: bool | None = None) -> dict:
+    """Rules first; when they cannot place a reply, a configured model reads it.
+
+    The model must return an allowed category and a verbatim quote from the message. A model-only
+    reading of an acceptance, decline or withdrawal stays flagged for HR: it is never a confirmed decision.
+    """
+    result = {**_classify_by_rules(subject, body), "source": "rules"}
+    if use_llm is None:
+        use_llm = any(name not in {"deterministic", ""} for name in app_settings.llm_chain)
+    if not use_llm or result["category"] != "other" or len((body or "").strip()) < 12:
+        return result
+    text = f"{subject or ''}\n{body or ''}".strip()
+    try:
+        raw, response = llm.chat_json(
+            [{"role": "system", "content": "You classify a job candidate's email reply. JSON only."},
+             {"role": "user", "content": (
+                 "Categories: " + ", ".join(MODEL_CATEGORIES) + ".\nUse other when the message is unclear, "
+                 "undecided or unrelated.\nMessage:\n" + text[:1500] +
+                 '\nReturn {"category": "...", "quote": "exact words copied from the message"}')}],
+            required=["category", "quote"], purpose="reply_classification", max_tokens=120,
+        )
+    except Exception:  # no provider answered: the rule result stands
+        return result
+    category, quote = str(raw.get("category")), str(raw.get("quote") or "").strip()
+    check = evaluate_contains(text, quote) if quote else {"passed": False}
+    if category not in MODEL_CATEGORIES or category == "other" or not check.get("passed"):
+        return {**result, "model": {"provider": response.provider, "model": response.model,
+                                    "rejected": f"category={category!r}, quote verbatim={bool(check.get('passed'))}"}}
+    return {
+        **result, "category": category, "evidence": [quote], "validation": [check], "validated": True,
+        "confidence": 0.6, "source": "llm", "ambiguous": category in CONSEQUENTIAL_CATEGORIES,
+        "model": {"provider": response.provider, "model": response.model},
     }
 
 

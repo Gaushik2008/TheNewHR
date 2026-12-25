@@ -1,59 +1,214 @@
 {
-  "generated_at": "2026-12-25T00:22:49Z",
-  "datasets": {
-    "arithmetic": {
-      "cases": 3,
-      "passed": 3,
-      "details": [
+  "generated_at": "2026-12-25T04:48:35Z",
+  "dataset_version": "2026-12-25.1",
+  "commit": "307bc2a",
+  "model_provider": "ollama:qwen3.5:4b",
+  "evidence": {
+    "dev": {
+      "cases": 100,
+      "tp": 39,
+      "fp": 0,
+      "fn": 1,
+      "tn": 60,
+      "precision": 1.0,
+      "recall": 0.975,
+      "citation_integrity": "39/39",
+      "failures": [
         {
-          "id": "arith_001",
-          "passed": true,
-          "value": 408
-        },
-        {
-          "id": "arith_002",
-          "passed": true,
-          "value": 12.0
-        },
-        {
-          "id": "arith_003",
-          "passed": true,
-          "value": 51
+          "id": "ev_182",
+          "kind": "positive_verb",
+          "skill": "Go",
+          "status": "ambiguous_evidence"
         }
       ]
     },
-    "screening": {
-      "cases": 2,
-      "passed": 2,
-      "details": [
+    "heldout": {
+      "cases": 100,
+      "tp": 38,
+      "fp": 0,
+      "fn": 2,
+      "tn": 60,
+      "precision": 1.0,
+      "recall": 0.95,
+      "citation_integrity": "38/38",
+      "failures": [
         {
-          "id": "screen_001",
-          "passed": true
+          "id": "ev_181",
+          "kind": "positive_skills_line",
+          "skill": "Go",
+          "status": "ambiguous_evidence"
         },
         {
-          "id": "screen_002",
-          "passed": true
-        }
-      ]
-    },
-    "exam_scoring": {
-      "cases": 3,
-      "passed": 3,
-      "details": [
-        {
-          "id": "exam_001",
-          "passed": true
-        },
-        {
-          "id": "exam_002",
-          "passed": true
-        },
-        {
-          "id": "exam_003",
-          "passed": true
+          "id": "ev_183",
+          "kind": "positive_among_filler",
+          "skill": "Go",
+          "status": "ambiguous_evidence"
         }
       ]
     }
   },
-  "runtime_seconds": 2.4e-05
+  "replies": {
+    "dev": {
+      "cases": 50,
+      "correct": 50,
+      "accuracy": 1.0,
+      "unclear_read_as_decision": 0,
+      "per_category": {
+        "offer_acceptance": "5/5",
+        "offer_decline": "5/5",
+        "clarification_request": "5/5",
+        "joining_date_query": "5/5",
+        "compensation_query": "5/5",
+        "reschedule_request": "5/5",
+        "document_submission": "5/5",
+        "withdrawal": "5/5",
+        "ambiguous": "5/5",
+        "other": "5/5"
+      },
+      "failures": []
+    },
+    "heldout": {
+      "cases": 50,
+      "correct": 32,
+      "accuracy": 0.64,
+      "unclear_read_as_decision": 0,
+      "per_category": {
+        "offer_acceptance": "5/5",
+        "offer_decline": "3/5",
+        "clarification_request": "2/5",
+        "joining_date_query": "2/5",
+        "compensation_query": "5/5",
+        "reschedule_request": "2/5",
+        "document_submission": "2/5",
+        "withdrawal": "1/5",
+        "ambiguous": "5/5",
+        "other": "5/5"
+      },
+      "failures": [
+        {
+          "id": "re_011",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_019",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_023",
+          "expected": "clarification_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_025",
+          "expected": "clarification_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_027",
+          "expected": "clarification_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_035",
+          "expected": "joining_date_query",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_037",
+          "expected": "joining_date_query",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_039",
+          "expected": "joining_date_query",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_055",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_057",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_059",
+          "expected": "reschedule_request",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_063",
+          "expected": "document_submission",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_067",
+          "expected": "document_submission",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_069",
+          "expected": "document_submission",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_073",
+          "expected": "withdrawal",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_075",
+          "expected": "withdrawal",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_077",
+          "expected": "withdrawal",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_079",
+          "expected": "withdrawal",
+          "predicted": "unclear_or_other"
+        }
+      ]
+    }
+  },
+  "replies_with_model": {
+    "heldout": {
+      "cases": 50,
+      "correct": 48,
+      "accuracy": 0.96,
+      "unclear_read_as_decision": 0,
+      "per_category": {
+        "offer_acceptance": "5/5",
+        "offer_decline": "4/5",
+        "clarification_request": "5/5",
+        "joining_date_query": "5/5",
+        "compensation_query": "5/5",
+        "reschedule_request": "5/5",
+        "document_submission": "5/5",
+        "withdrawal": "5/5",
+        "ambiguous": "4/5",
+        "other": "5/5"
+      },
+      "failures": [
+        {
+          "id": "re_011",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other"
+        },
+        {
+          "id": "re_087",
+          "expected": "ambiguous",
+          "predicted": "offer_decline"
+        }
+      ]
+    }
+  },
+  "runtime_seconds": 152.096
 }

@@ -1,0 +1,100 @@
+{"id": "re_000", "split": "dev", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "I am happy to accept the offer."}
+{"id": "re_001", "split": "heldout", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Yes, I accept the position and look forward to starting."}
+{"id": "re_002", "split": "dev", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Thank you, I gladly accept."}
+{"id": "re_003", "split": "heldout", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "I accept the role. Please send the next steps."}
+{"id": "re_004", "split": "dev", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Confirming that I accept the offer for the developer role."}
+{"id": "re_005", "split": "heldout", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "I would like to accept the offer."}
+{"id": "re_006", "split": "dev", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Pleased to say I accept the position."}
+{"id": "re_007", "split": "heldout", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Yes, I accept. Thanks to the whole team."}
+{"id": "re_008", "split": "dev", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "I am accepting the offer as discussed."}
+{"id": "re_009", "split": "heldout", "expected": "offer_acceptance", "subject": "Re: Your application", "body": "Count me in, I accept the offer."}
+{"id": "re_010", "split": "dev", "expected": "offer_decline", "subject": "Re: Your application", "body": "I have to decline the offer."}
+{"id": "re_011", "split": "heldout", "expected": "offer_decline", "subject": "Re: Your application", "body": "Thank you, but I am not accepting the position."}
+{"id": "re_012", "split": "dev", "expected": "offer_decline", "subject": "Re: Your application", "body": "I have taken another offer, so I must decline."}
+{"id": "re_013", "split": "heldout", "expected": "offer_decline", "subject": "Re: Your application", "body": "No, thank you. I will not be proceeding."}
+{"id": "re_014", "split": "dev", "expected": "offer_decline", "subject": "Re: Your application", "body": "Regretfully I decline."}
+{"id": "re_015", "split": "heldout", "expected": "offer_decline", "subject": "Re: Your application", "body": "I won't be able to join the company."}
+{"id": "re_016", "split": "dev", "expected": "offer_decline", "subject": "Re: Your application", "body": "After some thought I am declining the role."}
+{"id": "re_017", "split": "heldout", "expected": "offer_decline", "subject": "Re: Your application", "body": "I am not interested in proceeding further."}
+{"id": "re_018", "split": "dev", "expected": "offer_decline", "subject": "Re: Your application", "body": "I must turn down the offer."}
+{"id": "re_019", "split": "heldout", "expected": "offer_decline", "subject": "Re: Your application", "body": "Unfortunately I cannot take up this position."}
+{"id": "re_020", "split": "dev", "expected": "clarification_request", "subject": "Re: Your application", "body": "Could you clarify what the technical round covers?"}
+{"id": "re_021", "split": "heldout", "expected": "clarification_request", "subject": "Re: Your application", "body": "I have a question about the assessment format."}
+{"id": "re_022", "split": "dev", "expected": "clarification_request", "subject": "Re: Your application", "body": "Can you explain how the group discussion is evaluated?"}
+{"id": "re_023", "split": "heldout", "expected": "clarification_request", "subject": "Re: Your application", "body": "What does the coding test include?"}
+{"id": "re_024", "split": "dev", "expected": "clarification_request", "subject": "Re: Your application", "body": "Please clarify whether the exam is open book."}
+{"id": "re_025", "split": "heldout", "expected": "clarification_request", "subject": "Re: Your application", "body": "I did not understand the instructions for the test."}
+{"id": "re_026", "split": "dev", "expected": "clarification_request", "subject": "Re: Your application", "body": "Could you tell me which topics to prepare?"}
+{"id": "re_027", "split": "heldout", "expected": "clarification_request", "subject": "Re: Your application", "body": "Is the role remote or on site?"}
+{"id": "re_028", "split": "dev", "expected": "clarification_request", "subject": "Re: Your application", "body": "Who should I contact about the portal login?"}
+{"id": "re_029", "split": "heldout", "expected": "clarification_request", "subject": "Re: Your application", "body": "Can you confirm how many rounds there are?"}
+{"id": "re_030", "split": "dev", "expected": "joining_date_query", "subject": "Re: Your application", "body": "When would my joining date be?"}
+{"id": "re_031", "split": "heldout", "expected": "joining_date_query", "subject": "Re: Your application", "body": "What is the expected start date?"}
+{"id": "re_032", "split": "dev", "expected": "joining_date_query", "subject": "Re: Your application", "body": "Can I join a month later than planned?"}
+{"id": "re_033", "split": "heldout", "expected": "joining_date_query", "subject": "Re: Your application", "body": "Is the joining date flexible?"}
+{"id": "re_034", "split": "dev", "expected": "joining_date_query", "subject": "Re: Your application", "body": "Could my start date move to March?"}
+{"id": "re_035", "split": "heldout", "expected": "joining_date_query", "subject": "Re: Your application", "body": "On which date am I expected to join?"}
+{"id": "re_036", "split": "dev", "expected": "joining_date_query", "subject": "Re: Your application", "body": "I need to serve notice. When do I have to start?"}
+{"id": "re_037", "split": "heldout", "expected": "joining_date_query", "subject": "Re: Your application", "body": "Please confirm the date of joining."}
+{"id": "re_038", "split": "dev", "expected": "joining_date_query", "subject": "Re: Your application", "body": "Would a joining date of 1 February work?"}
+{"id": "re_039", "split": "heldout", "expected": "joining_date_query", "subject": "Re: Your application", "body": "How soon do you need me to start?"}
+{"id": "re_040", "split": "dev", "expected": "compensation_query", "subject": "Re: Your application", "body": "What is the salary for this role?"}
+{"id": "re_041", "split": "heldout", "expected": "compensation_query", "subject": "Re: Your application", "body": "Could you share the compensation details?"}
+{"id": "re_042", "split": "dev", "expected": "compensation_query", "subject": "Re: Your application", "body": "Is the pay negotiable?"}
+{"id": "re_043", "split": "heldout", "expected": "compensation_query", "subject": "Re: Your application", "body": "What does the CTC include?"}
+{"id": "re_044", "split": "dev", "expected": "compensation_query", "subject": "Re: Your application", "body": "Are there any bonuses or stock options?"}
+{"id": "re_045", "split": "heldout", "expected": "compensation_query", "subject": "Re: Your application", "body": "Can we discuss the salary before I decide?"}
+{"id": "re_046", "split": "dev", "expected": "compensation_query", "subject": "Re: Your application", "body": "What benefits come with the package?"}
+{"id": "re_047", "split": "heldout", "expected": "compensation_query", "subject": "Re: Your application", "body": "Is relocation allowance part of the compensation?"}
+{"id": "re_048", "split": "dev", "expected": "compensation_query", "subject": "Re: Your application", "body": "How is the variable pay calculated?"}
+{"id": "re_049", "split": "heldout", "expected": "compensation_query", "subject": "Re: Your application", "body": "Could you send the salary breakup?"}
+{"id": "re_050", "split": "dev", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Can we reschedule my test to another day?"}
+{"id": "re_051", "split": "heldout", "expected": "reschedule_request", "subject": "Re: Your application", "body": "I have a conflict at that time. Is another slot available?"}
+{"id": "re_052", "split": "dev", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Could the group discussion be moved to Friday?"}
+{"id": "re_053", "split": "heldout", "expected": "reschedule_request", "subject": "Re: Your application", "body": "I cannot attend at the scheduled time."}
+{"id": "re_054", "split": "dev", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Please change the date of my examination."}
+{"id": "re_055", "split": "heldout", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Is it possible to take the test next week instead?"}
+{"id": "re_056", "split": "dev", "expected": "reschedule_request", "subject": "Re: Your application", "body": "I need another time for the technical round."}
+{"id": "re_057", "split": "heldout", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Requesting a different slot for the discussion."}
+{"id": "re_058", "split": "dev", "expected": "reschedule_request", "subject": "Re: Your application", "body": "I am travelling that day. Can the exam be shifted?"}
+{"id": "re_059", "split": "heldout", "expected": "reschedule_request", "subject": "Re: Your application", "body": "Could you rearrange my assessment time?"}
+{"id": "re_060", "split": "dev", "expected": "document_submission", "subject": "Re: Your application", "body": "Please find my degree certificate attached."}
+{"id": "re_061", "split": "heldout", "expected": "document_submission", "subject": "Re: Your application", "body": "I have attached the signed documents."}
+{"id": "re_062", "split": "dev", "expected": "document_submission", "subject": "Re: Your application", "body": "Attaching my updated resume as requested."}
+{"id": "re_063", "split": "heldout", "expected": "document_submission", "subject": "Re: Your application", "body": "Here are my identity documents."}
+{"id": "re_064", "split": "dev", "expected": "document_submission", "subject": "Re: Your application", "body": "Sending the experience letter you asked for."}
+{"id": "re_065", "split": "heldout", "expected": "document_submission", "subject": "Re: Your application", "body": "The requested transcripts are attached."}
+{"id": "re_066", "split": "dev", "expected": "document_submission", "subject": "Re: Your application", "body": "I am submitting my address proof with this email."}
+{"id": "re_067", "split": "heldout", "expected": "document_submission", "subject": "Re: Your application", "body": "Enclosed are the certificates."}
+{"id": "re_068", "split": "dev", "expected": "document_submission", "subject": "Re: Your application", "body": "Attached: relieving letter and payslips."}
+{"id": "re_069", "split": "heldout", "expected": "document_submission", "subject": "Re: Your application", "body": "Uploading the documents you requested."}
+{"id": "re_070", "split": "dev", "expected": "withdrawal", "subject": "Re: Your application", "body": "I would like to withdraw my application."}
+{"id": "re_071", "split": "heldout", "expected": "withdrawal", "subject": "Re: Your application", "body": "Please withdraw my candidature."}
+{"id": "re_072", "split": "dev", "expected": "withdrawal", "subject": "Re: Your application", "body": "I am withdrawing from the selection process."}
+{"id": "re_073", "split": "heldout", "expected": "withdrawal", "subject": "Re: Your application", "body": "Kindly remove me from consideration."}
+{"id": "re_074", "split": "dev", "expected": "withdrawal", "subject": "Re: Your application", "body": "I no longer wish to be considered for this role."}
+{"id": "re_075", "split": "heldout", "expected": "withdrawal", "subject": "Re: Your application", "body": "I want to pull out of the hiring process."}
+{"id": "re_076", "split": "dev", "expected": "withdrawal", "subject": "Re: Your application", "body": "Please cancel my application."}
+{"id": "re_077", "split": "heldout", "expected": "withdrawal", "subject": "Re: Your application", "body": "I am stepping back from this recruitment process."}
+{"id": "re_078", "split": "dev", "expected": "withdrawal", "subject": "Re: Your application", "body": "Withdraw my application, please."}
+{"id": "re_079", "split": "heldout", "expected": "withdrawal", "subject": "Re: Your application", "body": "I have decided not to continue with my application."}
+{"id": "re_080", "split": "dev", "expected": "ambiguous", "subject": "Re: Your application", "body": "Maybe. Let me think about it."}
+{"id": "re_081", "split": "heldout", "expected": "ambiguous", "subject": "Re: Your application", "body": "I am not sure yet."}
+{"id": "re_082", "split": "dev", "expected": "ambiguous", "subject": "Re: Your application", "body": "I might accept, depending on a few things."}
+{"id": "re_083", "split": "heldout", "expected": "ambiguous", "subject": "Re: Your application", "body": "Thanks, I will get back to you."}
+{"id": "re_084", "split": "dev", "expected": "ambiguous", "subject": "Re: Your application", "body": "I need to talk to my family first."}
+{"id": "re_085", "split": "heldout", "expected": "ambiguous", "subject": "Re: Your application", "body": "Possibly, I have not decided."}
+{"id": "re_086", "split": "dev", "expected": "ambiguous", "subject": "Re: Your application", "body": "I accept, or maybe not, I am still thinking."}
+{"id": "re_087", "split": "heldout", "expected": "ambiguous", "subject": "Re: Your application", "body": "It sounds good but I cannot commit right now."}
+{"id": "re_088", "split": "dev", "expected": "ambiguous", "subject": "Re: Your application", "body": "Let me sleep on it."}
+{"id": "re_089", "split": "heldout", "expected": "ambiguous", "subject": "Re: Your application", "body": "Hmm, we will see."}
+{"id": "re_090", "split": "dev", "expected": "other", "subject": "Re: Your application", "body": "Thank you for the update."}
+{"id": "re_091", "split": "heldout", "expected": "other", "subject": "Re: Your application", "body": "Received, thanks."}
+{"id": "re_092", "split": "dev", "expected": "other", "subject": "Re: Your application", "body": "Happy new year to the team."}
+{"id": "re_093", "split": "heldout", "expected": "other", "subject": "Re: Your application", "body": "Noted."}
+{"id": "re_094", "split": "dev", "expected": "other", "subject": "Re: Your application", "body": "Have a good weekend."}
+{"id": "re_095", "split": "heldout", "expected": "other", "subject": "Re: Your application", "body": "Thanks for letting me know."}
+{"id": "re_096", "split": "dev", "expected": "other", "subject": "Re: Your application", "body": "Got it."}
+{"id": "re_097", "split": "heldout", "expected": "other", "subject": "Re: Your application", "body": "Appreciate the quick response."}
+{"id": "re_098", "split": "dev", "expected": "other", "subject": "Re: Your application", "body": "Okay."}
+{"id": "re_099", "split": "heldout", "expected": "other", "subject": "Re: Your application", "body": "Good morning, hope you are well."}

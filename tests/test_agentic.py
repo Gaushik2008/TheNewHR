@@ -348,3 +348,21 @@ def test_rejected_model_answer_is_retried_with_feedback_then_falls_back(monkeypa
     answers[:] = [{"topics": []}, {"topics": []}]
     out = workflow._safe_handler(ctx, task)  # still invalid after feedback: labelled deterministic fallback
     assert not out.get("error") and out["output"]["fallback"] is True and out["output"]["source"] == "deterministic"
+
+
+def test_model_reply_reading_needs_verbatim_quote_and_never_confirms_a_decision(monkeypatch):
+    from thenewhr import comms
+    answer = {}
+    monkeypatch.setattr(comms.llm, "chat_json", lambda *a, **k: (
+        dict(answer), llm.LLMResponse(text="", provider="fake", model="fake-1")))
+    body = "Regretfully I must say no to this opportunity."
+    assert comms.classify_reply("Re: Offer", body, use_llm=False)["category"] == "other"  # rules cannot place it
+    answer.update(category="offer_decline", quote="I must say no to this opportunity")
+    out = comms.classify_reply("Re: Offer", body, use_llm=True)
+    assert out["category"] == "offer_decline" and out["source"] == "llm"
+    assert out["ambiguous"] is True  # a model-only decline is flagged for HR, never a confirmed decision
+    answer.update(category="offer_acceptance", quote="I accept the offer")  # words not in the message
+    rejected = comms.classify_reply("Re: Offer", body, use_llm=True)
+    assert rejected["category"] == "other" and "rejected" in rejected["model"]
+    answer.update(category="reschedule_request", quote="Regretfully")
+    assert comms.classify_reply("Re: Offer", body, use_llm=True)["ambiguous"] is False  # routine category

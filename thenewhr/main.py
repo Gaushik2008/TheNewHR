@@ -445,7 +445,7 @@ def invite(campaign_id: str, body: InviteBody, principal: Principal = Depends(re
 
 
 @app.post("/api/campaigns/{campaign_id}/advance")
-def advance(campaign_id: str, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+def advance_autopilot(campaign_id: str, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
     """Supervisor autopilot: run routine stages up to the next human decision."""
     campaign = _campaign(db, campaign_id, principal)
     out = orch.advance_campaign(db, campaign, principal)
