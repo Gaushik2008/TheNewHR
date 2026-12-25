@@ -5,7 +5,6 @@ Uses only repository fixtures and local deterministic checks. No network calls.
 from __future__ import annotations
 
 import json
-import statistics
 import time
 from pathlib import Path
 

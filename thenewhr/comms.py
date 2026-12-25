@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 import re
-import smtplib
-import ssl
-from email.message import EmailMessage as PyEmailMessage
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,7 +17,7 @@ from .models import (
     EmailThread,
     Notification,
 )
-from .utils import dumps, loads, new_id, now_iso, truncate
+from .utils import dumps, loads, new_id, now_iso
 
 TEMPLATES: dict[str, dict[str, str]] = {
     "acknowledgement": {
@@ -388,7 +385,6 @@ def process_inbound_reply(
     received_for_campaign: str | None = None,
 ) -> dict:
     """Associate an inbound reply with an application, classify it and notify HR once."""
-    from .models import AgentTask, ToolCall
     from .security import audit
 
     sender = (from_email or "").strip().lower()

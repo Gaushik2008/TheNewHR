@@ -16,30 +16,24 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import comms, exams, gd, questions, sandbox, screening
-from .evaluation import evaluate_contains, evaluate_equals, record_evaluation
+from .evaluation import record_evaluation
 from .models import (
     Application,
-    AssessmentBlueprint,
     AssessmentResult,
-    AuditEvent,
     AuthorizedDecision,
     Campaign,
     CampaignRequirement,
     Candidate,
     CodingSubmission,
-    CodingTestCase,
     EvidenceRecord,
     Examination,
     ExaminationSession,
-    HumanReview,
     PublicSourceObservation,
     Question,
-    QuestionVersion,
     ResumeDocument,
     ToolCall,
 )
 from .privacy import (
-    detect_prompt_injection,
     extract_public_links,
     sanitize_resume,
 )

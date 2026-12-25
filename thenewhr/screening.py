@@ -6,10 +6,8 @@ Neither produces a hiring decision.
 """
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
-from urllib.request import Request, urlopen
 
 from .evaluation import evaluate_equals
 from .privacy import INJECTION_RE

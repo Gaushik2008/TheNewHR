@@ -4,7 +4,6 @@ from __future__ import annotations
 import io
 import zipfile
 
-import pytest
 
 from thenewhr import documents, privacy, screening
 from thenewhr.evaluation import FI_EVALS_AVAILABLE, evaluate_equals

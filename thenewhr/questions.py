@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 
 from .sandbox import run_code
-from .utils import dumps, new_id, normalise_text
+from .utils import dumps, normalise_text
 
 ROLE_PROFILES: dict[str, dict] = {
     "software_developer": {

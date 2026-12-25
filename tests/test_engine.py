@@ -1,9 +1,7 @@
 """Question generation, independent verification, exam engine and sandbox tests."""
 from __future__ import annotations
 
-import random
 
-import pytest
 from sqlalchemy import select
 
 from thenewhr import exams, models, questions, sandbox

@@ -14,7 +14,6 @@ os.environ["FI_SECRET_KEY"] = ""
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from thenewhr import models  # noqa: E402
 from thenewhr.db import Base, SessionLocal, engine  # noqa: E402
 from thenewhr.main import app  # noqa: E402
 from thenewhr.seed import DEMO_HR_EMAIL, DEMO_HR_PASSWORD, ensure_demo_users  # noqa: E402

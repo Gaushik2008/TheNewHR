@@ -1,7 +1,6 @@
 """Security, isolation, privacy and adversarial tests."""
 from __future__ import annotations
 
-import io
 
 from sqlalchemy import select
 

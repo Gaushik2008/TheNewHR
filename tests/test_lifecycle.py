@@ -1,7 +1,6 @@
 """End-to-end recruitment lifecycle, orchestration, recovery, communications and adversarial tests."""
 from __future__ import annotations
 
-import csv
 import io
 import zipfile
 
@@ -272,7 +271,7 @@ def test_full_recruitment_lifecycle_with_self_correction_and_replies(client, hr)
     assert done.status_code == 200 and done.json()["state"] == "completed"
     # Completed campaigns reject further consequential actions.
     assert client.post(f"/api/campaigns/{cid}/finalize", json={"confirm": True}, headers=H).status_code == 400
-    assert client.get(f"/api/overview", headers=H).json()["campaigns_total"] >= 1
+    assert client.get("/api/overview", headers=H).json()["campaigns_total"] >= 1
 
 
 def test_campaign_validation_pause_resume_cancel_and_multi_campaign_isolation(client, hr):

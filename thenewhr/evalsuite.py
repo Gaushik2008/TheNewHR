@@ -10,7 +10,6 @@ model must not be the only judge of arithmetic, citations or authorization.
 """
 from __future__ import annotations
 
-import json
 import re
 from collections import defaultdict
 from typing import Any
@@ -18,13 +17,13 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import comms, questions, screening
-from .evaluation import evaluate_contains, evaluate_equals, evaluate_is_json, record_evaluation
+from . import questions, screening
+from .evaluation import evaluate_contains, evaluate_equals, record_evaluation
 from .models import (
-    AgentTask, Application, Campaign, CodingSubmission, EmailMessage, EvaluationResult,
+    AgentTask, Application, Campaign, EmailMessage, EvaluationResult,
     EvidenceRecord, LLMInvocation, Question, ResumeDocument, ToolCall,
 )
-from .utils import dumps, loads, new_id, normalise_text, now_iso
+from .utils import loads, normalise_text, now_iso
 
 EVALUATION_KINDS = [
     "question_correctness", "answer_key_accuracy", "question_ambiguity",
