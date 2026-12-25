@@ -262,11 +262,11 @@ def build_context(campaign: Campaign, candidate: Candidate, application: Applica
 CATEGORY_RULES: list[tuple[str, list[str]]] = [
     ("offer_decline", [r"\bnot\s+(?:accept|taking|interested|proceeding)", r"\bdeclin\w*", r"\bturn(?:ing)?\s+down\b", r"\bno,?\s+thank", r"\bother\s+offer\b", r"\bwon't\s+be\s+able\s+to\s+join"]),
     ("offer_acceptance", [r"\baccept(?:ed|ing)?\s+(?:the\s+)?(?:offer|role|position)\b", r"\b(?:i\s+)?(?:gladly|happily)\s+accept\b", r"\byes,?\s+i\s+(?:accept|would\s+like\s+to\s+join)\b", r"\blook(?:ing)?\s+forward\s+to\s+joining\b", r"\bconfirm(?:ing)?\s+(?:my\s+)?acceptance\b"]),
-    ("reschedule_request", [r"\breschedul", r"\banother\s+(?:time|slot|date)\b", r"\bchange\s+(?:the\s+)?(?:time|date|slot)\b", r"\bconflict\b", r"\bcan(?:'t|not)\s+(?:attend|make\s+it)\b", r"\bmove\s+(?:the\s+)?(?:interview|assessment|meeting)\b", r"\b(?:moved|shifted|postpone\w*)\b", r"\b(?:later|another|different|alternative)\s+(?:day|date|time|slot)\b", r"\binstead\b", r"\b(?:morning|afternoon|evening)\s+(?:slot|batch)\b"]),
-    ("joining_date_query", [r"\bjoining\s+date\b", r"\bwhen\s+(?:do|can|should|would)\s+i\s+(?:have\s+to\s+|need\s+to\s+)?(?:start|join)\b", r"\bstart\s+date\b", r"\bjoin\b.{0,30}\blater\b", r"\bjoining\s+on\b"]),
-    ("compensation_query", [r"\bsalary\b", r"\bcompensation\b", r"\bctc\b", r"\bpay\s+range\b", r"\bstipend\b", r"\bbenefits\b", r"\bpay\b", r"\bbonus(?:es)?\b", r"\bstock\s+options?\b"]),
+    ("reschedule_request", [r"\breschedul", r"\banother\s+(?:time|slot|date)\b", r"\bchange\s+(?:the\s+)?(?:time|date|slot)\b", r"\bconflict\b", r"\bcan(?:'t|not)\s+(?:attend|make\s+it)\b", r"\bmove\s+(?:(?:the|my|our|this)\s+)?(?:\w+\s+)?(?:interview|assessment|meeting|test|discussion|round|slot)\b", r"\b(?:moved|shifted|postpone\w*)\b", r"\b(?:later|another|different|alternative)\s+(?:day|date|time|slot)\b", r"\binstead\b", r"\b(?:morning|afternoon|evening)\s+(?:slot|batch)\b"]),
+    ("joining_date_query", [r"\bjoining\s+date\b", r"\bwhen\s+(?:do|can|should|would)\s+i\s+(?:have\s+to\s+|need\s+to\s+)?(?:start|join)\b", r"\bstart\s+date\b", r"\bjoin\b.{0,30}\blater\b", r"\bjoin(?:ing)?\s+on\b", r"\bnotice\s+period\b"]),
+    ("compensation_query", [r"\bsalary\b", r"\bcompensation\b", r"\bctc\b", r"\bpay\s+range\b", r"\bstipend\b", r"\bbenefits\b", r"\bpay\b", r"\bbonus(?:es)?\b", r"\bstock\s+options?\b", r"\blpa\b", r"\blakhs?\b", r"\bprovident\s+fund\b", r"\bvariable\s+(?:pay|component)\b", r"\ballowances?\b", r"\bremuneration\b", r"\btake[\s-]home\b", r"\bpackage\b"]),
     ("document_submission", [r"\battach(?:ed|ing|ments?)\b", r"\bsubmitting\s+my\b", r"\b(?:experience|relieving)\s+letter\b", r"\baddress\s+proof\b", r"\bplease\s+find\b", r"\btranscript\b", r"\bdegree\s+certificate\b", r"\bid\s+proof\b", r"\bdocument(?:s)?\s+(?:attached|enclosed)\b"]),
-    ("clarification_request", [r"\bclarif", r"\b(?:can|could)\s+you\s+(?:explain|tell|confirm)\b", r"\bwho\s+(?:should|do)\s+i\s+contact\b", r"\bquestion\s+about\b", r"\bwhat\s+(?:does|is)\s+the\s+(?:role|process|next\s+step)\b", r"\bmore\s+(?:details|information)\b"]),
+    ("clarification_request", [r"\bclarif", r"\b(?:can|could)\s+you\s+(?:explain|tell|confirm)\b", r"\bwho\s+(?:should|do)\s+i\s+contact\b", r"\bquestion\s+about\b", r"\bwhat\s+(?:does|is)\s+the\s+(?:role|process|next\s+step)\b", r"\bmore\s+(?:details|information)\b", r"\b(?:does|do|is|are|will)\s+(?:the|this|it)\b[^.!?\n]*\?"]),
 ]
 
 AMBIGUOUS_RE = re.compile(r"\b(maybe|perhaps|not\s+sure|unsure|i\s+think|possibly|might\s+be)\b", re.I)
@@ -293,9 +293,20 @@ def strip_quoted(text: str) -> str:
     return "\n".join(kept).strip()
 
 
-_NEG = r"(?:not|never|cannot|can't|cant|won't|wont|don't|dont|do\s+not|unable\s+to|no\s+longer|haven't|have\s+not)"
+_NEG = r"(?:not|never|cannot|can't|cant|won't|wont|don't|dont|do\s+not|unable\s+to|no\s+longer|haven't|have\s+not|no\s+way|wouldn't|couldn't)"
 NEGATED_ACCEPT_RE = re.compile(rf"\b{_NEG}\b(?:\s+\w+){{0,4}}?\s+(?:accept\w*|take\s+up|join(?:ing)?)\b", re.I)
-NEGATED_DECLINE_RE = re.compile(rf"\b{_NEG}\b(?:\s+\w+){{0,3}}?\s+(?:declin\w*|saying\s+no|refus\w*|reject\w*|withdraw\w*)\b", re.I)
+NEGATED_DECLINE_RE = re.compile(rf"\b{_NEG}\b(?:\s+\w+){{0,3}}?\s+(?:declin\w*|say(?:ing)?\s+no|refus\w*|reject\w*|withdraw\w*|turn\w*\s+(?:it\s+|this\s+)?down|pass\w*\s+on)\b", re.I)
+# Any of these beside an acceptance means the rules do not confirm it on their own.
+NEGATIVE_WORD_RE = re.compile(r"\b(?:no|not|never|neither|nor|another|other|elsewhere|instead|except)\b|n't\b", re.I)
+# The decision rules are English. They confirm nothing in a message that is mostly another language.
+_ENGLISH = set("""i the a an to of and is am are my your you for this that it in on at be will would can not have has with me we
+please thank thanks as from after but so do does did was were been by or if no yes dear hi hello regards am our us there here
+been being had what when which who how all any some very just also about up out than then them they their""".split())
+
+
+def _english(text: str) -> bool:
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    return bool(words) and all(w.isascii() for w in words) and sum(w in _ENGLISH for w in words) >= 0.25 * len(words)
 # "accepting the offer is not possible": the negation follows the verb.
 ACCEPT_IMPOSSIBLE_RE = re.compile(r"\baccept\w*(?:\s+\w+){0,4}?\s+(?:is|was|will|would|won't|isn't|wouldn't)\s*(?:not\s+)?(?:be\s+)?(?:im)?possible\b", re.I)
 # A polite lead-in before a firm answer ("Thank you, but I must decline") is not hesitation.
@@ -329,12 +340,13 @@ HEDGE_RE = re.compile(
 # kar sakta") reverses it, so the rules do not confirm anything in such a message.
 # shortcut: a word list for Hindi, Tamil, Spanish, French and German; other languages need a language check.
 FOREIGN_NEGATION_RE = re.compile(
-    r"(?<!\w)(?:nahi|nahin|nahee|nhi|mat|na\s+hai|illai|illa|vendam|no\s+puedo|no\s+voy|tampoco|nicht|kein\w*|leider|ne\s+\w+\s+pas|n'\w+\s+pas"
+    r"(?<!\w)(?:nahi|nahin|nahee|nhi|mat|na\s+hai|illai|illa|vendam|no\s+puedo|no\s+voy|tampoco|nicht|kein\w*|leider|ne\s+\w+\s+pas|n'\w+\s+pas|agar|warna|wenn|falls|sofern|siempre\s+que|[àa]\s+condition|pourvu|என்றால்|यदि|अगर"
     r"|malheureusement|नहीं|नही|मत|இல்லை|வேண்டாம்)(?!\w)", re.I)
+FOREIGN_CONDITION_RE = re.compile(r"(?<!\w)(?:agar|warna|wenn|falls|sofern|siempre\s+que|[àa]\s+condition|pourvu|என்றால்|यदि|अगर)(?!\w)", re.I)
 # "I would sign if ...", "if the bonus were fixed I'd say yes": a yes that depends on something.
 CONDITIONAL_YES_RE = re.compile(
-    r"\b(?:say\s+yes|accept|join|sign|i'?m\s+in)\b[^.?!\n]*\bif\b"
-    r"|\bif\b[^.?!\n]*\b(?:say\s+yes|i\s*(?:will|would|can|'ll|'d)\s+(?:accept|join|sign)|i'?m\s+in)\b", re.I)
+    r"\b(?:say\s+yes|accept|join|sign|i'?m\s+in)\b[^.?!\n]*\b(?:if|once|until|when|after|as\s+soon\s+as)\b"
+    r"|\b(?:if|once|until|when|after|as\s+soon\s+as)\b[^.?!\n]*\b(?:say\s+yes|i\s*(?:will|would|can|'ll|'d)\s+(?:accept|join|sign)|i'?m\s+in)\b", re.I)
 # Someone who declines and also asks for the contract or a start date has said two things.
 PROCEED_CUE_RE = re.compile(r"\b(?:sign(?:ing)?|contract|start(?:ing)?\s+date|joining\s+date|onboarding|look(?:ing)?\s+forward)\b", re.I)
 
@@ -351,10 +363,18 @@ def _rules(subject: str, body: str, context: str = "") -> tuple[dict, dict]:
     text = strip_quoted(f"{subject or ''}\n{body or ''}")
     evidence: list[str] = []
     category, confidence, ambiguous = "other", 0.35, False
-    negated_accept = NEGATED_ACCEPT_RE.search(text) or ACCEPT_IMPOSSIBLE_RE.search(text)
-    accept = None if negated_accept else ACCEPT_RE.search(text)
-    decline = DECLINE_RE.search(text) or negated_accept
-    withdraw = WITHDRAW_RE.search(text)
+    def outside(pattern: re.Pattern, spans: list) -> re.Match | None:
+        return next((m for m in pattern.finditer(text) if not any(a <= m.start() < b for a, b in spans)), None)
+
+    negated_accepts = [m for p in (NEGATED_ACCEPT_RE, ACCEPT_IMPOSSIBLE_RE) for m in p.finditer(text)]
+    negated_declines = list(NEGATED_DECLINE_RE.finditer(text))
+    negated_accept = negated_accepts[0] if negated_accepts else None
+    # A decision word counts only where it is not itself negated: "no reason not to accept, so yes, I accept" has both.
+    accept = outside(ACCEPT_RE, [m.span() for m in negated_accepts])
+    decline = outside(DECLINE_RE, [m.span() for m in negated_declines]) or negated_accept
+    withdraw = outside(WITHDRAW_RE, [m.span() for m in negated_declines])
+    # "I am not withdrawing" reassures; "I am not declining" is close to a yes. Only the second is a decision signal.
+    negated_decline = next((m for m in negated_declines if "withdraw" not in m.group(0).lower()), None)
     if withdraw and decline and not accept:
         decline = None  # "I withdraw, I won't be taking it up" says one thing twice: the candidate is out
     decisions = [(name, m) for name, m in (("offer_acceptance", accept), ("offer_decline", decline), ("withdrawal", withdraw)) if m]
@@ -363,15 +383,24 @@ def _rules(subject: str, body: str, context: str = "") -> tuple[dict, dict]:
     bare = bool(decisions) and len(words) <= 4 and context not in {"offer", "offer_letter"} and bool(
         re.fullmatch(r"no,?\s+thank|say\s+no|pass\s+on\s+this", decisions[0][1].group(0), re.I))
     mixed = bool(decisions) and bool(FOREIGN_NEGATION_RE.search(text) or (not accept and PROCEED_CUE_RE.search(text)))
+    foreign = bool(decisions) and not _english(strip_quoted(body or "") or text)
+    # An acceptance with a negative word anywhere in the message: the rules do not confirm it. Two models may say
+    # which way it goes (acceptance or decline), and it stays with HR either way.
+    doubtful_yes = [n for n, _ in decisions] == ["offer_acceptance"] and bool(NEGATIVE_WORD_RE.search(text))
     hedge = HEDGE_RE.search(COURTESY_RE.sub(" ", text))
     hard = HARD_HEDGE_RE.search(text)
-    negated_decline = NEGATED_DECLINE_RE.search(text)
+    routine = [name for name, patterns in CATEGORY_RULES if name not in {"offer_acceptance", "offer_decline"}
+               and any(re.search(p, text, re.I) for p in patterns)]
     signals = {"decisions": [name for name, _ in decisions] + (["offer_acceptance"] if negated_decline else []),
-               "condition_or_indecision": bool(hard)}
+               "condition_or_indecision": bool(hard), "routine": routine,
+               "may_settle": ["offer_acceptance", "offer_decline"] if doubtful_yes else None}
     conditional_yes = not decisions and ((CONDITION_RE.search(text) and OFFER_CUE_RE.search(text)) or CONDITIONAL_YES_RE.search(text))
     if bare or mixed:
         signals["condition_or_indecision"] = True  # no model may settle these either
-    if negated_decline or len(decisions) > 1 or (decisions and hedge) or conditional_yes or bare or mixed:
+    if foreign and not FOREIGN_CONDITION_RE.search(text):
+        # Not English: the rules decide nothing. A model reads the message; a decision it finds stays with HR.
+        decisions, signals["decisions"], signals["routine"], signals["condition_or_indecision"] = [], [], [], bool(hard)
+    elif negated_decline or len(decisions) > 1 or (decisions and hedge) or conditional_yes or bare or mixed or doubtful_yes:
         # "not declining", accept-and-decline, "I accept if ...", "yes, subject to ...": never a confirmed decision.
         category, confidence, ambiguous = "ambiguous", 0.4, True
         evidence = [m.group(0) for _, m in decisions][:3] + ([hedge.group(0)] if hedge else [])
@@ -390,8 +419,8 @@ def _rules(subject: str, body: str, context: str = "") -> tuple[dict, dict]:
             category = matches[0][0]
             evidence = [e for _, found in matches for e in found][:5]
             confidence = 0.62 if len(matches) > 1 else (0.86 if len(evidence) > 1 else 0.74)
-        elif hedge:
-            confidence = 0.2  # undecided and nothing else to go on
+        elif hedge and OFFER_CUE_RE.search(text):
+            confidence = 0.2  # undecided about the offer and nothing else to go on
     validation = [evaluate_contains(text, quote) for quote in evidence[:3]]
     return {
         "category": category,
@@ -440,12 +469,16 @@ def classify_reply(subject: str, body: str, use_llm: bool | None = None, context
     if use_llm is None:
         use_llm = any(name not in {"deterministic", ""} for name in app_settings.llm_chain)
     text = strip_quoted(f"{subject or ''}\n{body or ''}")
+    words = re.findall(r"\w+", strip_quoted(body or ""))
     if use_llm and result["category"] == "ambiguous" and len(set(signals["decisions"])) == 1 and not signals["condition_or_indecision"]:
         # The rules saw one decision next to "but" or "however", and no condition or doubt. Two models may confirm
         # that decision; HR still confirms it. Two different decisions in one message always stay unclear.
-        return _resolve_hedged(text, result, signals["decisions"])
+        return _resolve_hedged(text, result, signals["may_settle"] or signals["decisions"])
+    several = len(signals["routine"]) > 1 and result["category"] in signals["routine"]  # e.g. start date and reschedule both match
     # Abstain without asking a model when the rules already saw hesitation, or there is nothing to read.
-    if not use_llm or result["category"] != "other" or result["confidence"] <= 0.2 or len(strip_quoted(body or "")) < 12:
+    # A reply of a few words ("I agree. Thanks.") says nothing a model could add to, unless it is known to answer an offer.
+    if not use_llm or not (result["category"] == "other" or several) or result["confidence"] <= 0.2 \
+            or len(strip_quoted(body or "")) < 12 or (len(words) <= 4 and context not in {"offer", "offer_letter"}):
         return result
     replying_to = REPLY_CONTEXTS.get(context, "")
     try:
@@ -464,6 +497,10 @@ def classify_reply(subject: str, body: str, use_llm: bool | None = None, context
     category, quote = str(raw.get("category")), str(raw.get("quote") or "").strip()
     check = evaluate_contains(text, quote) if quote else {"passed": False}
     model = {"provider": response.provider, "model": response.model}
+    if several and category not in signals["routine"]:
+        return {**result, "model": {**model, "rejected": f"category={category!r} is not one the rules found"}}
+    if category in CONSEQUENTIAL_CATEGORIES and signals["condition_or_indecision"]:
+        return {**result, "ambiguous": True, "model": {**model, "rejected": "the message sets a condition or is undecided"}}
     if category not in MODEL_CATEGORY_HELP or category == "other" or not check.get("passed"):
         return {**result, "model": {**model, "rejected": f"category={category!r}, quote verbatim={bool(check.get('passed'))}"}}
     if category in CONSEQUENTIAL_CATEGORIES and not _second_opinion(text, category):

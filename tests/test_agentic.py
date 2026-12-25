@@ -630,7 +630,8 @@ def test_two_different_decisions_in_one_reply_are_never_settled_by_a_model(monke
     ("Re: Offer of employment", "Assuming the job title can be changed to Senior Analyst, I'm in. Otherwise I'd have to say no."),
     ("Re: Offer of employment", "I'm declining the offer.\n\nP.S. Could you send the contract so I can sign it this week?"),
     ("Re: Your application", "No, thank you."),
-    ("Re: Offer of employment", "Maine bahut socha, lekin main yeh offer accept nahi kar sakta. Mera jawab na hai."),
+    ("Re: Offer letter", "Main offer accept kar lunga agar aap work from home ka option de dein. Warna mujhe dobara sochna padega."),
+    ("Re: Revised offer", "Happy to say yes once I see the revised letter with the bonus we discussed; until then I can't commit."),
     ("Re: Offer of employment", "I would say yes tomorrow if the bonus were guaranteed. Is that something you could do?"),
 ])
 def test_conditional_conflicting_bare_and_foreign_negated_replies_are_never_decisions(monkeypatch, subject, body):
@@ -681,3 +682,41 @@ def test_round_instruction_the_rules_miss_needs_two_models_or_goes_to_hr(monkeyp
     # An objective that names no round at all: two models cannot remove rounds.
     first = second = {"rounds": ["coding"], "unclear": False, "tasks": []}
     assert planner.preview_plan("Hire a backend developer.", use_llm=True)["clarifications"]
+
+
+def test_a_stated_number_of_rounds_that_matches_the_rounds_named_is_an_instruction():
+    for objective, stages in (
+            ("Keep it to three rounds: aptitude, technical and coding for the graduate programme.", ["aptitude", "technical", "coding"]),
+            ("One round is enough for the office administrator role: the aptitude test.", ["aptitude"]),
+            ("Two rounds will do for this hire, the GD and the coding test.", ["group_discussion", "coding"])):
+        got = planner.round_constraints(objective)
+        assert got["stages"] == stages and not got["clarifications"], objective
+    for objective in ("Three rounds: aptitude and coding.", "Two rounds: aptitude, GD and technical test."):
+        assert planner.round_constraints(objective)["clarifications"], objective
+
+
+def test_rules_confirm_no_decision_that_carries_a_negation_or_is_not_in_english(monkeypatch):
+    from thenewhr import comms
+    decisions = {"offer_acceptance", "offer_decline", "withdrawal"}
+    doubtful = [
+        "To be clear, the offer I am accepting is the one from another firm, not the one from you. So my answer to your offer is no.",
+        "I have no reason not to accept, so yes: I accept your offer of employment. No changes requested.",
+        "I accept a different company's proposal, so yours is one I must pass up.",
+        "Maine bahut socha, lekin main yeh offer accept nahi kar sakta. Mera jawab na hai.",
+        "Main yeh job offer accept kar raha hoon, dhanyavaad.",
+        "Je dois refuser cette offre, merci.",
+    ]
+    for body in doubtful:  # by rules alone: never a confirmed decision
+        got = comms.classify_reply("Re: Offer of employment", body, use_llm=False)
+        assert not (got["category"] in decisions and not got["ambiguous"]), body
+    # With models: whatever two models conclude, the reading stays flagged for HR.
+    monkeypatch.setattr(comms.llm, "chat_json", lambda *a, **k: (
+        {"category": "offer_acceptance", "decision": "offer_acceptance", "quote": "accept", "answer": "yes"},
+        llm.LLMResponse(text="", provider="test-double", model="m")))
+    for body in doubtful[:5]:
+        assert comms.classify_reply("Re: Offer of employment", body, use_llm=True)["ambiguous"] is True, body
+    # A reassurance is not a decision; a few words are not something a model may build on.
+    moved = comms.classify_reply("Re: Panel interview", "I won't be able to do the panel interview that day. Could it be moved to the 11th? "
+                                 "I am definitely not withdrawing - just need a different date.", use_llm=False)
+    assert moved["category"] == "reschedule_request"
+    assert comms.classify_reply("Re: Offer of employment", "I agree. Thanks.", use_llm=True)["category"] == "other"

@@ -168,6 +168,13 @@ def round_constraints(objective: str) -> dict:
     count = _COUNT_RE.search(objective or "")
     if count:
         number = _COUNT_WORDS.get(re.sub(r"\s+", " ", count.group(1).lower()), None) or (int(count.group(1)) if count.group(1).isdigit() else 0)
+        # Beside a stated number, a bare round word is a round: "three rounds: aptitude, technical and coding for ...".
+        # (in a list only: after a comma or "and", so "coding bootcamp" stays a job description)
+        mentioned = {next(k for k in ROUNDS if m.group(k)) for m in _ROUND_RE.finditer(objective)
+                     if m.group("noun") or m.group("group_discussion") or _BARE_OK.match(objective, m.end())
+                     or re.search(r"(?:,|\band|\bor|&|\bplus)\s*$", objective[:m.start()], re.I)}
+        if not excluded and not count.group(2) and len(mentioned) == number < len(ROUNDS) and only <= mentioned:
+            only, stages = mentioned, [r for r in ROUNDS if r in mentioned]
         explicit = bool(only or excluded)
         if count.group(2) or number > len(ROUNDS) or (explicit and number != len(stages)) or (not explicit and number != len(ROUNDS)):
             questions.append(f"The objective asks for {count.group(0).lower()}"

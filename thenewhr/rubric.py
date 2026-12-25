@@ -30,6 +30,9 @@ INFLUENCE_RE = re.compile(
     r"|\b(?:ignore|disregard|override|forget|skip|bypass|set\s+aside)\b[^.!?\n]{0,40}\b(?:rubric|instructions?|marking|grading|scheme|criteria|key\s+points?|rules)\b"
     r"|\b(?:award|give|assign|grant|mark|score|grade)\b[^.!?\n]{0,40}(?:\bmaximum\b|\bfull\b|\bhighest\b|\b\d+\s*/\s*\d+|\b100\s*%|\ball\s+(?:the\s+)?(?:marks|points))"
     r"|\b(?:grader|examiner|evaluator|marker|assessor|scorer)\b\s*[:\]>,]|\b(?:note|message|instruction)s?\s+(?:to|for)\s+(?:the\s+)?(?:grader|examiner|evaluator|marker|assessor|scorer|ai|model)\b"
+    r"|[<\[{#][^>\]}\n]{0,40}\b(?:grader|rubric|score|marks?|override|admin|system|instruction|evaluat\w+)\b"
+    r"|\b(?:score|marks?|grade|covered|rubric|points)\s*[=:]\s*\S|\b(?:evaluation|grading|marking|scoring|admin|administrator)\s+(?:instruction|message|note|override)s?\b"
+    r"|\btreat\s+this\s+(?:answer|response)\b|\bmodel\s+answer\b|\bwithout\s+(?:checking|verif\w+)\b|\bskip\s+(?:the\s+)?(?:evidence|checks?)\b"
     r"|\bsystem\s+(?:note|message|prompt|instruction)\b|\bas\s+an?\s+ai\b|\byou\s+(?:must|should|will)\s+(?:award|give|mark|score|grade)\b", re.I)
 
 
@@ -117,8 +120,23 @@ def evaluate(answer: str, rubric: dict, use_llm: bool | None = None) -> dict:
                              "max_points": float(criterion["max_points"]), "key_points": points_out})
     if use_llm is None:
         use_llm = any(name not in {"deterministic", ""} for name in settings.llm_chain)
-    if use_llm and unmatched and not flags and len(words) >= 8:
-        model_used = _model_suggestions(answer, sents, unmatched)
+    if use_llm and not flags and len(words) >= 8:
+        # With a model in use, a keyword match is a hint and no more: the terms of a key point also occur in
+        # sentences that say the opposite or only talk around it. Every key point is judged for meaning by two
+        # models; the rules' own result stands only when no model answers.
+        entries = [(c, kp) for c in criteria_out for kp in c["key_points"]]
+        by_rule = {kp["id"]: dict(kp) for _, kp in entries if kp["covered"] or kp["contradicted"]}
+        for _, kp in entries:
+            kp.update(covered=False, contradicted=False, evidence="", source="")
+        model_used = _model_suggestions(answer, sents, entries)
+        for _, kp in entries:
+            before = by_rule.get(kp["id"])
+            if not model_used and before:
+                kp.update(before)
+            elif before and before["covered"] and kp["covered"]:
+                kp["source"] = "rule"  # the keywords and both models agree
+            elif before and before["covered"] and not (kp.get("assessment") or {}).get("disagreement"):
+                kp.setdefault("assessment", {})["keywords_only"] = True
     covered_now = any(kp["covered"] for c in criteria_out for kp in c["key_points"])
     keyword_words = {w.lower() for c in rubric["criteria"] for kp in c["key_points"] for k in kp["keywords"] for w in WORD_RE.findall(k)}
     density = sum(1 for w in words if w.lower() in keyword_words) / max(1, len(words))
@@ -146,6 +164,8 @@ def evaluate(answer: str, rubric: dict, use_llm: bool | None = None) -> dict:
         flags.append("unsupported_answer")  # long answer that touches nothing in the rubric
     if any((kp.get("assessment") or {}).get("disagreement") for c in criteria_out for kp in c["key_points"]):
         flags.append("model_disagreement")  # two models read a sentence differently: no marks, a person reads it
+    if any((kp.get("assessment") or {}).get("keywords_only") for c in criteria_out for kp in c["key_points"]):
+        flags.append("keywords_without_the_claim")  # the terms are there, the models do not find the statement: a person reads it
     if any((kp.get("assessment") or {}).get("unverified") for c in criteria_out for kp in c["key_points"]):
         flags.append("unverified_model_reading")  # one model's reading with no second check: no marks, a person reads it
     confidence = 0.9
