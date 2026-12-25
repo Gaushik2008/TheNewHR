@@ -8,14 +8,14 @@ import json
 import re
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from . import comms, exams, gd, models, orchestration as orch, questions, sandbox, screening
+from . import comms, email_providers, evalsuite, exams, gd, github as github_client, llm, memory as agent_memory, models, orchestration as orch, planner, questions, sandbox, screening, workflow
 from .config import settings
 from .db import SessionLocal, get_db, init_db
 from .documents import parse_document, safe_extract_zip
@@ -145,6 +145,25 @@ class GdMessageBody(BaseModel):
     text: str
 
 
+class GdSignalBody(BaseModel):
+    to: str = ""
+    kind: str
+    payload: dict = {}
+
+
+class GdConsentBody(BaseModel):
+    consented: bool = False
+
+
+class GdTurnBody(BaseModel):
+    candidate_id: str = ""
+    action: str = "raise"  # raise | lower | grant | release
+
+
+class GdFollowupBody(BaseModel):
+    use_llm: bool = False
+
+
 class RegradeBody(BaseModel):
     corrected_keys: dict
     reason: str
@@ -152,6 +171,26 @@ class RegradeBody(BaseModel):
 
 class AccommodationBody(BaseModel):
     extra_minutes: int = 0
+
+
+class ObjectiveBody(BaseModel):
+    objective: str = ""
+    config: Optional[dict] = None
+    stages: Optional[list[str]] = None
+    use_llm: Optional[bool] = None
+
+
+class WorkspaceRunBody(BaseModel):
+    use_llm: Optional[bool] = None
+
+
+class LLMTestBody(BaseModel):
+    prompt: str = "Return strict JSON: {\"ok\": true}"
+    provider_chain: Optional[list[str]] = None
+
+
+class GithubTestBody(BaseModel):
+    handle: str
 
 
 # ---------------------------------------------------------------------------
@@ -222,8 +261,10 @@ def health(db: Session = Depends(get_db)):
         "future_agi": {"local_evaluation_sdk": FI_EVALS_AVAILABLE, "observe_configured": settings.future_agi_observe},
         "email_mode": "smtp" if settings.smtp_enabled else "simulated_outbox",
         "llm_provider": settings.llm_provider,
+        "llm": llm.provider_status(),
         "sandbox_languages": sandbox.available_languages(),
-        "language_isolation": "unshare -n" if not settings.demo_mode else "checked at runtime",
+        "sandbox": sandbox.isolation_status(),
+        "language_isolation": sandbox.isolation_status()["detail"],
     }
 
 
@@ -1195,10 +1236,19 @@ def run_candidate_code(session_id: str, body: CodeRunBody, principal: Principal 
         db.commit()
         raise ValueError("Time is up. The examination was submitted automatically.")
     result = sandbox.run_code(body.language, body.code, stdin=body.custom_input[:2000], timeout=3)
+    db.add(models.SandboxAudit(
+        id=new_id("sbx_"), org_id=principal.org_id or "", campaign_id=session.campaign_id,
+        application_id=session.application_id, language=body.language, status=result.status,
+        isolation=result.isolation, network_isolated=result.network_isolated,
+        runtime_ms=result.runtime_ms, memory_kb=result.memory_kb, exit_code=result.exit_code,
+        note=(result.error or "")[:500], created_at=now_iso(),
+    ))
+    db.commit()
     # Only the candidate's own custom input is executed here; hidden tests are never exposed.
     return {"status": result.status, "stdout": result.stdout[:4000], "stderr": result.stderr[:2000],
             "error": result.error, "runtime_ms": result.runtime_ms, "memory_kb": result.memory_kb,
-            "network_isolated": result.network_isolated, "notes": result.notes}
+            "network_isolated": result.network_isolated, "filesystem_isolated": result.filesystem_isolated,
+            "isolation": result.isolation, "notes": result.notes}
 
 
 @app.post("/api/portal/sessions/{session_id}/code/submit")
@@ -1247,7 +1297,7 @@ def join_gd(group_id: str, principal: Principal = Depends(require_candidate), db
     if session.status == "waiting":
         gd.start_session(db, group)
     db.commit()
-    return gd.transcript_view(db, session.id) | {"me": {"id": principal.id, "name": principal.name}}
+    return gd.transcript_view(db, session.id) | {"me": {"id": principal.id, "name": principal.name, "candidate_id": principal.candidate_id}}
 
 
 @app.get("/api/portal/gd/{group_id}")
@@ -1278,6 +1328,79 @@ def post_gd_message(group_id: str, body: GdMessageBody, principal: Principal = D
     return gd.transcript_view(db, session.id)
 
 
+@app.get("/api/portal/gd/{group_id}/webrtc/config")
+def gd_webrtc_config(group_id: str, principal: Principal = Depends(require_candidate),
+                     db: Session = Depends(get_db)):
+    group = _candidate_group(db, group_id, principal)
+    session = gd.ensure_session(db, group)
+    db.commit()
+    return gd.transcript_view(db, session.id) | {"webrtc_config": gd.webrtc_config()}
+
+
+@app.post("/api/portal/gd/{group_id}/signals")
+def post_gd_signal(group_id: str, body: GdSignalBody, principal: Principal = Depends(require_candidate),
+                   db: Session = Depends(get_db)):
+    group = _candidate_group(db, group_id, principal)
+    session = gd.ensure_session(db, group)
+    if session.status == "waiting":
+        gd.start_session(db, group)
+    signal_id = gd.send_signal(
+        db, session, from_participant=principal.id, to_participant=body.to,
+        kind=body.kind, payload=body.payload,
+    )
+    db.commit()
+    return {"signal_id": signal_id}
+
+
+@app.get("/api/portal/gd/{group_id}/signals")
+def get_gd_signals(group_id: str, after: str = "", principal: Principal = Depends(require_candidate),
+                   db: Session = Depends(get_db)):
+    group = _candidate_group(db, group_id, principal)
+    session = db.scalar(select(DiscussionSession).where(DiscussionSession.group_id == group.id).order_by(DiscussionSession.id))
+    if not session:
+        return {"signals": []}
+    return {"signals": gd.signals_since(db, session.id, after)}
+
+
+@app.post("/api/portal/gd/{group_id}/transcription-consent")
+def gd_transcription_consent(group_id: str, body: GdConsentBody, principal: Principal = Depends(require_candidate),
+                            db: Session = Depends(get_db)):
+    group = _candidate_group(db, group_id, principal)
+    session = gd.ensure_session(db, group)
+    result = gd.set_transcription_consent(db, session, principal.candidate_id or principal.id, body.consented)
+    db.commit()
+    return result
+
+
+@app.post("/api/portal/gd/{group_id}/speaking-turn")
+def gd_speaking_turn(group_id: str, body: GdTurnBody, principal: Principal = Depends(require_candidate),
+                     db: Session = Depends(get_db)):
+    group = _candidate_group(db, group_id, principal)
+    session = gd.ensure_session(db, group)
+    if body.action == "raise":
+        result = gd.raise_hand(db, session, principal.candidate_id or principal.id, True)
+    elif body.action == "lower":
+        result = gd.raise_hand(db, session, principal.candidate_id or principal.id, False)
+    elif body.action == "grant" and body.candidate_id:
+        result = gd.grant_speaking_turn(db, session, body.candidate_id)
+    elif body.action == "release":
+        result = gd.release_speaking_turn(db, session)
+    else:
+        raise ValueError("Unknown speaking-turn action.")
+    db.commit()
+    return result
+
+
+@app.post("/api/portal/gd/{group_id}/followup")
+def gd_followup(group_id: str, body: GdFollowupBody, principal: Principal = Depends(require_candidate),
+                db: Session = Depends(get_db)):
+    group = _candidate_group(db, group_id, principal)
+    session = gd.ensure_session(db, group)
+    question = gd.follow_up_question(db, session, use_llm=body.use_llm)
+    db.commit()
+    return {"question": question}
+
+
 @app.post("/api/portal/gd/{group_id}/end")
 def end_gd(group_id: str, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
     group = db.get(DiscussionGroup, group_id)
@@ -1291,6 +1414,201 @@ def end_gd(group_id: str, principal: Principal = Depends(require_hr), db: Sessio
     db.commit()
     return gd.transcript_view(db, session.id)
 
+
+# ---------------------------------------------------------------------------
+# Agentic planning, evaluation dashboard, LLM and integration status
+# ---------------------------------------------------------------------------
+
+@app.get("/api/llm/status")
+def llm_status(principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    return {"status": llm.provider_status(), "usage": llm.usage_summary(db, principal.org_id)}
+
+
+@app.post("/api/llm/test")
+def llm_test(body: LLMTestBody, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    """Run one real inference call so operators can verify a provider before a demo."""
+    try:
+        response = llm.chat(
+            [{"role": "system", "content": "You are a health probe. Answer briefly."},
+             {"role": "user", "content": body.prompt[:2000]}],
+            chain=body.provider_chain, max_tokens=200, db=db, org_id=principal.org_id,
+            purpose="provider_test",
+        )
+    except llm.LLMUnavailable as exc:
+        db.commit()
+        raise ValueError(str(exc))
+    db.commit()
+    return {**response.as_dict(), "text": response.text[:1000]}
+
+
+@app.post("/api/plan/preview")
+def plan_preview(body: ObjectiveBody, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    if len(body.objective.strip()) < 8:
+        raise ValueError("Describe the recruitment objective in at least one sentence.")
+    result = planner.preview_plan(
+        body.objective, config=body.config, stages=body.stages, use_llm=body.use_llm,
+        db=db, org_id=principal.org_id,
+    )
+    db.commit()
+    return result
+
+
+@app.get("/api/campaigns/{campaign_id}/workspace")
+def campaign_workspace(campaign_id: str, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    campaign = _campaign(db, campaign_id, principal)
+    meta = loads(campaign.plan, {}) or {}
+    plan = meta.get("execution_plan")
+    if not plan:
+        objective = meta.get("objective") or campaign.description or campaign.job_title
+        features = planner.objective_features(objective, loads(campaign.config, {}), meta.get("stages"))
+        plan = planner.deterministic_plan(objective, features)
+    runs = db.scalars(select(AgentRun).where(AgentRun.campaign_id == campaign.id,
+                                            AgentRun.trigger.in_(["supervisor_plan", "workspace_plan"]))
+                      .order_by(AgentRun.started_at.desc()).limit(5)).all()
+    latest = None
+    if runs:
+        run = runs[0]
+        tasks = db.scalars(select(AgentTask).where(AgentTask.run_id == run.id).order_by(AgentTask.created_at)).all()
+        latest = {
+            "run": {"id": run.id, "status": run.status, "trigger": run.trigger,
+                    "started_at": run.started_at, "finished_at": run.finished_at,
+                    "state": loads(run.state, {})},
+            "tasks": [{"id": t.id, "agent": t.agent, "task_type": t.task_type, "status": t.status,
+                       "attempt": t.attempt, "error": t.error, "depends_on": loads(t.depends_on, []),
+                       "output": loads(t.output, {}), "llm": (loads(t.evidence, []) or [{}])[0],
+                       "started_at": t.started_at, "finished_at": t.finished_at} for t in tasks],
+        }
+    return {
+        "campaign_id": campaign.id, "objective": plan.get("objective"),
+        "plan": plan, "plan_source": meta.get("plan_source", plan.get("planner", "deterministic")),
+        "plan_validation": meta.get("plan_validation", {"valid": True, "errors": []}),
+        "latest_run": latest, "memory": agent_memory.all_memory(db, principal.org_id, campaign.id),
+        "llm_usage": llm.usage_summary(db, principal.org_id, campaign.id),
+        "llm_status": llm.provider_status(),
+    }
+
+
+@app.post("/api/campaigns/{campaign_id}/workspace/run")
+def run_campaign_workspace(campaign_id: str, body: WorkspaceRunBody, principal: Principal = Depends(require_hr),
+                           db: Session = Depends(get_db)):
+    campaign = _campaign(db, campaign_id, principal)
+    out = workflow.run_workspace_plan(db, campaign, use_llm=body.use_llm)
+    audit(db, org_id=campaign.org_id, campaign_id=campaign.id, actor_type="user", actor_id=principal.id,
+          action="supervisor_plan_executed", entity_type="agent_run", entity_id=out["run"]["id"],
+          detail={"summary": out["summary"]})
+    db.commit()
+    return out
+
+
+@app.get("/api/evaluations/dashboard")
+def evaluations_dashboard(campaign_id: str = "", principal: Principal = Depends(require_hr),
+                          db: Session = Depends(get_db)):
+    if campaign_id:
+        _campaign(db, campaign_id, principal)
+    return evalsuite.dashboard(db, principal.org_id, campaign_id)
+
+
+@app.post("/api/campaigns/{campaign_id}/evaluations/run")
+def run_campaign_evaluations(campaign_id: str, principal: Principal = Depends(require_hr),
+                             db: Session = Depends(get_db)):
+    campaign = _campaign(db, campaign_id, principal)
+    summary = evalsuite.run_campaign_suite(db, campaign)
+    db.commit()
+    return summary
+
+
+@app.get("/api/sandbox/status")
+def sandbox_status(principal: Principal = Depends(require_hr)):
+    return sandbox.isolation_summary()
+
+
+@app.post("/api/integrations/github/test")
+def github_test(body: GithubTestBody, principal: Principal = Depends(require_hr)):
+    data = github_client.fetch_public_work(body.handle)
+    return {k: v for k, v in data.items() if k != "repos"} | {
+        "repo_count": len(data.get("repos", [])),
+        "sample_repos": data.get("repos", [])[:5],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Real email providers, polling and webhooks
+# ---------------------------------------------------------------------------
+
+@app.get("/api/integrations/email/status")
+def email_provider_status(principal: Principal = Depends(require_hr)):
+    return {
+        "configured_chain": email_providers.outbound_provider_names(),
+        "inbound_provider": (
+            "gmail" if settings.gmail_access_token else
+            "graph" if settings.graph_access_token else
+            "imap" if settings.imap_host else "simulated"
+        ),
+        "webhook_secret_configured": bool(settings.email_webhook_secret),
+    }
+
+
+@app.post("/api/campaigns/{campaign_id}/emails/poll")
+def poll_campaign_emails(campaign_id: str, provider: str = "auto",
+                         principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    campaign = _campaign(db, campaign_id, principal)
+    processed = []
+    for raw in email_providers.fetch_inbound(provider, limit=25):
+        from email.utils import parseaddr
+        sender = parseaddr(raw.get("from_email", ""))[1] or raw.get("from_email", "")
+        try:
+            result = comms.process_inbound_reply(
+                db,
+                from_email=sender,
+                subject=raw.get("subject", ""),
+                body=raw.get("body", ""),
+                in_reply_to=raw.get("in_reply_to", ""),
+                references=raw.get("references", ""),
+                provider_message_id=raw.get("provider_message_id", ""),
+                received_for_campaign=campaign.id,
+            )
+            processed.append({"provider": raw.get("provider"), "result": result})
+        except ValueError as exc:
+            processed.append({"provider": raw.get("provider"), "error": str(exc)})
+    db.commit()
+    return {"campaign_id": campaign.id, "processed": processed, "count": len(processed)}
+
+
+@app.post("/api/integrations/email/webhook")
+def email_webhook(provider: str = "generic", x_email_webhook_secret: str = Header(default=""),
+                  payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    if settings.email_webhook_secret and x_email_webhook_secret != settings.email_webhook_secret:
+        raise HTTPException(status_code=403, detail="Invalid webhook secret.")
+    # Delivery receipts and bounces.
+    for event in email_providers.parse_webhook(provider, payload):
+        message_id = event.get("provider_message_id") or event.get("message_id")
+        if message_id:
+            message = db.scalar(select(EmailMessage).where(EmailMessage.provider_message_id == message_id))
+            if message:
+                status = event.get("status") or event.get("event")
+                if status in {"delivered", "delivery", "delivered_simulated"}:
+                    message.status = "delivered"
+                    message.sent_at = message.sent_at or now_iso()
+                elif status in {"failed", "bounce", "bounced", "rejected"}:
+                    message.status = "failed"
+                    message.error = event.get("error", "Provider reported a delivery failure.")
+        if event.get("from_email") or event.get("body"):
+            try:
+                from email.utils import parseaddr
+                sender = parseaddr(event.get("from_email", ""))[1] or event.get("from_email", "")
+                comms.process_inbound_reply(
+                    db,
+                    from_email=sender,
+                    subject=event.get("subject", ""),
+                    body=event.get("body", ""),
+                    in_reply_to=event.get("in_reply_to", ""),
+                    references=event.get("references", ""),
+                    provider_message_id=event.get("provider_message_id", ""),
+                )
+            except ValueError:
+                pass
+    db.commit()
+    return {"accepted": True, "events": len(email_providers.parse_webhook(provider, payload))}
 
 # ---------------------------------------------------------------------------
 # Static frontend

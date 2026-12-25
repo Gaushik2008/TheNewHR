@@ -16,6 +16,7 @@ from .models import (
     DiscussionMember,
     DiscussionSession,
     DiscussionTranscript,
+    DiscussionSignal,
 )
 from .utils import dumps, loads, new_id, now, now_iso, parse_iso
 
@@ -296,6 +297,143 @@ def end_session(db: Session, session: DiscussionSession) -> list[DiscussionTrans
     return [closing]
 
 
+
+def webrtc_config() -> dict:
+    return {
+        "ice_servers": [
+            {"urls": "stun:stun.l.google.com:19302"},
+            {"urls": "stun:stun1.l.google.com:19302"},
+        ],
+        "mode": "webrtc_with_text_fallback",
+    }
+
+
+def set_transcription_consent(db: Session, session: DiscussionSession, candidate_id: str, consented: bool) -> dict:
+    member = db.scalar(
+        select(DiscussionMember).where(
+            DiscussionMember.group_id == session.group_id, DiscussionMember.candidate_id == candidate_id
+        )
+    )
+    if member is None:
+        raise ValueError("Discussion member not found.")
+    member.consent_transcription = bool(consented)
+    db.flush()
+    consents = {
+        m.candidate_id: bool(m.consent_transcription)
+        for m in db.scalars(select(DiscussionMember).where(DiscussionMember.group_id == session.group_id)).all()
+    }
+    return {"candidate_id": candidate_id, "consented": bool(consented), "consents": consents}
+
+
+def signal_state(session: DiscussionSession) -> dict:
+    state = loads(session.moderator, {}) or {}
+    state.setdefault("raised_hands", [])
+    state.setdefault("active_speaker", "")
+    state.setdefault("follow_ups", [])
+    return state
+
+
+def save_signal_state(session: DiscussionSession, state: dict) -> None:
+    session.moderator = dumps(state)
+
+
+def send_signal(db: Session, session: DiscussionSession, *, from_participant: str, to_participant: str = "",
+                kind: str, payload: dict | None = None) -> str:
+    if kind not in {"offer", "answer", "ice", "state", "control", "chat"}:
+        raise ValueError("Unsupported signal kind.")
+    signal = DiscussionSignal(
+        id=new_id("gdsig_"),
+        session_id=session.id,
+        from_participant=from_participant[:80],
+        to_participant=(to_participant or "")[:80],
+        kind=kind,
+        payload=dumps(payload or {}),
+        created_at=now_iso(),
+    )
+    db.add(signal)
+    db.flush()
+    return signal.id
+
+
+def signals_since(db: Session, session_id: str, after: str = "") -> list[dict]:
+    rows = db.scalars(
+        select(DiscussionSignal).where(DiscussionSignal.session_id == session_id).order_by(DiscussionSignal.created_at, DiscussionSignal.id)
+    ).all()
+    if after:
+        rows = [r for r in rows if r.id > after]
+    return [
+        {"id": r.id, "from": r.from_participant, "to": r.to_participant, "kind": r.kind,
+         "payload": loads(r.payload, {}), "at": r.created_at}
+        for r in rows[-200:]
+    ]
+
+
+def raise_hand(db: Session, session: DiscussionSession, candidate_id: str, raised: bool) -> dict:
+    state = signal_state(session)
+    hands = [h for h in state.get("raised_hands", []) if h != candidate_id]
+    if raised:
+        hands.append(candidate_id)
+    state["raised_hands"] = hands
+    save_signal_state(session, state)
+    db.flush()
+    return {"raised_hands": hands, "active_speaker": state.get("active_speaker", "")}
+
+
+def grant_speaking_turn(db: Session, session: DiscussionSession, candidate_id: str) -> dict:
+    state = signal_state(session)
+    state["active_speaker"] = candidate_id
+    state["raised_hands"] = [h for h in state.get("raised_hands", []) if h != candidate_id]
+    save_signal_state(session, state)
+    db.flush()
+    return {"active_speaker": candidate_id, "raised_hands": state["raised_hands"]}
+
+
+def release_speaking_turn(db: Session, session: DiscussionSession) -> dict:
+    state = signal_state(session)
+    state["active_speaker"] = ""
+    save_signal_state(session, state)
+    db.flush()
+    return {"active_speaker": "", "raised_hands": state.get("raised_hands", [])}
+
+
+def follow_up_question(db: Session, session: DiscussionSession, use_llm: bool = False) -> str:
+    group = db.get(DiscussionGroup, session.group_id)
+    lines = db.scalars(
+        select(DiscussionTranscript).where(DiscussionTranscript.session_id == session.id, DiscussionTranscript.role == "candidate")
+    ).all()
+    quiet = []
+    members = group_members(db, group.id)
+    counts = {}
+    for line in lines:
+        counts[line.speaker] = counts.get(line.speaker, 0) + 1
+    quiet = [c.name for _, c in members if counts.get(c.name, 0) == 0]
+    if quiet:
+        question = f"{quiet[0]}, what evidence or example would change your view on {group.topic.lower()}?"
+    elif lines:
+        question = "Can someone connect that point to a measurable outcome or a risk we have not considered?"
+    else:
+        question = f"What is the strongest argument on the other side of {group.topic.lower()}?"
+    if use_llm:
+        try:
+            from . import llm
+            raw, _response = llm.chat_json(
+                [{"role": "system", "content": "You are a neutral discussion moderator. Return JSON only."},
+                 {"role": "user", "content": f"Topic: {group.topic}\nRecent contributions: {[l.text for l in lines[-5:]]}\nWrite one concise follow-up question."}],
+                required=["question"],
+            )
+            candidate = str(raw.get("question", "")).strip()
+            if 10 <= len(candidate) <= 240:
+                question = candidate
+        except Exception:
+            pass
+    state = signal_state(session)
+    state.setdefault("follow_ups", []).append(question)
+    save_signal_state(session, state)
+    _add_line(db, session, "AI Moderator", "moderator", question)
+    db.flush()
+    return question
+
+
 def transcript_view(db: Session, session_id: str) -> dict:
     session = db.get(DiscussionSession, session_id)
     if not session:
@@ -304,6 +442,7 @@ def transcript_view(db: Session, session_id: str) -> dict:
     lines = db.scalars(
         select(DiscussionTranscript).where(DiscussionTranscript.session_id == session_id).order_by(DiscussionTranscript.seq)
     ).all()
+    members = group_members(db, group.id) if group else []
     return {
         "session_id": session.id,
         "group_id": session.group_id,
@@ -313,10 +452,21 @@ def transcript_view(db: Session, session_id: str) -> dict:
         "started_at": session.started_at,
         "ended_at": session.ended_at,
         "duration_minutes": group.duration_minutes if group else 0,
+        "participants": [
+            {"candidate_id": c.id, "name": c.name, "consent_transcription": bool(m.consent_transcription)}
+            for m, c in members
+        ],
         "transcript": [
             {"seq": l.seq, "speaker": l.speaker, "role": l.role, "text": l.text, "at": l.created_at} for l in lines
         ],
         "summary": loads(session.summary, {}) or {},
-        "mode": "text",
-        "limitations": "Text-only discussion room in this deployment. Video/WebRTC is not enabled.",
+        "mode": "text+webrtc",
+        "limitations": "Text chat is always available. Optional WebRTC audio/video requires browser permission and a supported browser; no emotion, accent or competence inference is performed.",
+        "webrtc": webrtc_config(),
+        "transcription_consent": {
+            m.candidate_id: bool(m.consent_transcription)
+            for m in db.scalars(select(DiscussionMember).where(DiscussionMember.group_id == group.id)).all()
+        } if group else {},
+        "raised_hands": signal_state(session).get("raised_hands", []),
+        "active_speaker": signal_state(session).get("active_speaker", ""),
     }

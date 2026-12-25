@@ -91,6 +91,30 @@ def evaluate_equals(output: str, expected: str) -> dict[str, Any]:
     }
 
 
+def evaluate_is_json(output: str) -> dict[str, Any]:
+    """Check that model output is valid JSON through the Future AGI local evaluator."""
+    import json as _json
+
+    if FI_EVALS_AVAILABLE:
+        try:
+            result = _fi_evaluate("is_json", engine="local", output=str(output))
+            return {
+                "evaluator": "future_agi.local.is_json",
+                "mode": "local",
+                "passed": bool(result.passed),
+                "score": float(getattr(result, "score", 0.0) or 0.0),
+            }
+        except Exception:
+            pass
+    try:
+        _json.loads(str(output))
+        ok = True
+    except Exception:
+        ok = False
+    return {"evaluator": "deterministic.is_json", "mode": "local", "passed": ok,
+            "score": 1.0 if ok else 0.0}
+
+
 def evaluate_contains(output: str, expected: str) -> dict[str, Any]:
     if FI_EVALS_AVAILABLE:
         try:

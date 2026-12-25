@@ -1,0 +1,59 @@
+{
+  "generated_at": "2026-12-25T00:22:49Z",
+  "datasets": {
+    "arithmetic": {
+      "cases": 3,
+      "passed": 3,
+      "details": [
+        {
+          "id": "arith_001",
+          "passed": true,
+          "value": 408
+        },
+        {
+          "id": "arith_002",
+          "passed": true,
+          "value": 12.0
+        },
+        {
+          "id": "arith_003",
+          "passed": true,
+          "value": 51
+        }
+      ]
+    },
+    "screening": {
+      "cases": 2,
+      "passed": 2,
+      "details": [
+        {
+          "id": "screen_001",
+          "passed": true
+        },
+        {
+          "id": "screen_002",
+          "passed": true
+        }
+      ]
+    },
+    "exam_scoring": {
+      "cases": 3,
+      "passed": 3,
+      "details": [
+        {
+          "id": "exam_001",
+          "passed": true
+        },
+        {
+          "id": "exam_002",
+          "passed": true
+        },
+        {
+          "id": "exam_003",
+          "passed": true
+        }
+      ]
+    }
+  },
+  "runtime_seconds": 2.4e-05
+}

@@ -148,7 +148,7 @@ def test_full_recruitment_lifecycle_with_self_correction_and_replies(client, hr)
     # Group discussion: text room, moderator, factual summary.
     group = client.get(f"/api/campaigns/{cid}/gd-groups", headers=H).json()["groups"][0]
     joined = client.post(f"/api/portal/gd/{group['id']}/join", headers=C_asha).json()
-    assert joined["status"] == "active" and joined["mode"] == "text"
+    assert joined["status"] == "active" and joined["mode"] == "text+webrtc"
     assert any(line["role"] == "moderator" for line in joined["transcript"])
     client.post(f"/api/portal/gd/{group['id']}/join", headers=C_ben)
     msg = client.post(f"/api/portal/gd/{group['id']}/messages", headers=C_asha, json={

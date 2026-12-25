@@ -7,6 +7,8 @@ const NAV: [string, string][] = [
   ['overview', 'Overview'],
   ['campaigns', 'Campaigns'],
   ['candidates', 'Candidates'],
+  ['workspace', 'Supervisor plan'],
+  ['evaluations', 'Evaluations'],
   ['assessments', 'Assessments'],
   ['communications', 'Communications'],
   ['agents', 'Agent Operations'],
@@ -52,6 +54,8 @@ export function HrApp({ me, route, navigate, onLogout }: { me: any; route: strin
         {section === 'overview' && <OverviewPage navigate={navigate} />}
         {section === 'campaigns' && (subId ? <CampaignPage id={subId} navigate={navigate} /> : <CampaignsPage navigate={navigate} />)}
         {section === 'candidates' && (subId ? <CandidatePage id={subId} navigate={navigate} /> : <CandidatesPage navigate={navigate} />)}
+        {section === 'workspace' && <WorkspacePage />}
+        {section === 'evaluations' && <EvaluationsPage />}
         {section === 'assessments' && <AssessmentsPage />}
         {section === 'communications' && <CommunicationsPage />}
         {section === 'agents' && <AgentsPage />}
@@ -1412,9 +1416,9 @@ function SettingsPage() {
         </Card>
         <Card title="Known limitations (accurate for this build)" className="lg:col-span-2">
           <ul className="list-disc space-y-1 pl-4 text-[13px] text-neutral-700">
-            <li>AI model calls are deterministic local generators and rules. An LLM provider is not required or configured by default.</li>
+            <li>Model reasoning is optional: Ollama, NVIDIA NIM and OpenAI-compatible providers are supported. Without a configured provider the platform uses deterministic planning, question generation and templates.</li>
             <li>Group discussion uses a functional text room with a deterministic moderator. WebRTC video/audio is not enabled.</li>
-            <li>Network namespace isolation in the coding sandbox depends on host privileges. When unavailable, a note appears in the run result; production should use a container with network disabled.</li>
+            <li>The coding sandbox fails closed: candidate code runs only inside verified bubblewrap isolation with an empty network namespace. If isolation is unavailable, execution is refused.</li>
             <li>Inbound email monitoring supports simulated replies in the UI/API. Gmail, Microsoft Graph and IMAP adapters are not configured.</li>
             <li>Future AGI cloud Observe spans are only emitted when FI_API_KEY and FI_SECRET_KEY are set. Local evaluation is always available.</li>
             <li>Legal retention/erasure workflows are limited to the retention helper and application deletion is not exposed in this build.</li>
@@ -1422,6 +1426,284 @@ function SettingsPage() {
           </ul>
         </Card>
       </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Supervisor plan workspace
+// ---------------------------------------------------------------------------
+
+function planLevels(tasks: any[]): any[][] {
+  const byId = new Map<string, any>(tasks.map((t) => [t.id, t]));
+  const pending = new Map<string, Set<string>>(tasks.map((t) => [
+    t.id as string,
+    new Set<string>(((t.depends_on || []) as string[]).filter((d) => byId.has(d))),
+  ]));
+  const done = new Set<string>();
+  const levels: any[][] = [];
+  while (pending.size) {
+    const ready = [...pending.entries()].filter(([, deps]) => [...deps].every((d) => done.has(d))).map(([id]) => id);
+    const batch = (ready.length ? ready : [...pending.keys()]).slice(0, 12);
+    levels.push(batch.map((id) => byId.get(id)));
+    batch.forEach((id) => { pending.delete(id); done.add(id); });
+  }
+  return levels;
+}
+
+function WorkspacePage() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [campaignId, setCampaignId] = useState('');
+  const [useLlm, setUseLlm] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const llmStatus = useQuery({ queryKey: ['llm-status'], queryFn: () => get('/llm/status') });
+  const workspace = useQuery({ queryKey: ['workspace', campaignId], queryFn: () => get(`/campaigns/${campaignId}/workspace`), enabled: !!campaignId });
+  const data = workspace.data;
+  const providers = llmStatus.data?.status?.resolved || [];
+  const plan = data?.plan;
+  const latest = data?.latest_run;
+  const statusByTool: Record<string, string> = {};
+  (latest?.tasks || []).forEach((t: any) => { statusByTool[t.task_type] = t.status; });
+
+  async function run() {
+    if (!campaignId) return;
+    setBusy(true);
+    try {
+      const out = await post(`/campaigns/${campaignId}/workspace/run`, { use_llm: useLlm });
+      toast(`Planning run finished: ${out.summary.completed} completed, ${out.summary.waiting_for_human} human gates, ${out.summary.failed} failed.`);
+      qc.invalidateQueries({ queryKey: ['workspace', campaignId] });
+      qc.invalidateQueries({ queryKey: ['agent-ops', campaignId] });
+    } catch (e: any) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <PageHead title="Supervisor plan" subtitle="Dynamic task graph produced from the campaign objective. Models propose; deterministic validation and two human gates decide nothing automatically.">
+        <CampaignSelect value={campaignId} onChange={setCampaignId} />
+      </PageHead>
+      <div className="mb-4 grid gap-3 md:grid-cols-2">
+        <Card title="Inference providers">
+          {providers.length === 0 ? (
+            <Notice tone="amber">No model provider is configured. Planning and drafting use the deterministic fallback. Set <code>THENEWHR_LLM_PROVIDER=ollama</code> or <code>nvidia_nim</code> to enable model reasoning.</Notice>
+          ) : (
+            <div className="space-y-2 text-[12.5px]">
+              {providers.map((p: any) => (
+                <div key={p.name} className="flex flex-wrap items-center justify-between gap-2 rounded border border-neutral-200 px-2 py-1.5">
+                  <span><Badge tone="badge-blue">{p.name}</Badge> <span className="font-mono text-[11.5px] text-neutral-600">{p.model}</span></span>
+                  <span className="text-neutral-500">${p.cost_input_per_million}/M input</span>
+                </div>
+              ))}
+              <label className="flex items-center gap-2"><input type="checkbox" checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} /> Use model reasoning for this planning run (fallback stays active).</label>
+            </div>
+          )}
+        </Card>
+        <Card title="Inference usage for this campaign">
+          <div className="grid grid-cols-2 gap-2 text-[12.5px] sm:grid-cols-4">
+            <div><div className="text-neutral-500">Calls</div><div className="text-lg font-semibold tabular-nums">{data?.llm_usage?.calls ?? 0}</div></div>
+            <div><div className="text-neutral-500">Tokens</div><div className="text-lg font-semibold tabular-nums">{data?.llm_usage?.total_tokens ?? 0}</div></div>
+            <div><div className="text-neutral-500">Cost (USD)</div><div className="text-lg font-semibold tabular-nums">${(data?.llm_usage?.cost_usd ?? 0).toFixed(4)}</div></div>
+            <div><div className="text-neutral-500">Fallbacks</div><div className="text-lg font-semibold tabular-nums">{data?.llm_usage?.fallbacks ?? 0}</div></div>
+          </div>
+        </Card>
+      </div>
+      {!campaignId ? <Empty title="Select a campaign to inspect its plan" /> : workspace.isLoading ? <Loading /> : workspace.error ? <ErrorBox message={(workspace.error as any).message} /> : (
+        <div className="space-y-4">
+          <Card title="Execution plan" actions={<button className="btn btn-primary" disabled={busy || !campaignId} onClick={run}>{busy ? 'Running planning workflow…' : 'Build and run plan'}</button>}>
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-[12.5px] text-neutral-600">
+              <Badge tone={data.plan_source === 'llm' ? 'badge-green' : 'badge-blue'}>{data.plan_source === 'llm' ? 'LLM-drafted plan' : 'Deterministic plan'}</Badge>
+              <span>Signature <span className="font-mono">{plan?.signature}</span></span>
+              <span>{plan?.tasks?.length} tasks</span>
+              <span>Stages: {(plan?.stages || []).join(', ') || 'none'}</span>
+              {data.plan_validation?.valid === false && <Badge tone="badge-red">Validation failed</Badge>}
+            </div>
+            {plan?.model_rationale && <p className="mb-3 text-[12.5px] text-neutral-600"><span className="font-medium">Model rationale:</span> {plan.model_rationale}</p>}
+            <div className="flex gap-3 overflow-x-auto pb-2">
+              {planLevels(plan?.tasks || []).map((level, i) => (
+                <div key={i} className="min-w-[210px] flex-1 space-y-2">
+                  <div className="text-[11px] font-medium uppercase tracking-wide text-neutral-500">Stage {i + 1}</div>
+                  {level.map((t: any) => {
+                    const status = t.agent === 'human' ? 'waiting_for_human' : statusByTool[t.tool] || 'planned';
+                    return (
+                      <div key={t.id} className={`rounded border px-2 py-1.5 ${status === 'failed' ? 'border-red-300 bg-red-50' : status === 'waiting_for_human' ? 'border-amber-300 bg-amber-50' : status === 'completed' ? 'border-emerald-300 bg-emerald-50' : 'border-neutral-200 bg-white'}`}>
+                        <div className="text-[12px] font-medium leading-snug">{t.title}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-neutral-500">
+                          <span className="font-mono">{t.agent}</span><span>·</span><span>{t.tool}</span>
+                        </div>
+                        <div className="mt-1"><StatusBadge status={status} /></div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 text-[11.5px] text-neutral-500">Conditional tasks skip when their condition is false. Dependencies of a failed task are skipped and the failure is recorded for recovery.</div>
+          </Card>
+          {latest && (
+            <Card title="Latest planning run">
+              <div className="mb-2 flex flex-wrap items-center gap-3 text-[12.5px] text-neutral-600">
+                <StatusBadge status={latest.run.status} />
+                <span>{latest.tasks.length} agent tasks</span>
+                <span>{latest.run.state?.replans?.length || 0} recovery notes</span>
+                <span>${(latest.run.state?.cost_usd ?? 0).toFixed(4)} inference cost</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px]">
+                  <thead><tr><th className="th">Agent</th><th className="th">Tool</th><th className="th">Status</th><th className="th">Provider / model</th><th className="th">Error</th></tr></thead>
+                  <tbody>
+                    {latest.tasks.map((t: any) => (
+                      <tr key={t.id}>
+                        <td className="td">{label(t.agent)}</td>
+                        <td className="td font-mono text-[12px]">{t.task_type}</td>
+                        <td className="td"><StatusBadge status={t.status} /></td>
+                        <td className="td text-[12px]">{t.llm?.provider ? `${t.llm.provider} / ${t.llm.model} · ${t.llm.prompt_tokens + t.llm.completion_tokens} tokens` : 'deterministic'}</td>
+                        <td className="td text-[12px] text-red-700">{t.error || ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {(latest.run.state?.replans || []).length > 0 && (
+                <div className="mt-3 space-y-1">
+                  {latest.run.state.replans.map((r: any, i: number) => (
+                    <div key={i} className="rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-[12px] text-amber-900">Recovery: {r.tool} failed ({r.error}). {r.action}</div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
+          <Card title={`Shared agent memory (${data.memory?.length || 0})`}>
+            {data.memory?.length ? (
+              <div className="max-h-[320px] space-y-1 overflow-y-auto">
+                {data.memory.map((m: any) => (
+                  <details key={m.id} className="rounded border border-neutral-200 px-2 py-1.5">
+                    <summary className="cursor-pointer text-[12.5px]"><span className="font-mono text-[11.5px] text-neutral-500">{m.agent}</span> · {m.key}</summary>
+                    <pre className="mt-1 max-h-[160px] overflow-auto whitespace-pre-wrap font-mono text-[11.5px] text-neutral-600">{JSON.stringify(m.value, null, 2)}</pre>
+                  </details>
+                ))}
+              </div>
+            ) : <Empty title="No memory entries yet. Run the planning workflow." />}
+          </Card>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Evaluation dashboard
+// ---------------------------------------------------------------------------
+
+function EvaluationsPage() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [campaignId, setCampaignId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [probe, setProbe] = useState<any>(null);
+  const dashboard = useQuery({ queryKey: ['eval-dashboard', campaignId], queryFn: () => get(`/evaluations/dashboard${campaignId ? `?campaign_id=${campaignId}` : ''}`) });
+  const llmStatus = useQuery({ queryKey: ['llm-status'], queryFn: () => get('/llm/status') });
+  const data = dashboard.data;
+
+  async function runSuite() {
+    if (!campaignId) return;
+    setBusy(true);
+    try {
+      const out = await post(`/campaigns/${campaignId}/evaluations/run`);
+      toast(`${out.evaluations_run} evaluations stored: ${out.total_passed} passed, ${out.total_failed} failed.`);
+      qc.invalidateQueries({ queryKey: ['eval-dashboard', campaignId] });
+    } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(false); }
+  }
+
+  async function testProvider() {
+    try {
+      const out = await post('/llm/test', { prompt: 'Return strict JSON: {"ok": true}' });
+      setProbe(out);
+      toast(`Provider ${out.provider} answered in ${Math.round(out.latency_ms)} ms.`);
+    } catch (e: any) { toast(e.message, 'error'); setProbe({ error: e.message }); }
+  }
+
+  return (
+    <>
+      <PageHead title="Evaluation dashboard" subtitle="Every number comes from stored Future AGI local evaluations and real inference calls. No sample or precomputed values.">
+        <CampaignSelect value={campaignId} onChange={setCampaignId} allowAll />
+        <button className="btn" disabled={!campaignId || busy} onClick={runSuite}>{busy ? 'Running suite…' : 'Run evaluation suite'}</button>
+        <button className="btn" onClick={() => dashboard.refetch()}>Refresh</button>
+      </PageHead>
+      {dashboard.isLoading ? <Loading /> : dashboard.error ? <ErrorBox message={(dashboard.error as any).message} /> : (
+        <>
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+            <Stat label="Evaluations" value={data.totals.evaluations} />
+            <Stat label="Passed" value={data.totals.passed} />
+            <Stat label="Failed (detected)" value={data.totals.failed} />
+            <Stat label="Pass rate" value={`${Math.round((data.totals.pass_rate || 0) * 100)}%`} />
+            <Stat label="Inference calls" value={(data.inference.providers || []).reduce((n: number, p: any) => n + p.calls, 0)} hint={`$${(data.inference.providers || []).reduce((n: number, p: any) => n + p.cost_usd, 0).toFixed(4)} estimated`} />
+          </div>
+          <div className="mb-4 grid gap-4 lg:grid-cols-2">
+            <Card title="Results by evaluator">
+              {data.by_evaluator.length === 0 ? <Empty title="No evaluations stored yet" /> : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[480px]">
+                    <thead><tr><th className="th">Evaluator</th><th className="th">Mode</th><th className="th">Total</th><th className="th">Passed</th><th className="th">Failed</th><th className="th">Avg score</th></tr></thead>
+                    <tbody>
+                      {data.by_evaluator.map((e: any) => (
+                        <tr key={e.evaluator}>
+                          <td className="td font-mono text-[12px]">{e.evaluator}</td>
+                          <td className="td">{e.mode}</td>
+                          <td className="td tabular-nums">{e.total}</td>
+                          <td className="td tabular-nums text-emerald-700">{e.passed}</td>
+                          <td className="td tabular-nums text-red-700">{e.failed}</td>
+                          <td className="td tabular-nums">{e.average_score}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+            <Card title="Recent failures (real detections)">
+              {data.recent_failures.length === 0 ? <Empty title="No failures in the stored window" /> : (
+                <div className="max-h-[320px] space-y-1 overflow-y-auto">
+                  {data.recent_failures.map((f: any) => (
+                    <details key={f.id} className="rounded border border-red-200 bg-red-50 px-2 py-1.5 text-[12px] text-red-900">
+                      <summary className="cursor-pointer"><span className="font-mono">{f.evaluator}</span> · {label(f.subject_type)}</summary>
+                      <pre className="mt-1 whitespace-pre-wrap font-mono text-[11px]">{JSON.stringify(f.detail, null, 2)}</pre>
+                    </details>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Card title="Evaluation coverage">
+              <ul className="list-disc space-y-1 pl-4 text-[12.5px] text-neutral-700">{data.supported_kinds.map((k: string) => <li key={k}>{label(k)}</li>)}</ul>
+              <p className="mt-2 text-[11.5px] text-neutral-500">Rule checks validate arithmetic, citations and policy. Future AGI local equals/contains/is_json compare text where the SDK supports them.</p>
+            </Card>
+            <Card title="Provider usage">
+              {(data.inference.providers || []).length === 0 ? <Empty title="No inference calls in this scope" /> : (
+                <div className="space-y-2 text-[12.5px]">
+                  {data.inference.providers.map((p: any, i: number) => (
+                    <div key={i} className="rounded border border-neutral-200 px-2 py-1.5">
+                      <div className="flex justify-between"><span className="font-medium">{p.provider}</span><span className="font-mono text-[11.5px]">{p.model}</span></div>
+                      <div className="text-neutral-500">{p.calls} calls · {p.prompt_tokens + p.completion_tokens} tokens · ${p.cost_usd.toFixed(4)}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+            <Card title="Provider health" actions={<button className="btn" onClick={testProvider}>Run one inference</button>}>
+              <div className="mb-2 text-[12.5px] text-neutral-600">Configured chain: <span className="font-mono">{llmStatus.data?.status?.configured_chain?.join(', ') || 'deterministic'}</span></div>
+              {(llmStatus.data?.status?.resolved || []).map((p: any) => (
+                <div key={p.name} className="mb-1 flex items-center justify-between text-[12.5px]"><span>{p.name}</span><span className="font-mono text-[11.5px]">{p.model}</span></div>
+              ))}
+              {probe && <pre className="mt-2 max-h-[180px] overflow-auto whitespace-pre-wrap rounded bg-neutral-50 p-2 font-mono text-[11.5px]">{JSON.stringify(probe, null, 2)}</pre>}
+            </Card>
+          </div>
+        </>
+      )}
     </>
   );
 }

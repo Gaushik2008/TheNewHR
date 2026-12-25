@@ -338,6 +338,95 @@ CODING_PROBLEMS: list[dict] = [
 ]
 
 
+TECHNICAL_BANK += [
+    {"topic": "SQL", "difficulty": "medium", "text": "Which SQL clause filters groups after aggregation?", "options": ["WHERE", "HAVING", "ORDER BY", "LIMIT"], "answer": 1, "explanation": "HAVING filters aggregated groups; WHERE filters rows before grouping."},
+    {"topic": "SQL", "difficulty": "medium", "text": "Which join returns matched rows plus unmatched rows from both tables?", "options": ["INNER JOIN", "FULL OUTER JOIN", "CROSS JOIN", "LEFT JOIN"], "answer": 1, "explanation": "A full outer join keeps unmatched rows from both sides."},
+    {"topic": "React", "difficulty": "medium", "text": "Which React hook synchronizes a component with an external system after render?", "options": ["useState", "useMemo", "useEffect", "useContext"], "answer": 2, "explanation": "useEffect runs side effects after render and can clean them up."},
+    {"topic": "React", "difficulty": "easy", "text": "Why does React ask for a stable key on list items?", "options": ["To style items", "To identify items during reconciliation", "To sort items automatically", "To cache API responses"], "answer": 1, "explanation": "Keys give list children a stable identity across renders."},
+    {"topic": "Accessibility", "difficulty": "easy", "text": "Which attribute gives an image an accessible text alternative?", "options": ["title", "alt", "aria-hidden", "role"], "answer": 1, "explanation": "The alt attribute is the text alternative for an image."},
+    {"topic": "TypeScript", "difficulty": "easy", "text": "Which TypeScript type allows a string or null?", "options": ["string & null", "string | null", "string[]", "any[]"], "answer": 1, "explanation": "A union type string | null allows either value."},
+    {"topic": "Docker", "difficulty": "easy", "text": "Which Dockerfile instruction copies files into the image?", "options": ["RUN", "COPY", "CMD", "EXPOSE"], "answer": 1, "explanation": "COPY adds files from the build context into the image."},
+    {"topic": "Docker", "difficulty": "easy", "text": "Which docker run flag publishes a container port to the host?", "options": ["-v", "-p", "-e", "--rm"], "answer": 1, "explanation": "-p maps host and container ports."},
+    {"topic": "Kubernetes", "difficulty": "medium", "text": "Which object gives a stable network identity to a set of pods?", "options": ["Deployment", "Service", "ConfigMap", "Namespace"], "answer": 1, "explanation": "A Service exposes a stable virtual address for selected pods."},
+    {"topic": "Kubernetes", "difficulty": "medium", "text": "Which probe decides whether a container may receive traffic?", "options": ["livenessProbe", "readinessProbe", "startupProbe", "preStop"], "answer": 1, "explanation": "A readiness probe gates traffic until the container is ready."},
+    {"topic": "Linux", "difficulty": "medium", "text": "Which signal requests graceful termination by default?", "options": ["SIGKILL", "SIGTERM", "SIGHUP", "SIGSTOP"], "answer": 1, "explanation": "SIGTERM asks a process to terminate and can be handled."},
+    {"topic": "Networking", "difficulty": "easy", "text": "Which TCP port does HTTPS use by default?", "options": ["80", "443", "22", "8080"], "answer": 1, "explanation": "HTTPS uses TCP port 443 by default."},
+    {"topic": "Security", "difficulty": "medium", "text": "How should passwords be stored?", "options": ["Plain text", "Reversible encryption only", "Salted, slow password hashes", "Base64 encoding"], "answer": 2, "explanation": "Salted slow hashes such as Argon2 resist cracking and rainbow tables."},
+    {"topic": "OAuth", "difficulty": "medium", "text": "What does an OAuth access token grant?", "options": ["The user's password", "Limited scoped access", "Database root access", "Permanent admin rights"], "answer": 1, "explanation": "Access tokens grant scoped, time-limited access."},
+    {"topic": "Authentication", "difficulty": "easy", "text": "Which HTTP status means valid credentials are missing or wrong?", "options": ["403", "401", "404", "500"], "answer": 1, "explanation": "401 Unauthorized means authentication is required or failed."},
+    {"topic": "Caching", "difficulty": "medium", "text": "Which response header controls cache lifetime?", "options": ["Content-Length", "Cache-Control", "Accept", "Host"], "answer": 1, "explanation": "Cache-Control sets freshness and revalidation rules."},
+    {"topic": "Testing", "difficulty": "easy", "text": "Which test checks one function in isolation?", "options": ["End-to-end test", "Unit test", "Load test", "Smoke test"], "answer": 1, "explanation": "A unit test exercises a small unit without external systems."},
+    {"topic": "Data structures", "difficulty": "easy", "text": "Which structure gives average O(1) lookup by key?", "options": ["Sorted list", "Hash table", "Linked list", "Binary tree"], "answer": 1, "explanation": "A hash table gives average constant-time key lookup."},
+    {"topic": "Git", "difficulty": "easy", "text": "Which command records staged changes in the local repository?", "options": ["git add", "git commit", "git push", "git fetch"], "answer": 1, "explanation": "git commit creates a commit from the staged snapshot."},
+    {"topic": "REST APIs", "difficulty": "medium", "text": "Which HTTP method is idempotent and replaces a resource?", "options": ["POST", "PUT", "PATCH", "CONNECT"], "answer": 1, "explanation": "PUT replaces a resource and repeated calls have the same effect."},
+    {"topic": "Statistics", "difficulty": "easy", "text": "Which measure of centre is robust to outliers?", "options": ["Mean", "Median", "Variance", "Range"], "answer": 1, "explanation": "The median is less affected by extreme values than the mean."},
+    {"topic": "Machine Learning", "difficulty": "medium", "text": "Which split helps detect overfitting?", "options": ["Training set only", "Held-out validation or test set", "Duplicate training rows", "Feature scaling"], "answer": 1, "explanation": "Held-out data measures generalisation rather than memorisation."},
+]
+
+CODING_PROBLEMS += [
+    {
+        "topic": "Python", "difficulty": "medium", "text": "Maximum subarray sum",
+        "prompt": "Read a line of space-separated integers and print the maximum sum of a non-empty contiguous subarray.\nInput: one line of integers. Output: one integer.",
+        "starter_code": "import sys\nnums = list(map(int, sys.stdin.read().split()))\n# print the maximum subarray sum\n",
+        "reference_code": "import sys\nnums = list(map(int, sys.stdin.read().split()))\nbest = cur = nums[0]\nfor n in nums[1:]:\n    cur = max(n, cur + n)\n    best = max(best, cur)\nprint(best)\n",
+        "cases": [
+            {"input": "-2 1 -3 4 -1 2 1 -5 4", "expected": "6", "hidden": False},
+            {"input": "1 2 3", "expected": "6", "hidden": False},
+            {"input": "-5", "expected": "-5", "hidden": True},
+            {"input": "-3 -1 -7", "expected": "-1", "hidden": True},
+        ],
+    },
+    {
+        "topic": "Python", "difficulty": "easy", "text": "Palindrome check",
+        "prompt": "Read one line and print true when it is a palindrome ignoring case and non-alphanumeric characters, otherwise false.\nInput: one line. Output: true or false.",
+        "starter_code": "import sys\ntext = sys.stdin.read().strip()\n# print true or false\n",
+        "reference_code": "import sys\ns = ''.join(c.lower() for c in sys.stdin.read() if c.isalnum())\nprint('true' if s == s[::-1] else 'false')\n",
+        "cases": [
+            {"input": "A man, a plan, a canal: Panama", "expected": "true", "hidden": False},
+            {"input": "hello", "expected": "false", "hidden": False},
+            {"input": "No 'x' in Nixon", "expected": "true", "hidden": True},
+            {"input": "", "expected": "true", "hidden": True},
+        ],
+    },
+    {
+        "topic": "Python", "difficulty": "medium", "text": "Balanced brackets",
+        "prompt": "Read one line of brackets ()[]{} and print yes when every bracket is balanced, otherwise no.\nInput: one line. Output: yes or no.",
+        "starter_code": "import sys\ntext = sys.stdin.read().strip()\n# print yes or no\n",
+        "reference_code": "import sys\ns = sys.stdin.read().strip()\npairs = {')': '(', ']': '[', '}': '{'}\nstack = []\nok = True\nfor c in s:\n    if c in '([{':\n        stack.append(c)\n    elif c in pairs:\n        if not stack or stack.pop() != pairs[c]:\n            ok = False\n            break\nprint('yes' if ok and not stack else 'no')\n",
+        "cases": [
+            {"input": "([]{})", "expected": "yes", "hidden": False},
+            {"input": "([)]", "expected": "no", "hidden": False},
+            {"input": "(((", "expected": "no", "hidden": True},
+            {"input": "", "expected": "yes", "hidden": True},
+        ],
+    },
+    {
+        "topic": "Python", "difficulty": "medium", "text": "Second largest distinct value",
+        "prompt": "Read a line of integers and print the second largest distinct value, or none when it does not exist.\nInput: one line of integers. Output: one integer or none.",
+        "starter_code": "import sys\nnums = list(map(int, sys.stdin.read().split()))\n# print the second largest distinct value\n",
+        "reference_code": "import sys\nnums = sorted(set(map(int, sys.stdin.read().split())), reverse=True)\nprint(nums[1] if len(nums) > 1 else 'none')\n",
+        "cases": [
+            {"input": "5 1 9 9 3", "expected": "5", "hidden": False},
+            {"input": "4 4 4", "expected": "none", "hidden": False},
+            {"input": "-1", "expected": "none", "hidden": True},
+            {"input": "10 9 8", "expected": "9", "hidden": True},
+        ],
+    },
+    {
+        "topic": "Python", "difficulty": "medium", "text": "Anagram check",
+        "prompt": "Read two lines of text and print yes when they are anagrams ignoring case and spaces, otherwise no.\nInput: two lines. Output: yes or no.",
+        "starter_code": "import sys\nlines = sys.stdin.read().splitlines()\n# print yes or no\n",
+        "reference_code": "import sys\nlines = sys.stdin.read().splitlines()\na, b = lines[0] if lines else '', lines[1] if len(lines) > 1 else ''\nkey = lambda s: sorted(c.lower() for c in s if not c.isspace())\nprint('yes' if key(a) == key(b) else 'no')\n",
+        "cases": [
+            {"input": "Listen\nSilent", "expected": "yes", "hidden": False},
+            {"input": "abc\nabd", "expected": "no", "hidden": False},
+            {"input": "Dormitory\ndirty room", "expected": "yes", "hidden": True},
+            {"input": "a\nb", "expected": "no", "hidden": True},
+        ],
+    },
+]
+
+
 @dataclass
 class GeneratedPaper:
     blueprint: dict

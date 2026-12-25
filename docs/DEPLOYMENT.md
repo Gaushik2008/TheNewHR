@@ -50,8 +50,7 @@ docker compose up --build
 ```
 
 The Dockerfile uses `python:3.12-slim`, installs `requirements.txt`, copies the built `frontend/dist`,
-stores the SQLite database in `/data`, and starts uvicorn on port 8080. Docker was not run in this
-environment, so the image build is unverified; the commands above reflect the Dockerfile contents.
+stores the SQLite database in `/data`, and starts uvicorn on port 8080. Docker build and a container health check were verified on 2026-12-25 (image `thenewhr:readiness`; `/api/health` returned 200).
 
 ## Production notes (not fully implemented)
 

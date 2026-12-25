@@ -315,6 +315,7 @@ class DiscussionMember(Base):
     group_id = Column(String(40), ForeignKey("discussion_groups.id"), nullable=False, index=True)
     application_id = Column(String(40), ForeignKey("applications.id"), nullable=False, index=True)
     candidate_id = Column(String(40), nullable=False)
+    consent_transcription = Column(Boolean, nullable=False, default=False)
 
 
 class DiscussionSession(Base):
@@ -336,6 +337,19 @@ class DiscussionTranscript(Base):
     speaker = Column(String(200), nullable=False, default="")
     role = Column(String(30), nullable=False, default="candidate")  # moderator | candidate | system
     text = Column(Text, nullable=False, default="")
+    created_at = _ts()
+
+
+class DiscussionSignal(Base):
+    """WebRTC signaling and room-control events for a group discussion session."""
+
+    __tablename__ = "discussion_signals"
+    id = _pk()
+    session_id = Column(String(40), ForeignKey("discussion_sessions.id"), nullable=False, index=True)
+    from_participant = Column(String(80), nullable=False, default="")
+    to_participant = Column(String(80), nullable=False, default="")
+    kind = Column(String(40), nullable=False, default="")  # offer | answer | ice | state | control
+    payload = Column(Text, nullable=False, default="{}")
     created_at = _ts()
 
 
@@ -515,6 +529,67 @@ class AuditEvent(Base):
     entity_type = Column(String(60), nullable=False, default="")
     entity_id = Column(String(60), nullable=False, default="")
     detail = Column(Text, nullable=False, default="{}")
+    created_at = _ts()
+
+
+class LLMInvocation(Base):
+    """One provider call: latency, tokens, estimated cost and fallback history."""
+
+    __tablename__ = "llm_invocations"
+    id = _pk()
+    org_id = Column(String(40), nullable=False, default="", index=True)
+    campaign_id = Column(String(40), nullable=False, default="", index=True)
+    task_id = Column(String(40), nullable=False, default="", index=True)
+    purpose = Column(String(80), nullable=False, default="")
+    provider = Column(String(60), nullable=False, default="")
+    model = Column(String(120), nullable=False, default="")
+    status = Column(String(30), nullable=False, default="ok", index=True)  # ok | error | fallback
+    attempts = Column(Integer, nullable=False, default=1)
+    fallback_used = Column(Boolean, nullable=False, default=False)
+    prompt_tokens = Column(Integer, nullable=False, default=0)
+    completion_tokens = Column(Integer, nullable=False, default=0)
+    cost_usd = Column(Float, nullable=False, default=0.0)
+    latency_ms = Column(Float, nullable=False, default=0.0)
+    error = Column(Text, nullable=False, default="")
+    detail = Column(Text, nullable=False, default="{}")
+    created_at = _ts()
+
+
+class AgentMemory(Base):
+    """Shared persistent memory for agents, scoped to an organisation and campaign."""
+
+    __tablename__ = "agent_memory"
+    __table_args__ = (UniqueConstraint("campaign_id", "agent", "namespace", "memo_key", name="uq_agent_memory"),)
+    id = _pk()
+    org_id = Column(String(40), nullable=False, index=True)
+    campaign_id = Column(String(40), nullable=False, index=True)
+    agent = Column(String(60), nullable=False, default="shared", index=True)
+    namespace = Column(String(60), nullable=False, default="fact")
+    memo_key = Column(String(160), nullable=False, default="")
+    value = Column(Text, nullable=False, default="{}")
+    keywords = Column(String(400), nullable=False, default="")
+    importance = Column(Float, nullable=False, default=0.5)
+    uses = Column(Integer, nullable=False, default=0)
+    created_at = _ts()
+    updated_at = _ts("updated_at")
+
+
+class SandboxAudit(Base):
+    """Every code execution attempt, including refusals when isolation is unavailable."""
+
+    __tablename__ = "sandbox_audits"
+    id = _pk()
+    org_id = Column(String(40), nullable=False, default="")
+    campaign_id = Column(String(40), nullable=False, default="", index=True)
+    application_id = Column(String(40), nullable=False, default="", index=True)
+    language = Column(String(20), nullable=False, default="")
+    status = Column(String(30), nullable=False, default="")
+    isolation = Column(String(60), nullable=False, default="")
+    network_isolated = Column(Boolean, nullable=False, default=False)
+    runtime_ms = Column(Float, nullable=False, default=0.0)
+    memory_kb = Column(Integer, nullable=False, default=0)
+    exit_code = Column(Integer, nullable=True)
+    note = Column(Text, nullable=False, default="")
     created_at = _ts()
 
 

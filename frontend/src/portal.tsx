@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+const CodeEditor = React.lazy(() => import('./CodeEditor'));
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, formatDate, formatTime, get, label, post, put } from './api';
 import { Badge, Card, Empty, ErrorBox, Field, KeyValue, Loading, Modal, Notice, StatusBadge, useToast } from './ui';
@@ -511,24 +512,17 @@ function ExamPage({ sessionId, navigate }: { sessionId: string; navigate: (p: st
                   )}
                   <div>
                     <div className="label">Your solution ({current.language || 'python'})</div>
-                    <textarea
-                      className="input min-h-[240px] font-mono text-[12.5px] leading-relaxed"
-                      spellCheck={false}
-                      aria-label="Code editor"
-                      value={codeValues[current.id] ?? answers[current.id] ?? current.starter_code ?? ''}
-                      onChange={(e) => setCodeValues((c) => ({ ...c, [current.id]: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Tab') {
-                          e.preventDefault();
-                          const el = e.currentTarget; const start = el.selectionStart; const end = el.selectionEnd;
-                          const nextVal = el.value.slice(0, start) + '    ' + el.value.slice(end);
-                          setCodeValues((c) => ({ ...c, [current.id]: nextVal }));
-                          requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = start + 4; });
-                        }
-                      }}
-                    />
+                    <div className="overflow-hidden rounded border border-neutral-300" aria-label="Code editor" role="group">
+                      <React.Suspense fallback={<div className="px-3 py-6 text-[12.5px] text-neutral-500">Loading code editor…</div>}>
+                        <CodeEditor
+                          language={current.language || 'python'}
+                          value={codeValues[current.id] ?? answers[current.id] ?? current.starter_code ?? ''}
+                          onChange={(value) => setCodeValues((c) => ({ ...c, [current.id]: value }))}
+                        />
+                      </React.Suspense>
+                    </div>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-neutral-500">
-                      <span>Plain-text code editor (Tab inserts 4 spaces). Autosave stores your code with your answers.</span>
+                      <span>Syntax highlighting, diagnostics and language selection come from Monaco Editor. Autosave stores your code with your answers.</span>
                       {saveState[current.id] === 'saving' && <span>Saving code…</span>}
                       {saveState[current.id] === 'saved' && <span className="text-emerald-700">Code saved</span>}
                     </div>
@@ -647,20 +641,138 @@ function GdPage({ groupId, navigate }: { groupId: string; navigate: (p: string) 
   const [joining, setJoining] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [micOn, setMicOn] = useState(true);
+  const [cameraOn, setCameraOn] = useState(true);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const [consent, setConsent] = useState(false);
+  const [handRaised, setHandRaised] = useState(false);
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [followup, setFollowup] = useState('');
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  const meId = data?.me?.id;
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const pcs = useRef<Record<string, RTCPeerConnection>>({});
+  const signalCursor = useRef('');
+  const processedSignals = useRef<Set<string>>(new Set());
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const localId = data?.me?.candidate_id || data?.me?.id || '';
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [data?.transcript?.length]);
 
+  useEffect(() => {
+    localStreamRef.current = localStream;
+    if (localVideoRef.current && localStream) localVideoRef.current.srcObject = localStream;
+  }, [localStream]);
+
+  useEffect(() => {
+    if (!data?.started_at || !data?.duration_minutes) return;
+    const end = new Date(data.started_at).getTime() + data.duration_minutes * 60 * 1000;
+    const tick = () => setRemaining(Math.max(0, Math.round((end - Date.now()) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [data?.started_at, data?.duration_minutes]);
+
   async function join() {
     setJoining(true);
     try {
       await post(`/portal/gd/${groupId}/join`);
+      let stream: MediaStream | null = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      } catch {
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false }); setCameraOn(false); } catch { stream = new MediaStream(); }
+      }
+      if (stream) {
+        stream.getAudioTracks().forEach((t) => { t.enabled = true; });
+        stream.getVideoTracks().forEach((t) => { t.enabled = cameraOn; });
+        setLocalStream(stream);
+      }
       setJoined(true);
       await refetch();
     } catch (e: any) { toast(e.message, 'error'); } finally { setJoining(false); }
+  }
+
+  function ensurePeer(remoteId: string) {
+    if (pcs.current[remoteId]) return pcs.current[remoteId];
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    pcs.current[remoteId] = pc;
+    const stream = localStreamRef.current;
+    if (stream) stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    pc.ontrack = (event) => {
+      const [remote] = event.streams;
+      if (remote) setRemoteStreams((prev) => ({ ...prev, [remoteId]: remote }));
+    };
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        post(`/portal/gd/${groupId}/signals`, { to: remoteId, kind: 'ice', payload: { candidate: event.candidate } }).catch(() => {});
+      }
+    };
+    if (localId && remoteId && localId < remoteId) {
+      pc.createOffer().then((offer) => pc.setLocalDescription(offer)).then(() => {
+        if (pc.localDescription) post(`/portal/gd/${groupId}/signals`, { to: remoteId, kind: 'offer', payload: { sdp: pc.localDescription } }).catch(() => {});
+      }).catch(() => {});
+    }
+    return pc;
+  }
+
+  useEffect(() => {
+    if (!joined || !localStream || !data?.participants) return;
+    const remotes = data.participants.map((p: any) => p.candidate_id).filter((id: string) => id && id !== localId);
+    remotes.forEach(ensurePeer);
+  }, [joined, localStream, data?.participants, localId]);
+
+  useEffect(() => {
+    if (!joined) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const result = await get(`/portal/gd/${groupId}/signals?after=${encodeURIComponent(signalCursor.current)}`);
+        const signals = result.signals || [];
+        for (const signal of signals) {
+          if (processedSignals.current.has(signal.id)) continue;
+          processedSignals.current.add(signal.id);
+          if (signal.to && signal.to !== localId && signal.to !== '') continue;
+          const pc = pcs.current[signal.from] || ensurePeer(signal.from);
+          if (!pc) continue;
+          if (signal.kind === 'offer') {
+            pc.setRemoteDescription(new RTCSessionDescription(signal.payload.sdp)).then(() => pc.createAnswer()).then((answer) => pc.setLocalDescription(answer)).then(() => {
+              if (pc.localDescription) post(`/portal/gd/${groupId}/signals`, { to: signal.from, kind: 'answer', payload: { sdp: pc.localDescription } }).catch(() => {});
+            }).catch(() => {});
+          } else if (signal.kind === 'answer') {
+            pc.setRemoteDescription(new RTCSessionDescription(signal.payload.sdp)).catch(() => {});
+          } else if (signal.kind === 'ice' && signal.payload.candidate) {
+            pc.addIceCandidate(new RTCIceCandidate(signal.payload.candidate)).catch(() => {});
+          }
+        }
+        if (signals.length) signalCursor.current = signals[signals.length - 1].id;
+      } catch {}
+    };
+    poll();
+    const id = window.setInterval(() => { if (active) poll(); }, 1500);
+    return () => { active = false; window.clearInterval(id); };
+  }, [joined, localId, groupId]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(pcs.current).forEach((pc) => pc.close());
+      localStreamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  function toggleMic() {
+    const next = !micOn;
+    localStream?.getAudioTracks().forEach((t) => { t.enabled = next; });
+    setMicOn(next);
+    post(`/portal/gd/${groupId}/signals`, { kind: 'state', payload: { mic: next } }).catch(() => {});
+  }
+
+  function toggleCamera() {
+    const next = !cameraOn;
+    localStream?.getVideoTracks().forEach((t) => { t.enabled = next; });
+    setCameraOn(next);
   }
 
   async function send(e: React.FormEvent) {
@@ -676,60 +788,140 @@ function GdPage({ groupId, navigate }: { groupId: string; navigate: (p: string) 
     } catch (err: any) { toast(err.message, 'error'); } finally { setSending(false); }
   }
 
+  async function toggleConsent(next: boolean) {
+    try {
+      await post(`/portal/gd/${groupId}/transcription-consent`, { consented: next });
+      setConsent(next);
+      await refetch();
+    } catch (e: any) { toast(e.message, 'error'); }
+  }
+
+  async function toggleHand() {
+    const next = !handRaised;
+    try {
+      await post(`/portal/gd/${groupId}/speaking-turn`, { action: next ? 'raise' : 'lower' });
+      setHandRaised(next);
+      await refetch();
+    } catch (e: any) { toast(e.message, 'error'); }
+  }
+
+  async function takeTurn() {
+    try {
+      await post(`/portal/gd/${groupId}/speaking-turn`, { action: 'grant', candidate_id: localId });
+      await refetch();
+    } catch (e: any) { toast(e.message, 'error'); }
+  }
+
+  async function requestFollowup() {
+    try {
+      const res = await post(`/portal/gd/${groupId}/followup`, { use_llm: false });
+      setFollowup(res.question || '');
+      await refetch();
+    } catch (e: any) { toast(e.message, 'error'); }
+  }
+
   if (isLoading) return <Loading />;
   if (error) return <ErrorBox message={(error as Error).message} />;
 
   const status = data.status;
   const transcript = data.transcript || [];
+  const participants = data.participants || [];
+  const activeSpeaker = data.active_speaker;
+  const raised = data.raised_hands || [];
 
   return (
     <div className="space-y-4">
       <Card title={<span className="flex flex-wrap items-center gap-2">{data.group_name} <StatusBadge status={status} /></span>} actions={<button className="btn" onClick={() => navigate('portal')}>Back to dashboard</button>}>
         <div className="text-[13px] italic text-neutral-700">{data.topic}</div>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-neutral-500">
-          <span>Mode: text-only room</span>
-          <span>Duration: {data.duration_minutes} minutes (moderator ends the session)</span>
-          <span>Scheduled: {formatDate(data.scheduled_at)}</span>
+          <span>Mode: text + optional WebRTC audio/video</span>
+          <span>Duration: {data.duration_minutes} minutes</span>
+          {remaining !== null && <span>Time remaining: {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</span>}
         </div>
         {data.limitations && <div className="mt-2"><Notice tone="amber">{data.limitations}</Notice></div>}
       </Card>
+
       {(status === 'not_started' || status === 'waiting') && (
         <Card title="Join the discussion">
-          <p className="text-[13px] text-neutral-700">Press Join to enter the room. A neutral moderator opens the session, posts the topic and keeps the discussion civil. Be concise, respond to other participants and share the floor.</p>
+          <p className="text-[13px] text-neutral-700">Join the room. Text chat is always available. Audio/video requires browser permission and uses peer-to-peer WebRTC when supported.</p>
           <button className="btn btn-primary mt-3" disabled={joining} onClick={join}>{joining ? 'Joining…' : 'Join discussion room'}</button>
         </Card>
       )}
+
       {(status === 'in_progress' || status === 'ended' || joined) && (
-        <Card title={status === 'ended' ? 'Transcript (session ended)' : 'Discussion room'}>
-          <div className="mb-3 max-h-[420px] space-y-2 overflow-y-auto rounded border border-neutral-200 bg-neutral-50 p-3" aria-live="polite">
-            {transcript.length === 0 ? <div className="text-[13px] text-neutral-500">No messages yet. The moderator opens the discussion.</div> : transcript.map((line: any) => {
-              const mine = meId && line.candidate_id === meId;
-              const moderator = line.role === 'moderator';
-              return (
-                <div key={line.seq} className={`rounded px-2.5 py-1.5 text-[13px] ${moderator ? 'border border-blue-200 bg-blue-50 text-blue-950' : mine ? 'ml-8 border border-neutral-200 bg-white' : 'mr-8 border border-neutral-200 bg-white'}`}>
-                  <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-                    <span className={`font-semibold ${moderator ? 'text-blue-800' : 'text-neutral-800'}`}>{moderator ? 'Moderator' : line.speaker}{mine ? ' (you)' : ''}</span>
-                    <span className="text-neutral-400">{formatTime(line.at)}</span>
-                  </div>
-                  <div className="mt-0.5 whitespace-pre-wrap">{line.text}</div>
-                </div>
-              );
-            })}
-            <div ref={bottomRef} />
-          </div>
-          {status === 'ended' ? (
-            <Notice tone="blue">This session has ended. The transcript is read-only. A factual participation summary is available to HR. No emotion, accent or personality inference is done.</Notice>
-          ) : (
-            <form onSubmit={send} className="space-y-2">
-              <label className="sr-only" htmlFor="gd-message">Your message</label>
-              <textarea id="gd-message" className="input min-h-[72px]" value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} placeholder="Write your point for the group…" />
-              <div className="flex flex-wrap items-center gap-2">
-                <button className="btn btn-primary" type="submit" disabled={sending || !text.trim()}>{sending ? 'Sending…' : 'Send message'}</button>
-                <span className="text-[12px] text-neutral-500">{text.length}/2000 · messages are visible to everyone in the group. Stay on topic and respect other participants.</span>
+        <>
+          <Card title="Media and participants">
+            <div className="flex flex-wrap items-center gap-2">
+              <button className="btn" disabled={!joined || !localStream} onClick={toggleMic}>{micOn ? 'Mute microphone' : 'Unmute microphone'}</button>
+              <button className="btn" disabled={!joined || !localStream || !localStream.getVideoTracks().length} onClick={toggleCamera}>{cameraOn ? 'Turn camera off' : 'Turn camera on'}</button>
+              <button className="btn" disabled={!joined} onClick={toggleHand}>{handRaised ? 'Lower hand' : 'Raise hand'}</button>
+              <button className="btn" disabled={!joined} onClick={takeTurn}>Take speaking turn</button>
+              <button className="btn" disabled={!joined} onClick={requestFollowup}>Request follow-up question</button>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2 text-[12px] text-neutral-600">
+              {participants.map((p: any) => (
+                <span key={p.candidate_id} className={`rounded border px-2 py-1 ${p.candidate_id === localId ? 'border-blue-300 bg-blue-50' : 'border-neutral-200 bg-white'}`}>
+                  {p.name}{p.candidate_id === localId ? ' (you)' : ''}{activeSpeaker === p.candidate_id ? ' · speaking' : ''}{raised.includes(p.candidate_id) ? ' · hand raised' : ''}
+                </span>
+              ))}
+            </div>
+            <label className="mt-3 flex items-center gap-2 text-[12.5px] text-neutral-700">
+              <input type="checkbox" checked={consent} onChange={(e) => toggleConsent(e.target.checked)} />
+              I consent to transcription of my discussion contributions for the recruitment record.
+            </label>
+            {followup && <div className="mt-2"><Notice tone="blue">{followup}</Notice></div>}
+          </Card>
+
+          <Card title="Audio and video">
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="rounded border border-neutral-200 bg-neutral-950 p-2">
+                <div className="mb-1 text-[12px] text-neutral-300">You</div>
+                <video ref={localVideoRef} autoPlay muted playsInline className="aspect-video w-full rounded bg-neutral-900" />
               </div>
-            </form>
-          )}
-        </Card>
+              {Object.entries(remoteStreams).map(([id, stream]) => {
+                const participant = participants.find((p: any) => p.candidate_id === id);
+                return (
+                  <div key={id} className="rounded border border-neutral-200 bg-neutral-950 p-2">
+                    <div className="mb-1 text-[12px] text-neutral-300">{participant?.name || id}</div>
+                    <video autoPlay playsInline className="aspect-video w-full rounded bg-neutral-900" ref={(el) => { if (el) el.srcObject = stream; }} />
+                  </div>
+                );
+              })}
+            </div>
+            {!localStream && <div className="mt-2 text-[12.5px] text-neutral-500">Media is not available. Text chat remains available.</div>}
+          </Card>
+
+          <Card title={status === 'ended' ? 'Transcript (session ended)' : 'Discussion room'}>
+            <div className="mb-3 max-h-[420px] space-y-2 overflow-y-auto rounded border border-neutral-200 bg-neutral-50 p-3" aria-live="polite">
+              {transcript.length === 0 ? <div className="text-[13px] text-neutral-500">No messages yet. The moderator opens the discussion.</div> : transcript.map((line: any) => {
+                const mine = localId && line.candidate_id === localId;
+                const moderator = line.role === 'moderator';
+                return (
+                  <div key={line.seq} className={`rounded px-2.5 py-1.5 text-[13px] ${moderator ? 'border border-blue-200 bg-blue-50 text-blue-950' : mine ? 'ml-8 border border-neutral-200 bg-white' : 'mr-8 border border-neutral-200 bg-white'}`}>
+                    <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                      <span className={`font-semibold ${moderator ? 'text-blue-800' : 'text-neutral-800'}`}>{moderator ? 'Moderator' : line.speaker}{mine ? ' (you)' : ''}</span>
+                      <span className="text-neutral-400">{formatTime(line.at)}</span>
+                    </div>
+                    <div className="mt-0.5 whitespace-pre-wrap">{line.text}</div>
+                  </div>
+                );
+              })}
+              <div ref={bottomRef} />
+            </div>
+            {status === 'ended' ? (
+              <Notice tone="blue">This session has ended. The transcript is read-only. A factual participation summary is available to HR. No emotion, accent or personality inference is done.</Notice>
+            ) : (
+              <form onSubmit={send} className="space-y-2">
+                <label className="sr-only" htmlFor="gd-message">Your message</label>
+                <textarea id="gd-message" className="input min-h-[72px]" value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} placeholder="Write your point for the group…" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button className="btn btn-primary" type="submit" disabled={sending || !text.trim()}>{sending ? 'Sending…' : 'Send message'}</button>
+                  <span className="text-[12px] text-neutral-500">{text.length}/2000 · messages are visible to everyone in the group.</span>
+                </div>
+              </form>
+            )}
+          </Card>
+        </>
       )}
     </div>
   );

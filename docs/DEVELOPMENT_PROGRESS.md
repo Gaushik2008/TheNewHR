@@ -33,13 +33,15 @@ what remains for production hardening.
 | End-to-end demo script (20 synthetic applications) | Complete | `docs/demo_run_output.txt` (exit 0) |
 | Legacy prototype and tests preserved | Complete | `python3 -m unittest -v` (15 OK), `evaluate_cases.py` (12/12) |
 
-## Verified results (2026-12-24)
+## Verified results (2026-12-25)
 
 * `python3 -m pytest tests -q` → **33 passed**
 * `python3 -m unittest -v` → **15 tests OK**
 * `python3 evaluate_cases.py` → **12/12** (keyword baseline 6/12)
 * `frontend`: `npm run typecheck` clean; `npm run build` success
 * `scripts/demo_end_to_end.py` → exit 0; see `docs/demo_run_output.txt`
+* `tests/browser/test_workflows.py` → 26/26 passed (HR login, campaign creation, planning, registration, upload, evidence, invitations, aptitude, autosave, submission, GD, technical, coding run/submit, report compilation, final decisions, email simulation, reply, notification, agent corrections, mobile)
+* Docker build and container health check → passed
 
 ## Remaining work for production (not done)
 

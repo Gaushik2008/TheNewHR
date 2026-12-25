@@ -144,7 +144,7 @@ def test_github_observation_invalid_handle_and_missing_work_does_not_penalize():
     # Simulated GitHub outage must not change coverage.
     from unittest.mock import patch
 
-    with patch("thenewhr.screening.urlopen", side_effect=OSError):
+    with patch("thenewhr.github.urlopen", side_effect=OSError):
         result = screening.github_observe("example-user")
     assert result.status == "unavailable"
     assert "unverified" in result.limitations.lower() or "unavailable" in result.limitations.lower()

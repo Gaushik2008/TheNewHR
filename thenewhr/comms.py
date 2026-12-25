@@ -106,29 +106,17 @@ def render_template(kind: str, ctx: dict) -> tuple[str, str]:
 
 
 def deliver(message: EmailMessage) -> tuple[str, str, str, str]:
-    """Attempt delivery. Without SMTP configuration, writes to the local simulated outbox."""
-    if not app_settings.smtp_enabled:
-        return "delivered_simulated", "simulated", f"<local-{message.id}@thenewhr.local>", ""
-    if not re.fullmatch(r"[\w.+-]+@[\w.-]+\.\w{2,}", message.to_email or ""):
-        return "failed", "smtp", "", "A valid recipient address is required."
-    msg = PyEmailMessage()
-    msg["From"] = app_settings_smtp_user()
-    msg["To"] = message.to_email
-    msg["Subject"] = message.subject
-    msg["Message-ID"] = f"<{message.id}@thenewhr.local>"
-    msg.set_content(message.body)
-    try:
-        with smtplib.SMTP_SSL(
-            app_settings_smtp_host(),
-            int(app_settings_smtp_port()),
-            timeout=10,
-            context=ssl.create_default_context(),
-        ) as smtp:
-            smtp.login(app_settings_smtp_user(), app_settings_smtp_password())
-            smtp.send_message(msg)
-        return "delivered", "smtp", f"<{message.id}@thenewhr.local>", ""
-    except Exception:
-        return "failed", "smtp", "", "The mail provider rejected or did not answer the request."
+    """Attempt delivery through the configured provider chain.
+
+    Without real provider credentials, the message is stored in the labelled local
+    simulated outbox. Provider failures are recorded and the next configured
+    provider is tried; there is no silent fallback from a failed real provider to
+    simulated delivery.
+    """
+    from . import email_providers
+
+    result = email_providers.deliver_with_providers(message)
+    return result.status, result.provider, result.provider_id, result.error
 
 
 def app_settings_smtp_host() -> str:

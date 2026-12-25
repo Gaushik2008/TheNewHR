@@ -346,43 +346,18 @@ def github_observe(handle: str, timeout: float = 6.0) -> GitHubObservation:
         "Primary repository language only. Does not prove authorship or proficiency. "
         "Private repositories are not visible. Missing work is unverified and never penalized."
     )
-    url = f"https://api.github.com/users/{handle}/repos?sort=pushed&per_page=100"
-    req = Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "TheNewHR/local"})
+    from .github import fetch_public_work
+
     try:
-        with urlopen(req, timeout=timeout) as response:
-            data = json.load(response)
-        if not isinstance(data, list):
-            return GitHubObservation(status="unavailable", handle_hash=obs.handle_hash, limitations=obs.limitations,
-                                     error="Unexpected GitHub response.")
-        repos = []
-        languages: list[str] = []
-        for repo in data[:100]:
-            if not isinstance(repo, dict) or repo.get("fork"):
-                continue
-            owner = ((repo.get("owner") or {}).get("login") or "")
-            if owner.lower() != handle.lower():
-                continue
-            lang = repo.get("language")
-            repos.append(
-                {
-                    "name": repo.get("name", ""),
-                    "url": repo.get("html_url", ""),
-                    "owner": owner,
-                    "language": lang if isinstance(lang, str) else "",
-                    "pushed_at": repo.get("pushed_at", ""),
-                }
-            )
-            if isinstance(lang, str) and lang and lang not in languages:
-                languages.append(lang)
-        obs.repos = repos
-        obs.languages = languages
-        obs.repo_owner = handle
-        obs.repo_url = f"https://github.com/{handle}"
-        obs.status = "observed" if repos else "no_repositories"
-        if not repos:
-            obs.limitations = "No owned public repositories found. Evidence stays unverified; no penalty."
+        data = fetch_public_work(handle, timeout)
     except Exception:
-        obs.status = "unavailable"
-        obs.limitations = "GitHub was unavailable. Evidence stays unverified; no penalty."
-        obs.error = "Lookup failed."
+        data = {"status": "unavailable", "repos": [], "languages": [], "error": "Lookup failed."}
+    obs.repos = data.get("repos", [])
+    obs.languages = data.get("languages", [])
+    obs.repo_owner = handle
+    obs.repo_url = f"https://github.com/{handle}"
+    status = data.get("status", "unavailable")
+    obs.status = status if status in {"observed", "no_repositories", "not_found", "invalid"} else "unavailable"
+    obs.limitations = data.get("limitations") or obs.limitations
+    obs.error = data.get("error", "")
     return obs

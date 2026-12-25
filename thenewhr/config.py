@@ -59,6 +59,125 @@ class Settings:
         return os.getenv("THENEWHR_LLM_PROVIDER", "deterministic").lower()
 
     @property
+    def llm_chain(self) -> list[str]:
+        raw = os.getenv("THENEWHR_LLM_PROVIDER", "deterministic").lower()
+        return [part.strip() for part in raw.split(",") if part.strip()]
+
+    @property
+    def llm_timeout_seconds(self) -> float:
+        return float(os.getenv("THENEWHR_LLM_TIMEOUT", "60"))
+
+    @property
+    def llm_max_tokens(self) -> int:
+        return int(os.getenv("THENEWHR_LLM_MAX_TOKENS", "1200"))
+
+    @property
+    def llm_temperature(self) -> float:
+        return float(os.getenv("THENEWHR_LLM_TEMPERATURE", "0.2"))
+
+    @property
+    def llm_cost_input_per_million(self) -> float:
+        return float(os.getenv("THENEWHR_LLM_COST_INPUT_PER_MILLION", "0"))
+
+    @property
+    def llm_cost_output_per_million(self) -> float:
+        return float(os.getenv("THENEWHR_LLM_COST_OUTPUT_PER_MILLION", "0"))
+
+    @property
+    def ollama_base_url(self) -> str:
+        return os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+
+    @property
+    def ollama_model(self) -> str:
+        return os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
+
+    @property
+    def nim_api_key(self) -> str:
+        return os.getenv("NVIDIA_NIM_API_KEY") or os.getenv("NVIDIA_API_KEY") or ""
+
+    @property
+    def nim_base_url(self) -> str:
+        return os.getenv("NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
+
+    @property
+    def nim_model(self) -> str:
+        return os.getenv("NVIDIA_NIM_MODEL", "meta/llama-3.1-8b-instruct")
+
+    @property
+    def github_token(self) -> str:
+        return os.getenv("GITHUB_TOKEN", "")
+
+    @property
+    def github_timeout_seconds(self) -> float:
+        return float(os.getenv("GITHUB_TIMEOUT", "10"))
+
+    @property
+    def sandbox_policy(self) -> str:
+        """strict (default): refuse to execute without verified isolation. permissive: local dev only."""
+        return os.getenv("THENEWHR_SANDBOX_POLICY", "strict").lower()
+
+    @property
+    def sandbox_runtime(self) -> str:
+        """auto | bwrap | docker | none."""
+        return os.getenv("THENEWHR_SANDBOX_RUNTIME", "auto").lower()
+
+    @property
+    def sandbox_allow_unshare(self) -> bool:
+        return _bool("THENEWHR_SANDBOX_ALLOW_UNSHARE", False)
+
+    @property
+    def gmail_access_token(self) -> str:
+        return os.getenv("GMAIL_ACCESS_TOKEN", "") or os.getenv("GMAIL_API_TOKEN", "")
+
+    @property
+    def gmail_from(self) -> str:
+        return os.getenv("GMAIL_FROM", "") or os.getenv("SMTP_USER", "recruiter@thenewhr.local")
+
+    @property
+    def gmail_api_base(self) -> str:
+        return os.getenv("GMAIL_API_BASE", "https://gmail.googleapis.com/gmail/v1").rstrip("/")
+
+    @property
+    def graph_access_token(self) -> str:
+        return os.getenv("GRAPH_ACCESS_TOKEN", "") or os.getenv("MICROSOFT_GRAPH_TOKEN", "")
+
+    @property
+    def graph_sender(self) -> str:
+        return os.getenv("GRAPH_SENDER", "") or os.getenv("SMTP_USER", "")
+
+    @property
+    def graph_api_base(self) -> str:
+        return os.getenv("GRAPH_API_BASE", "https://graph.microsoft.com/v1.0").rstrip("/")
+
+    @property
+    def imap_host(self) -> str:
+        return os.getenv("IMAP_HOST", "")
+
+    @property
+    def imap_port(self) -> int:
+        return int(os.getenv("IMAP_PORT", "993"))
+
+    @property
+    def imap_user(self) -> str:
+        return os.getenv("IMAP_USER", "") or os.getenv("SMTP_USER", "")
+
+    @property
+    def imap_password(self) -> str:
+        return os.getenv("IMAP_PASSWORD", "") or os.getenv("SMTP_PASSWORD", "")
+
+    @property
+    def imap_mailbox(self) -> str:
+        return os.getenv("IMAP_MAILBOX", "INBOX")
+
+    @property
+    def imap_ssl(self) -> bool:
+        return os.getenv("IMAP_SSL", "1").lower() in {"1", "true", "yes"}
+
+    @property
+    def email_webhook_secret(self) -> str:
+        return os.getenv("EMAIL_WEBHOOK_SECRET", "")
+
+    @property
     def max_upload_bytes(self) -> int:
         return int(os.getenv("THENEWHR_MAX_UPLOAD_BYTES", str(5 * 1024 * 1024)))
 
