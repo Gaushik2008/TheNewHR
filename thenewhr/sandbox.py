@@ -77,19 +77,16 @@ def _which_all() -> dict[str, str | None]:
 
 def _bind_args() -> list[str]:
     args: list[str] = []
-    for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32", "/etc", "/opt"):
+    for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32"):
         if os.path.exists(path):
             args += ["--ro-bind", path, path]
-    for path in ("/run", "/var/run"):
-        if os.path.exists(path):
-            args += ["--ro-bind-try", path, path]
     return args
 
 
 def _bwrap_prefix(workdir: Path) -> list[str]:
     bwrap = shutil.which("bwrap") or "bwrap"
     return [
-        bwrap, "--die-with-parent", "--new-session",
+        bwrap, "--die-with-parent", "--new-session", "--clearenv",
         "--unshare-net", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
         "--cap-drop", "ALL",
         *_bind_args(),
@@ -235,7 +232,7 @@ def _read_capped(path: Path) -> str:
 def _docker_argv(inner: list[str], workdir: Path) -> list[str]:
     docker = shutil.which("docker") or "docker"
     return [
-        docker, "run", "--rm", "--network", "none", "--read-only",
+        docker, "run", "--rm", "-i", "--network", "none", "--read-only",
         "--memory", f"{settings.sandbox_memory_mb}m", "--memory-swap", f"{settings.sandbox_memory_mb}m",
         "--cpus", "1", "--pids-limit", "64", "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges", "--user", "65534:65534",
