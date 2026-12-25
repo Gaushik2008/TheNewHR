@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from . import comms, email_providers, evalsuite, exams, gd, github as github_client, llm, memory as agent_memory, models, orchestration as orch, planner, rubric, sandbox, screening, workflow
+from . import comms, email_providers, evalsuite, exams, gd, github as github_client, interviews, llm, memory as agent_memory, models, orchestration as orch, planner, rubric, sandbox, screening, workflow
 from .config import settings
 from .db import SessionLocal, get_db, init_db
 from .documents import parse_document, safe_extract_zip
@@ -546,6 +546,165 @@ def campaign_applications(campaign_id: str, principal: Principal = Depends(requi
             select(Application.id).where(Application.campaign_id == campaign.id)))).all():
         pre["results"].setdefault(r.application_id, []).append(r)
     return {"applications": [application_summary(db, a, pre) for a in apps]}
+
+
+# ---------------------------------------------------------------------------
+# Interviews
+# ---------------------------------------------------------------------------
+
+class AvailabilityBody(BaseModel):
+    timezone: str = "UTC"
+    slots: list[dict]
+
+
+class InterviewBody(BaseModel):
+    application_id: str
+    interviewer_id: str = ""
+    local_time: str
+    timezone: str = "UTC"
+    duration_minutes: int = 45
+
+
+class RescheduleBody(BaseModel):
+    local_time: str
+    timezone: str = "UTC"
+
+
+class FeedbackBody(BaseModel):
+    scores: dict
+    recommendation: str
+    notes: str = ""
+
+
+class NoteBody(BaseModel):
+    note: str = ""
+
+
+def _interview(db: Session, interview_id: str, principal: Principal) -> models.Interview:
+    interview = db.get(models.Interview, interview_id)
+    if not interview or interview.org_id != principal.org_id:
+        raise HTTPException(status_code=404, detail="Interview not found.")
+    return interview
+
+
+@app.get("/api/interviews/rubric")
+def interview_rubric(_principal: Principal = Depends(require_hr)):
+    return {"criteria": [{"id": c, "description": d, "weight": w} for c, d, w in interviews.INTERVIEW_RUBRIC],
+            "scale": "1 (not shown) to 5 (strong)", "recommendations": sorted(interviews.RECOMMENDATIONS)}
+
+
+@app.put("/api/interviewers/me/availability")
+def put_availability(body: AvailabilityBody, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    out = interviews.set_availability(db, db.get(models.User, principal.id), body.slots, body.timezone)
+    db.commit()
+    return {"availability": out}
+
+
+@app.get("/api/campaigns/{campaign_id}/interviews")
+def list_interviews(campaign_id: str, timezone: str = "UTC", principal: Principal = Depends(require_hr),
+                    db: Session = Depends(get_db)):
+    campaign = _campaign(db, campaign_id, principal)
+    rows = db.scalars(select(models.Interview).where(models.Interview.campaign_id == campaign.id)
+                      .order_by(models.Interview.starts_at)).all()
+    return {"interviews": [interviews.view(db, r, timezone) for r in rows], "calendar": "local_mock",
+            "interviewers": [{"id": u.id, "name": u.display_name} for u in
+                             db.scalars(select(models.User).where(models.User.org_id == principal.org_id)).all()]}
+
+
+@app.get("/api/campaigns/{campaign_id}/interviews/slots")
+def interview_slots(campaign_id: str, application_id: str, interviewer_id: str = "", duration_minutes: int = 45,
+                    principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    campaign = _campaign(db, campaign_id, principal)
+    application = db.get(Application, application_id)
+    if not application or application.campaign_id != campaign.id:
+        raise HTTPException(status_code=404, detail="Application not found.")
+    return {"slots_utc": interviews.suggest_slots(db, interviewer_id=interviewer_id or principal.id,
+                                                  candidate_id=application.candidate_id, minutes=duration_minutes)}
+
+
+@app.post("/api/campaigns/{campaign_id}/interviews")
+def schedule_interview(campaign_id: str, body: InterviewBody, principal: Principal = Depends(require_hr),
+                       db: Session = Depends(get_db)):
+    campaign = _campaign(db, campaign_id, principal)
+    application = db.get(Application, body.application_id)
+    interviewer = db.get(models.User, body.interviewer_id or principal.id)
+    if not application or application.campaign_id != campaign.id or not interviewer or interviewer.org_id != principal.org_id:
+        raise HTTPException(status_code=404, detail="Application or interviewer not found.")
+    interview = interviews.schedule(db, campaign=campaign, application=application, interviewer=interviewer,
+                                    local_time=body.local_time, tz=body.timezone, minutes=body.duration_minutes,
+                                    created_by=principal.id)
+    audit(db, org_id=principal.org_id, actor_type="user", actor_id=principal.id, action="interview_scheduled",
+          entity_type="interview", entity_id=interview.id, detail={"starts_at": interview.starts_at})
+    db.commit()
+    return interviews.view(db, interview, body.timezone)
+
+
+@app.post("/api/interviews/{interview_id}/reschedule")
+def reschedule_interview(interview_id: str, body: RescheduleBody, principal: Principal = Depends(require_hr),
+                         db: Session = Depends(get_db)):
+    interview = interviews.reschedule(db, _interview(db, interview_id, principal), local_time=body.local_time, tz=body.timezone)
+    db.commit()
+    return interviews.view(db, interview, body.timezone)
+
+
+@app.post("/api/interviews/{interview_id}/cancel")
+def cancel_interview(interview_id: str, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    interview = interviews.cancel(db, _interview(db, interview_id, principal))
+    db.commit()
+    return interviews.view(db, interview)
+
+
+@app.post("/api/interviews/{interview_id}/feedback")
+def interview_feedback(interview_id: str, body: FeedbackBody, principal: Principal = Depends(require_hr),
+                       db: Session = Depends(get_db)):
+    interview = _interview(db, interview_id, principal)
+    interviews.submit_feedback(db, interview, db.get(models.User, principal.id), scores=body.scores,
+                               recommendation=body.recommendation, notes=body.notes)
+    db.commit()
+    return interviews.view(db, interview)
+
+
+@app.post("/api/interviews/{interview_id}/feedback/approve")
+def approve_interview_feedback(interview_id: str, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    interview = _interview(db, interview_id, principal)
+    feedback = db.scalar(select(models.InterviewFeedback).where(models.InterviewFeedback.interview_id == interview.id))
+    if not feedback:
+        raise HTTPException(status_code=404, detail="No feedback has been submitted.")
+    interviews.approve_recommendation(db, feedback, db.get(models.User, principal.id))
+    audit(db, org_id=principal.org_id, actor_type="user", actor_id=principal.id, action="interview_recommendation_confirmed",
+          entity_type="interview", entity_id=interview.id, detail={"recommendation": feedback.recommendation})
+    db.commit()
+    return interviews.view(db, interview)
+
+
+@app.post("/api/interviews/reminders/run")
+def run_interview_reminders(principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    sent = interviews.send_due_reminders(db, principal.org_id)
+    db.commit()
+    return {"reminders_sent": sent}
+
+
+@app.get("/api/portal/interviews")
+def portal_interviews(timezone: str = "", principal: Principal = Depends(require_candidate), db: Session = Depends(get_db)):
+    rows = db.scalars(select(models.Interview).where(models.Interview.candidate_id == principal.candidate_id)
+                      .order_by(models.Interview.starts_at)).all()
+    out = []
+    for r in rows:  # a candidate sees the time and the interviewer, never the feedback
+        item = interviews.view(db, r, timezone or r.candidate_timezone)
+        item.pop("feedback")
+        out.append(item)
+    return {"interviews": out}
+
+
+@app.post("/api/portal/interviews/{interview_id}/reschedule-request")
+def portal_reschedule_request(interview_id: str, body: NoteBody, principal: Principal = Depends(require_candidate),
+                              db: Session = Depends(get_db)):
+    interview = db.get(models.Interview, interview_id)
+    if not interview or interview.candidate_id != principal.candidate_id:
+        raise HTTPException(status_code=404, detail="Interview not found.")
+    interviews.request_reschedule(db, interview, principal.candidate_id, body.note)
+    db.commit()
+    return {"status": interview.status}
 
 
 class RubricBody(BaseModel):

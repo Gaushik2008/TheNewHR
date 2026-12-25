@@ -593,3 +593,56 @@ class SandboxAudit(Base):
 
 
 __all__ = [name for name, obj in list(globals().items()) if isinstance(obj, type) and issubclass(obj, Base)]
+
+
+# ---------------------------------------------------------------------------
+# Interviews
+# ---------------------------------------------------------------------------
+
+class InterviewerAvailability(Base):
+    """Weekly working window of an interviewer, in the interviewer's own time zone."""
+    __tablename__ = "interviewer_availability"
+    id = _pk()
+    org_id = Column(String(40), ForeignKey("organizations.id"), nullable=False, index=True)
+    user_id = Column(String(40), ForeignKey("users.id"), nullable=False, index=True)
+    weekday = Column(Integer, nullable=False)          # 0 = Monday
+    start_minute = Column(Integer, nullable=False)     # minutes after local midnight
+    end_minute = Column(Integer, nullable=False)
+    timezone = Column(String(64), nullable=False, default="UTC")
+    __table_args__ = (UniqueConstraint("user_id", "weekday", "start_minute", name="uq_availability_slot"),)
+
+
+class Interview(Base):
+    __tablename__ = "interviews"
+    id = _pk()
+    org_id = Column(String(40), ForeignKey("organizations.id"), nullable=False, index=True)
+    campaign_id = Column(String(40), ForeignKey("campaigns.id"), nullable=False, index=True)
+    application_id = Column(String(40), ForeignKey("applications.id"), nullable=False, index=True)
+    candidate_id = Column(String(40), ForeignKey("candidates.id"), nullable=False, index=True)
+    interviewer_id = Column(String(40), ForeignKey("users.id"), nullable=False, index=True)
+    starts_at = Column(String(40), nullable=False, index=True)   # UTC, ISO 8601
+    duration_minutes = Column(Integer, nullable=False, default=45)
+    candidate_timezone = Column(String(64), nullable=False, default="UTC")
+    status = Column(String(30), nullable=False, default="scheduled")  # scheduled | reschedule_requested | completed | cancelled
+    version = Column(Integer, nullable=False, default=1)              # increases on every reschedule
+    calendar_provider = Column(String(40), nullable=False, default="local_mock")
+    calendar_event_id = Column(String(120), nullable=False, default="")
+    reschedule_note = Column(Text, nullable=False, default="")
+    created_by = Column(String(40), nullable=False, default="")
+    created_at = _ts()
+    updated_at = _ts()
+
+
+class InterviewFeedback(Base):
+    __tablename__ = "interview_feedback"
+    id = _pk()
+    interview_id = Column(String(40), ForeignKey("interviews.id"), nullable=False, index=True)
+    interviewer_id = Column(String(40), ForeignKey("users.id"), nullable=False)
+    scores = Column(Text, nullable=False, default="{}")            # criterion id -> {"score": 1-5, "evidence": "..."}
+    weighted_score = Column(Float, nullable=False, default=0.0)    # 0-100, computed from the rubric weights
+    recommendation = Column(String(30), nullable=False, default="")  # advance | hold | do_not_advance (advisory)
+    notes = Column(Text, nullable=False, default="")
+    approved_by = Column(String(40), nullable=False, default="")   # HR user who confirmed the recommendation
+    approved_at = Column(String(40), nullable=False, default="")
+    submitted_at = _ts()
+    __table_args__ = (UniqueConstraint("interview_id", "interviewer_id", name="uq_feedback_once"),)
