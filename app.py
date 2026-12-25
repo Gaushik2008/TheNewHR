@@ -97,7 +97,9 @@ def screen(d):
             continue
         for field in ("name", "school"):
             if d.get(field, "").strip():
-                l = re.sub(re.escape(d[field].strip()), "[hidden]", l, flags=re.I)
+                if re.search(re.escape(d[field].strip()), l, flags=re.I):
+                    l = ""
+                    break
         clean.append((i, l.strip()))
     return [
         {"skill": s, "quote": next(([i, l] for i, l in clean if has(s, l)), None)}
@@ -106,7 +108,7 @@ def screen(d):
 
 
 def github(handle):
-    if not re.fullmatch("[a-zA-Z0-9-]{1,39}", handle):
+    if not isinstance(handle, str) or not re.fullmatch("[a-zA-Z0-9-]{1,39}", handle):
         raise ValueError("Enter a GitHub username.")
     with urlopen(
         "https://api.github.com/users/" + handle + "/repos?sort=pushed&per_page=100",
@@ -116,6 +118,7 @@ def github(handle):
             r["language"]
             for r in json.load(f)
             if not r["fork"] and r["owner"]["login"].lower() == handle.lower()
+            and isinstance(r.get("language"), str)
         ]
 
 
@@ -171,7 +174,11 @@ def deliver(to, body):
 
 
 def run(d):
-    a = d["action"]
+    if not isinstance(d, dict):
+        raise ValueError("Expected a JSON object.")
+    a = d.get("action")
+    if a not in ("list", "screen", "busy", "clear", "delete", "verify", "plan", "approve"):
+        raise ValueError("Unknown action.")
     with db, span("TheNewHR." + a):
         if a == "list":
             pass
@@ -181,7 +188,11 @@ def run(d):
                 for row in rows:
                     if row["quote"]:
                         i, line = row["quote"]
-                        original = d["resume"].splitlines()[i - 1].strip()
+                        lines = d["resume"].splitlines()
+                        if type(i) is not int or not 1 <= i <= len(lines):
+                            row["quote"] = None
+                            continue
+                        original = lines[i - 1].strip()
                         if (
                             not evaluate(
                                 "equals",
@@ -233,11 +244,14 @@ def run(d):
                             if demo
                             else "GitHub · recent originals"
                         )
-                    except OSError:
+                    except (OSError, json.JSONDecodeError, KeyError, TypeError):
                         langs = []
                         c["source"] = "GitHub unavailable"
                     for r in c["rows"]:
-                        r["signal"] = bool(r["quote"] and r["skill"] in langs)
+                        r["signal"] = bool(r["quote"] and r["skill"].casefold() in {
+                            lang.casefold() for lang in langs if isinstance(lang, str)
+                        })
+                        r["verification"] = "Public language signal" if r["signal"] else "Unverified"
                     save(c, c["source"] + " · coverage unchanged")
             elif a == "plan":
                 with span("Classify request") as tr:
@@ -284,7 +298,7 @@ def run(d):
                 save(c, kind + " draft awaiting recruiter")
             elif a == "approve":
                 m = c["draft"]
-                if not m or d.get("confirm") != m["kind"]:
+                if c["status"] == "Closed" or not m or d.get("confirm") != m["kind"]:
                     raise ValueError("Explicit approval required.")
                 if m["time"] and not free(m["time"], c["id"]):
                     raise ValueError("Calendar changed. Choose a new time.")
@@ -313,6 +327,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(data)
 
@@ -328,7 +344,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             n = int(self.headers["Content-Length"])
-            if n > 100000:
+            if not 0 < n <= 100000:
                 raise ValueError("Input too long.")
             result = run(json.loads(self.rfile.read(n)))
         except ValueError as e:

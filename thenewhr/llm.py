@@ -1,0 +1,486 @@
+"""Configurable LLM provider adapters with fallback, tool calling and cost tracking.
+
+Supported providers:
+- ``ollama``: local inference through the Ollama HTTP API (OpenAI-style tools).
+- ``nvidia_nim``: NVIDIA NIM chat completions (OpenAI-compatible).
+- ``openai``, ``openai_compatible``, ``groq``, ``openrouter``: OpenAI-compatible endpoints.
+- ``anthropic``: Anthropic Messages API.
+- ``deterministic``: no model; callers must fall back to local deterministic logic.
+
+The chain is configured with ``THENEWHR_LLM_PROVIDER=ollama,nvidia_nim``. A provider
+that fails (timeout, HTTP error, empty answer) is skipped and the next one is tried.
+Every attempt is recorded with tokens, latency and an estimated cost. All reasoning
+output is advisory: deterministic checks still validate answers, evidence and policy.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+from sqlalchemy.orm import Session
+
+from .config import settings
+from .models import LLMInvocation
+from .utils import dumps, new_id, now_iso
+
+PROVIDER_NAMES = {
+    "deterministic", "ollama", "nvidia_nim", "openai", "openai_compatible",
+    "groq", "openrouter", "anthropic", "auto",
+}
+
+
+class LLMUnavailable(RuntimeError):
+    """No configured provider could answer the request."""
+
+
+@dataclass
+class ProviderSpec:
+    name: str
+    kind: str  # ollama | openai | anthropic
+    base_url: str
+    model: str
+    api_key: str = ""
+    cost_input: float = 0.0
+    cost_output: float = 0.0
+
+
+@dataclass
+class LLMResponse:
+    text: str
+    provider: str
+    model: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cost_usd: float = 0.0
+    latency_ms: float = 0.0
+    attempts: int = 1
+    fallback_used: bool = False
+    tool_calls: list[dict] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def total_tokens(self) -> int:
+        return self.prompt_tokens + self.completion_tokens
+
+    def as_dict(self) -> dict:
+        return {
+            "provider": self.provider, "model": self.model, "text": self.text,
+            "prompt_tokens": self.prompt_tokens, "completion_tokens": self.completion_tokens,
+            "cost_usd": self.cost_usd, "latency_ms": self.latency_ms,
+            "attempts": self.attempts, "fallback_used": self.fallback_used,
+            "tool_calls": self.tool_calls, "errors": self.errors,
+        }
+
+
+def _float_env(name: str, default: str = "0") -> float:
+    try:
+        return float(os.getenv(name, default))
+    except ValueError:
+        return 0.0
+
+
+def provider_specs(chain: list[str] | None = None) -> list[ProviderSpec]:
+    """Resolve the configured provider chain into concrete endpoints."""
+    names = chain or settings.llm_chain
+    specs: list[ProviderSpec] = []
+    expanded: list[str] = []
+    for name in names:
+        if name == "auto":
+            if settings.ollama_base_url and _ollama_reachable():
+                expanded.append("ollama")
+            if settings.nim_api_key:
+                expanded.append("nvidia_nim")
+            if os.getenv("OPENAI_API_KEY"):
+                expanded.append("openai")
+            if not expanded:
+                expanded.append("deterministic")
+        else:
+            expanded.append(name)
+    for name in expanded:
+        if name == "deterministic":
+            continue
+        if name == "ollama":
+            specs.append(ProviderSpec(
+                "ollama", "ollama", settings.ollama_base_url, settings.ollama_model,
+                cost_input=_float_env("THENEWHR_OLLAMA_COST_INPUT_PER_MILLION"),
+                cost_output=_float_env("THENEWHR_OLLAMA_COST_OUTPUT_PER_MILLION"),
+            ))
+        elif name == "nvidia_nim":
+            if not settings.nim_api_key:
+                continue
+            specs.append(ProviderSpec(
+                "nvidia_nim", "openai", settings.nim_base_url, settings.nim_model, settings.nim_api_key,
+                _float_env("THENEWHR_NIM_COST_INPUT_PER_MILLION"),
+                _float_env("THENEWHR_NIM_COST_OUTPUT_PER_MILLION"),
+            ))
+        elif name in {"openai", "openai_compatible", "groq", "openrouter"}:
+            defaults = {
+                "openai": ("https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY", "OPENAI_MODEL"),
+                "groq": ("https://api.groq.com/openai/v1", "llama-3.1-8b-instant", "GROQ_API_KEY", "GROQ_MODEL"),
+                "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini", "OPENROUTER_API_KEY", "OPENROUTER_MODEL"),
+                "openai_compatible": ("", "", "OPENAI_COMPATIBLE_API_KEY", "OPENAI_COMPATIBLE_MODEL"),
+            }[name]
+            base = os.getenv("OPENAI_COMPATIBLE_BASE_URL" if name == "openai_compatible" else f"{name.upper()}_BASE_URL", defaults[0])
+            model = os.getenv(defaults[3], defaults[1])
+            key = os.getenv(defaults[2], "") or (settings.nim_api_key if name == "openai_compatible" else "")
+            if not base or not key or not model:
+                continue
+            specs.append(ProviderSpec(name, "openai", base.rstrip("/"), model, key,
+                                      _float_env(f"THENEWHR_{name.upper()}_COST_INPUT_PER_MILLION"),
+                                      _float_env(f"THENEWHR_{name.upper()}_COST_OUTPUT_PER_MILLION")))
+        elif name == "anthropic":
+            key = os.getenv("ANTHROPIC_API_KEY", "")
+            if not key:
+                continue
+            specs.append(ProviderSpec("anthropic", "anthropic", "https://api.anthropic.com",
+                                      os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-latest"), key,
+                                      _float_env("THENEWHR_ANTHROPIC_COST_INPUT_PER_MILLION"),
+                                      _float_env("THENEWHR_ANTHROPIC_COST_OUTPUT_PER_MILLION")))
+    return specs
+
+
+def _ollama_reachable() -> bool:
+    try:
+        response = httpx.get(settings.ollama_base_url + "/api/tags", timeout=1.5)
+        return response.status_code == 200
+    except Exception:
+        return False
+
+
+def resolve_endpoint(base: str, path: str) -> str:
+    base = base.rstrip("/")
+    if base.endswith("/v1") or base.endswith("/openai"):
+        return base + path
+    return base + "/v1" + path
+
+
+def _tool_calls_openai(message: dict) -> list[dict]:
+    calls = []
+    for call in message.get("tool_calls") or []:
+        fn = call.get("function") or {}
+        args = fn.get("arguments")
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except Exception:
+                args = {"raw": args}
+        calls.append({"id": call.get("id", ""), "name": fn.get("name", ""), "arguments": args or {}})
+    return calls
+
+
+def _call_openai(spec: ProviderSpec, messages: list[dict], *, tools: list[dict] | None,
+                 temperature: float, max_tokens: int, timeout: float) -> LLMResponse:
+    body: dict[str, Any] = {
+        "model": spec.model, "messages": messages, "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    if tools:
+        body["tools"] = tools
+        body["tool_choice"] = "auto"
+    start = time.perf_counter()
+    with httpx.Client(timeout=timeout) as client:
+        response = client.post(
+            resolve_endpoint(spec.base_url, "/chat/completions"),
+            headers={"Authorization": f"Bearer {spec.api_key}", "Content-Type": "application/json"},
+            json=body,
+        )
+    latency = round((time.perf_counter() - start) * 1000, 1)
+    if response.status_code >= 400:
+        raise LLMUnavailable(f"{spec.name} returned HTTP {response.status_code}: {response.text[:200]}")
+    data = response.json()
+    choice = (data.get("choices") or [{}])[0]
+    message = choice.get("message") or {}
+    text = message.get("content") or ""
+    if isinstance(text, list):  # some providers return content parts
+        text = "".join(part.get("text", "") for part in text if isinstance(part, dict))
+    usage = data.get("usage") or {}
+    prompt_tokens = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
+    completion_tokens = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+    if not text.strip() and not message.get("tool_calls"):
+        raise LLMUnavailable(f"{spec.name} returned an empty answer.")
+    return LLMResponse(
+        text=text, provider=spec.name, model=spec.model, prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens, latency_ms=latency,
+        cost_usd=round(prompt_tokens / 1_000_000 * spec.cost_input + completion_tokens / 1_000_000 * spec.cost_output, 8),
+        tool_calls=_tool_calls_openai(message),
+    )
+
+
+def _call_ollama(spec: ProviderSpec, messages: list[dict], *, tools: list[dict] | None,
+                 temperature: float, max_tokens: int, timeout: float) -> LLMResponse:
+    body: dict[str, Any] = {
+        "model": spec.model, "messages": messages, "stream": False,
+        # Qwen3-style models keep reasoning tokens separate; the structured answer must not be cut off.
+        "think": os.getenv("THENEWHR_OLLAMA_THINK", "0").lower() in {"1", "true", "yes"},
+        "options": {"temperature": temperature, "num_predict": max_tokens},
+    }
+    if tools:
+        body["tools"] = tools
+    start = time.perf_counter()
+    with httpx.Client(timeout=timeout) as client:
+        response = client.post(spec.base_url + "/api/chat", json=body)
+    latency = round((time.perf_counter() - start) * 1000, 1)
+    if response.status_code >= 400:
+        raise LLMUnavailable(f"ollama returned HTTP {response.status_code}: {response.text[:200]}")
+    data = response.json()
+    message = data.get("message") or {}
+    text = message.get("content") or ""
+    calls = []
+    for call in message.get("tool_calls") or []:
+        fn = call.get("function") or {}
+        args = fn.get("arguments")
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except Exception:
+                args = {"raw": args}
+        calls.append({"id": call.get("id", ""), "name": fn.get("name", ""), "arguments": args or {}})
+    if not text.strip() and not calls:
+        raise LLMUnavailable("ollama returned an empty answer.")
+    prompt_tokens = int(data.get("prompt_eval_count") or 0)
+    completion_tokens = int(data.get("eval_count") or 0)
+    return LLMResponse(
+        text=text, provider=spec.name, model=spec.model, prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens, latency_ms=latency,
+        cost_usd=round(prompt_tokens / 1_000_000 * spec.cost_input + completion_tokens / 1_000_000 * spec.cost_output, 8),
+        tool_calls=calls,
+    )
+
+
+def _call_anthropic(spec: ProviderSpec, messages: list[dict], *, tools: list[dict] | None,
+                    temperature: float, max_tokens: int, timeout: float) -> LLMResponse:
+    system = "\n".join(m["content"] for m in messages if m.get("role") == "system")
+    converted = [m for m in messages if m.get("role") != "system"]
+    body: dict[str, Any] = {
+        "model": spec.model, "messages": converted, "max_tokens": max_tokens,
+        "temperature": temperature,
+    }
+    if system:
+        body["system"] = system
+    if tools:
+        body["tools"] = [
+            {"name": t["function"]["name"], "description": t["function"].get("description", ""),
+             "input_schema": t["function"].get("parameters") or {"type": "object", "properties": {}}}
+            for t in tools
+        ]
+    start = time.perf_counter()
+    with httpx.Client(timeout=timeout) as client:
+        response = client.post(
+            spec.base_url.rstrip("/") + "/v1/messages",
+            headers={"x-api-key": spec.api_key, "anthropic-version": "2023-06-01",
+                     "Content-Type": "application/json"},
+            json=body,
+        )
+    latency = round((time.perf_counter() - start) * 1000, 1)
+    if response.status_code >= 400:
+        raise LLMUnavailable(f"anthropic returned HTTP {response.status_code}: {response.text[:200]}")
+    data = response.json()
+    text_parts = [block.get("text", "") for block in data.get("content") or [] if block.get("type") == "text"]
+    calls = [{"id": block.get("id", ""), "name": block.get("name", ""), "arguments": block.get("input") or {}}
+             for block in data.get("content") or [] if block.get("type") == "tool_use"]
+    text = "".join(text_parts)
+    if not text.strip() and not calls:
+        raise LLMUnavailable("anthropic returned an empty answer.")
+    usage = data.get("usage") or {}
+    prompt_tokens = int(usage.get("input_tokens") or 0)
+    completion_tokens = int(usage.get("output_tokens") or 0)
+    return LLMResponse(
+        text=text, provider=spec.name, model=spec.model, prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens, latency_ms=latency,
+        cost_usd=round(prompt_tokens / 1_000_000 * spec.cost_input + completion_tokens / 1_000_000 * spec.cost_output, 8),
+        tool_calls=calls,
+    )
+
+
+_ADAPTERS = {"openai": _call_openai, "ollama": _call_ollama, "anthropic": _call_anthropic}
+
+
+def chat(
+    messages: list[dict],
+    *,
+    tools: list[dict] | None = None,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    timeout: float | None = None,
+    chain: list[str] | None = None,
+    db: Session | None = None,
+    org_id: str = "",
+    campaign_id: str = "",
+    task_id: str = "",
+    purpose: str = "reasoning",
+) -> LLMResponse:
+    """Call the first healthy provider in the chain. Raise LLMUnavailable when all fail."""
+    specs = provider_specs(chain)
+    if not specs:
+        raise LLMUnavailable("No LLM provider is configured.")
+    temperature = settings.llm_temperature if temperature is None else temperature
+    max_tokens = settings.llm_max_tokens if max_tokens is None else max_tokens
+    timeout = settings.llm_timeout_seconds if timeout is None else timeout
+    errors: list[str] = []
+    last_error = ""
+    for attempt_no, spec in enumerate(specs, start=1):
+        started = time.perf_counter()
+        try:
+            result = _ADAPTERS[spec.kind](
+                spec, messages, tools=tools, temperature=temperature,
+                max_tokens=max_tokens, timeout=timeout,
+            )
+            result.attempts = attempt_no
+            result.fallback_used = attempt_no > 1
+            result.errors = list(errors)
+            _record(db, org_id, campaign_id, task_id, purpose, result, errors)
+            return result
+        except Exception as exc:  # transport error, timeout or bad payload: try the next provider
+            last_error = str(exc)[:300]
+            errors.append(f"{spec.name}: {last_error}")
+            _record_error(db, org_id, campaign_id, task_id, purpose, spec, last_error,
+                          round((time.perf_counter() - started) * 1000, 1), attempt_no)
+    raise LLMUnavailable("All configured LLM providers failed. " + " | ".join(errors[-3:]))
+
+
+def _record(db: Session | None, org_id: str, campaign_id: str, task_id: str, purpose: str,
+            result: LLMResponse, errors: list[str]) -> None:
+    if db is None:
+        return
+    try:
+        db.add(LLMInvocation(
+            id=new_id("llm_"), org_id=org_id or "", campaign_id=campaign_id or "", task_id=task_id or "",
+            purpose=purpose, provider=result.provider, model=result.model,
+            status="fallback" if result.fallback_used else "ok", attempts=result.attempts,
+            fallback_used=result.fallback_used, prompt_tokens=result.prompt_tokens,
+            completion_tokens=result.completion_tokens, cost_usd=result.cost_usd,
+            latency_ms=result.latency_ms, detail=dumps({"errors": errors[-5:]}), created_at=now_iso(),
+        ))
+        db.flush()
+    except Exception:
+        pass
+
+
+def _record_error(db: Session | None, org_id: str, campaign_id: str, task_id: str, purpose: str,
+                  spec: ProviderSpec, error: str, latency_ms: float, attempts: int) -> None:
+    if db is None:
+        return
+    try:
+        db.add(LLMInvocation(
+            id=new_id("llm_"), org_id=org_id or "", campaign_id=campaign_id or "", task_id=task_id or "",
+            purpose=purpose, provider=spec.name, model=spec.model, status="error",
+            attempts=attempts, error=error, latency_ms=latency_ms, created_at=now_iso(),
+        ))
+        db.flush()
+    except Exception:
+        pass
+
+
+def extract_json(text: str) -> dict | list | None:
+    """Read the first JSON object or array from model output, tolerating fences."""
+    if not text:
+        return None
+    cleaned = re.sub(r"```(?:json)?", "", text).replace("```", "").strip()
+    for candidate in (cleaned,):
+        try:
+            return json.loads(candidate)
+        except Exception:
+            pass
+    start = min([i for i in (cleaned.find("{"), cleaned.find("[")) if i >= 0], default=-1)
+    if start < 0:
+        return None
+    for end in range(len(cleaned), start, -1):
+        try:
+            return json.loads(cleaned[start:end])
+        except Exception:
+            continue
+    return None
+
+
+def chat_json(
+    messages: list[dict],
+    *,
+    required: list[str] | None = None,
+    repair_attempts: int = 1,
+    schema_hint: dict | None = None,
+    **kwargs: Any,
+) -> tuple[dict, LLMResponse]:
+    """Ask for JSON, validate required keys, and repair once when the answer is malformed."""
+    request = list(messages)
+    if schema_hint is not None:
+        request.append({"role": "user", "content": "Return one JSON value that matches this shape:\n" + json.dumps(schema_hint)})
+    last_text = ""
+    for attempt in range(repair_attempts + 1):
+        response = chat(request, **kwargs)
+        parsed = extract_json(response.text)
+        last_text = response.text
+        if isinstance(parsed, dict) and all(key in parsed for key in (required or [])):
+            return parsed, response
+        if isinstance(parsed, list) and not required:
+            return {"items": parsed}, response
+        request = list(request) + [
+            {"role": "assistant", "content": response.text[:2000]},
+            {"role": "user", "content": "That answer was not valid JSON with the required keys. Return only the JSON value, no prose."},
+        ]
+    raise LLMUnavailable("The provider did not return valid JSON: " + last_text[:200])
+
+
+def provider_status() -> dict:
+    """Health summary for the UI and deployment checks. No secrets are returned."""
+    specs = provider_specs()
+    status = {
+        "configured_chain": settings.llm_chain,
+        "resolved": [{"name": s.name, "kind": s.kind, "model": s.model,
+                      "base_url": s.base_url, "cost_input_per_million": s.cost_input,
+                      "cost_output_per_million": s.cost_output} for s in specs],
+        "ollama_reachable": _ollama_reachable(),
+        "nvidia_nim_key_present": bool(settings.nim_api_key),
+        "deterministic_fallback": True,
+    }
+    return status
+
+
+def usage_summary(db: Session, org_id: str, campaign_id: str = "") -> dict:
+    from sqlalchemy import func, select
+
+    query = select(
+        func.count(LLMInvocation.id), func.sum(LLMInvocation.prompt_tokens),
+        func.sum(LLMInvocation.completion_tokens), func.sum(LLMInvocation.cost_usd),
+        func.sum(LLMInvocation.latency_ms),
+    ).where(LLMInvocation.org_id == org_id)
+    if campaign_id:
+        query = query.where(LLMInvocation.campaign_id == campaign_id)
+    total, prompt_tokens, completion_tokens, cost, latency = db.execute(query).one()
+    by_provider = {}
+    rows = db.execute(
+        select(LLMInvocation.provider, func.count(LLMInvocation.id), func.sum(LLMInvocation.prompt_tokens),
+               func.sum(LLMInvocation.completion_tokens), func.sum(LLMInvocation.cost_usd))
+        .where(LLMInvocation.org_id == org_id, *( [LLMInvocation.campaign_id == campaign_id] if campaign_id else []))
+        .group_by(LLMInvocation.provider)
+    ).all()
+    for provider, count, pt, ct, p_cost in rows:
+        by_provider[provider or "unknown"] = {
+            "calls": int(count or 0), "prompt_tokens": int(pt or 0), "completion_tokens": int(ct or 0),
+            "cost_usd": round(float(p_cost or 0.0), 8),
+        }
+    errors = db.scalar(
+        select(func.count(LLMInvocation.id)).where(
+            LLMInvocation.org_id == org_id, LLMInvocation.status == "error",
+            *([LLMInvocation.campaign_id == campaign_id] if campaign_id else []),
+        )
+    )
+    fallbacks = db.scalar(
+        select(func.count(LLMInvocation.id)).where(
+            LLMInvocation.org_id == org_id, LLMInvocation.fallback_used.is_(True),
+            *([LLMInvocation.campaign_id == campaign_id] if campaign_id else []),
+        )
+    )
+    return {
+        "calls": int(total or 0), "prompt_tokens": int(prompt_tokens or 0),
+        "completion_tokens": int(completion_tokens or 0),
+        "total_tokens": int((prompt_tokens or 0) + (completion_tokens or 0)),
+        "cost_usd": round(float(cost or 0.0), 8),
+        "average_latency_ms": round(float(latency or 0.0) / total, 1) if total else 0.0,
+        "failed_attempts": int(errors or 0), "fallbacks": int(fallbacks or 0),
+        "by_provider": by_provider,
+    }

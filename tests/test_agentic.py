@@ -1,0 +1,301 @@
+"""Tests for agentic planning, LLM adapters, evaluation suite, secure sandbox and GitHub.
+
+These tests use a real local HTTP server to exercise the provider adapters, real
+bubblewrap isolation for the sandbox checks, and the real GitHub API for the live
+lookup (skipped when the network is unavailable).
+"""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+from sqlalchemy import select
+
+from thenewhr import evalsuite, github, llm, models, planner, questions, sandbox, workflow
+from thenewhr.db import SessionLocal
+from conftest import make_campaign
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server_version = "FakeLLM/1.0"
+
+    def log_message(self, *_args):  # silence the test log
+        pass
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        body = json.loads(self.rfile.read(length) or b"{}")
+        self.server.calls.append({"path": self.path, "body": body,
+                                  "auth": self.headers.get("Authorization", "")})
+        status, payload = self.server.responses.pop(0) if self.server.responses else (200, {"reply": "ok"})
+        data = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def _server(responses):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    server.calls = []
+    server.responses = list(responses)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, f"http://127.0.0.1:{server.server_port}"
+
+
+def test_openai_compatible_adapter_retries_and_falls_back(monkeypatch):
+    bad, bad_url = _server([(500, {"error": "capacity"})])
+    good, good_url = _server([(200, {
+        "choices": [{"message": {"content": "{\"ok\": true}", "tool_calls": [
+            {"id": "call_1", "function": {"name": "lookup", "arguments": "{\"x\": 1}"}}]}}],
+        "usage": {"prompt_tokens": 20, "completion_tokens": 10},
+    })])
+    try:
+        monkeypatch.setenv("NVIDIA_NIM_API_KEY", "test-key")
+        monkeypatch.setenv("NVIDIA_NIM_BASE_URL", bad_url)
+        monkeypatch.setenv("NVIDIA_NIM_MODEL", "fake-nim")
+        monkeypatch.setenv("OPENAI_COMPATIBLE_API_KEY", "test-key-2")
+        monkeypatch.setenv("OPENAI_COMPATIBLE_BASE_URL", good_url)
+        monkeypatch.setenv("OPENAI_COMPATIBLE_MODEL", "fake-backup")
+        monkeypatch.setenv("THENEWHR_OPENAI_COMPATIBLE_COST_INPUT_PER_MILLION", "1000")
+        monkeypatch.setenv("THENEWHR_OPENAI_COMPATIBLE_COST_OUTPUT_PER_MILLION", "2000")
+        from thenewhr.db import Base, engine
+        Base.metadata.create_all(bind=engine)
+        with SessionLocal() as db:
+            response = llm.chat(
+                [{"role": "user", "content": "hello"}],
+                chain=["nvidia_nim", "openai_compatible"], db=db, org_id="org_test",
+                purpose="test", tools=[{"type": "function", "function": {"name": "lookup",
+                                                                        "parameters": {"type": "object"}}}],
+            )
+            db.commit()
+            assert response.provider == "openai_compatible"
+            assert response.fallback_used is True
+            assert response.attempts == 2
+            assert response.prompt_tokens == 20 and response.completion_tokens == 10
+            assert response.cost_usd == pytest.approx(20 / 1e6 * 1000 + 10 / 1e6 * 2000)
+            assert response.tool_calls[0]["name"] == "lookup"
+            assert response.tool_calls[0]["arguments"] == {"x": 1}
+            rows = db.scalars(select(models.LLMInvocation)).all()
+            assert len(rows) == 2 and {r.status for r in rows} == {"error", "fallback"}
+            assert any("HTTP 500" in (r.error or "") for r in rows)
+            usage = llm.usage_summary(db, "org_test")
+            assert usage["calls"] == 2 and usage["fallbacks"] == 1
+    finally:
+        bad.shutdown()
+        good.shutdown()
+
+
+def test_structured_json_repair(monkeypatch):
+    server, url = _server([
+        (200, {"choices": [{"message": {"content": "Here is the plan: not json"}}],
+               "usage": {"prompt_tokens": 5, "completion_tokens": 5}}),
+        (200, {"choices": [{"message": {"content": "```json\n{\"topics\": [\"percentages\"]}\n```"}}],
+               "usage": {"prompt_tokens": 8, "completion_tokens": 6}}),
+    ])
+    try:
+        monkeypatch.setenv("OPENAI_COMPATIBLE_API_KEY", "k")
+        monkeypatch.setenv("OPENAI_COMPATIBLE_BASE_URL", url)
+        monkeypatch.setenv("OPENAI_COMPATIBLE_MODEL", "fake")
+        parsed, response = llm.chat_json(
+            [{"role": "user", "content": "give topics"}], required=["topics"],
+            chain=["openai_compatible"],
+        )
+        assert parsed == {"topics": ["percentages"]}
+        assert len(server.calls) == 2
+        assert "not valid JSON" in server.calls[1]["body"]["messages"][-1]["content"]
+    finally:
+        server.shutdown()
+
+
+@pytest.mark.skipif(not os.getenv("THENEWHR_TEST_OLLAMA"), reason="set THENEWHR_TEST_OLLAMA=1 for live local inference")
+def test_ollama_live_inference():
+    response = llm.chat([{"role": "user", "content": "Reply with the word ready."}],
+                        chain=["ollama"], max_tokens=40, timeout=120)
+    assert response.text.strip()
+    assert response.provider == "ollama" and response.total_tokens > 0
+
+
+def test_different_objectives_produce_different_valid_plans():
+    a = planner.preview_plan(
+        "Hire a senior DevOps engineer with GitHub portfolio review and accessibility accommodations; "
+        "urgent, no group discussion.", use_llm=False,
+    )
+    b = planner.preview_plan(
+        "Campus hiring for 20 data analyst interns with a group discussion and aptitude test.", use_llm=False,
+    )
+    assert a["source"] == b["source"] == "deterministic"
+    assert a["plan"]["signature"] != b["plan"]["signature"]
+    a_ids = {t["id"] for t in a["plan"]["tasks"]}
+    b_ids = {t["id"] for t in b["plan"]["tasks"]}
+    assert {"accessibility", "compliance"} <= a_ids
+    assert "accessibility" not in b_ids
+    assert "group_discussion" not in a["plan"]["stages"]
+    assert "group_discussion" in b["plan"]["stages"]
+    for plan in (a["plan"], b["plan"]):
+        assert planner.validate_plan(plan) == []
+        assert {"human_shortlist", "human_final"} <= {t["id"] for t in plan["tasks"]}
+        assert all("reject" not in t["title"].lower() or "human" in t["agent"] for t in plan["tasks"])
+
+
+def test_plan_validation_rejects_autonomous_decisions():
+    plan = planner.deterministic_plan("Hire developers", planner.objective_features("Hire developers"))
+    plan["tasks"][0]["title"] = "Auto reject candidates"
+    errors = planner.validate_plan(plan)
+    assert any("employment decision" in error for error in errors)
+    broken = planner.deterministic_plan("Hire developers", planner.objective_features("Hire developers"))
+    broken["tasks"][-1]["depends_on"] = ["missing_task"]
+    assert any("unknown task" in error for error in planner.validate_plan(broken))
+
+
+def test_workflow_parallel_batches_conditions_memory_and_recovery(client, hr, monkeypatch):
+    campaign_data = make_campaign(client, hr)
+    with SessionLocal() as db:
+        campaign = db.get(models.Campaign, campaign_data["id"])
+        out = workflow.run_workspace_plan(db, campaign, use_llm=False)
+        db.commit()
+        summary = out["summary"]
+        assert summary["tasks"] >= 15
+        assert summary["waiting_for_human"] == 2
+        assert summary["completed"] > 5
+        statuses = {t["id"]: t["status"] for t in out["trace"]}
+        assert statuses["requirements"] == "completed"
+        assert statuses["human_shortlist"] == "waiting_for_human"
+        assert statuses["gd_plan"] == "completed"
+        # Conditional tasks are skipped when the condition is false, not faked.
+        assert statuses["skillverify"] == "skipped"
+        memories = db.scalars(select(models.AgentMemory).where(models.AgentMemory.campaign_id == campaign.id)).all()
+        assert any(m.memo_key == "task:requirements" for m in memories)
+        # A failing tool is recorded and followed by a recovery note; dependants are skipped.
+        monkeypatch.setattr(workflow, "HANDLERS", {**workflow.HANDLERS,
+                                                   "plan_question_topics": lambda _ctx, _task: (_ for _ in ()).throw(RuntimeError("tool outage"))})
+        second = workflow.run_workspace_plan(db, campaign, use_llm=False)
+        db.commit()
+        assert second["summary"]["failed"] == 1
+        assert second["summary"]["replans"][0]["tool"] == "plan_question_topics"
+        second_statuses = {t["id"]: t["status"] for t in second["trace"]}
+        assert second_statuses["question_verify"] == "skipped"
+        assert "question_critic" in second_statuses
+
+
+def test_evaluation_suite_detects_and_confirms_correction(client, hr):
+    campaign_data = make_campaign(client, hr)
+    with SessionLocal() as db:
+        campaign = db.get(models.Campaign, campaign_data["id"])
+        import random
+
+        base = questions.generate_aptitude_question(random.Random(11), "percentages", "medium")
+        good_spec = dict(base)
+        wrong_spec = {**base, "answer": (int(base["answer"]) + 1) % len(base["options"])}
+        bad_spec = wrong_spec
+        assert evalsuite.evaluate_question_correctness(wrong_spec)["passed"] is False
+        assert evalsuite.evaluate_question_correctness(good_spec)["passed"] is True
+        assert evalsuite.evaluate_self_correction(wrong_spec, good_spec)["passed"] is True
+        assert evalsuite.evaluate_question_ambiguity({**good_spec, "options": ["50", "50", "60"]})["passed"] is False
+        citation = evalsuite.evaluate_resume_citation("Built Python APIs for reporting.", "Built Python APIs")
+        assert citation["passed"] is True
+        assert evalsuite.evaluate_resume_citation("Built Python APIs.", "Built Java APIs")["passed"] is False
+        communication = models.EmailMessage(
+            id="msg_test", thread_id="t", campaign_id=campaign.id, application_id="a", direction="outbound",
+            kind="acknowledgement", to_email="candidate@example.test", subject="Application received",
+            body=f"Hello Ada, we received your application for {campaign.job_title}.", idempotency_key="k1",
+        )
+        assert evalsuite.evaluate_communication(communication, "Ada", campaign.job_title)["passed"] is True
+        unsafe = models.EmailMessage(
+            id="msg_test2", thread_id="t", campaign_id=campaign.id, application_id="a", direction="outbound",
+            kind="offer", to_email="candidate@example.test", subject="Offer",
+            body="You will be hired. Salary is fixed.", idempotency_key="k2",
+        )
+        assert evalsuite.evaluate_communication(unsafe, "Ada", campaign.job_title)["passed"] is False
+        assert evalsuite.evaluate_reply_classification("offer_acceptance", "offer_acceptance")["passed"] is True
+        summary = evalsuite.run_campaign_suite(db, campaign)
+        db.commit()
+        assert summary["evaluations_run"] >= 1
+        board = evalsuite.dashboard(db, campaign.org_id, campaign.id)
+        assert board["totals"]["evaluations"] == summary["evaluations_run"]
+        assert "question_correctness" in board["supported_kinds"]
+
+
+def test_sandbox_blocks_network_and_reports_isolation():
+    status = sandbox.isolation_status()
+    assert status["available"] is True, status
+    assert status["network_isolated"] is True
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    port = server.getsockname()[1]
+    try:
+        code = (
+            "import socket\n"
+            "s = socket.socket(); s.settimeout(1)\n"
+            "try:\n"
+            f"    s.connect(('127.0.0.1', {port}))\n    print('REACHABLE')\n"
+            "except OSError:\n    print('BLOCKED')\n"
+        )
+        result = sandbox.run_code("python", code, timeout=5)
+        assert result.status == "ok", result
+        assert "BLOCKED" in result.stdout
+        assert result.network_isolated and result.filesystem_isolated
+        files = sandbox.run_code("python", "print(open('/etc/hostname').read())")
+        assert files.status == "ok"  # system files are readable but read-only
+        write = sandbox.run_code("python", "open('/usr/evil','w').write('x')")
+        assert write.status == "runtime_error"
+    finally:
+        server.close()
+
+
+def test_sandbox_fails_closed_without_isolation(monkeypatch):
+    monkeypatch.setattr(sandbox, "isolation_status", lambda: {
+        "runtime_requested": "auto", "mode": "none", "available": False,
+        "network_isolated": False, "filesystem_isolated": False, "policy": "strict",
+        "fail_closed": True, "detail": "no runtime",
+    })
+    result = sandbox.run_code("python", "print('should not run')")
+    assert result.status == "unavailable"
+    assert "no insecure fallback" in result.error.lower()
+    assert result.stdout == ""
+
+
+@pytest.mark.skipif(not os.getenv("THENEWHR_TEST_GITHUB"), reason="set THENEWHR_TEST_GITHUB=1 for live GitHub lookup")
+def test_github_live_lookup_and_cache():
+    first = github.fetch_public_work("octocat", timeout=15)
+    assert first["status"] == "observed", first
+    assert first["repos"] and first["provenance"]
+    assert all(r["owner"].lower() == "octocat" for r in first["repos"])
+    second = github.fetch_public_work("octocat", timeout=15)
+    assert second["status"] == "observed"
+    missing = github.fetch_public_work("this-user-does-not-exist-3f19a7c", timeout=15)
+    assert missing["status"] == "not_found" and "penalty" in missing["limitations"].lower()
+
+
+def test_new_api_endpoints(client, hr):
+    H = hr["headers"]
+    plan = client.post("/api/plan/preview", json={
+        "objective": "Hire two backend engineers with GitHub portfolio review and coding tests.",
+        "use_llm": False,
+    }, headers=H)
+    assert plan.status_code == 200, plan.text
+    body = plan.json()
+    assert body["validation"]["valid"] is True and body["source"] == "deterministic"
+    campaign = make_campaign(client, hr)
+    run = client.post(f"/api/campaigns/{campaign['id']}/workspace/run", json={"use_llm": False}, headers=H)
+    assert run.status_code == 200, run.text
+    trace = run.json()
+    assert trace["summary"]["waiting_for_human"] == 2
+    workspace = client.get(f"/api/campaigns/{campaign['id']}/workspace", headers=H).json()
+    assert workspace["plan"]["tasks"] and workspace["latest_run"]["run"]["id"] == trace["run"]["id"]
+    evals = client.post(f"/api/campaigns/{campaign['id']}/evaluations/run", headers=H)
+    assert evals.status_code == 200, evals.text
+    board = client.get(f"/api/evaluations/dashboard?campaign_id={campaign['id']}", headers=H)
+    assert board.status_code == 200 and board.json()["totals"]["evaluations"] >= 1
+    status = client.get("/api/sandbox/status", headers=H).json()
+    assert status["available"] is True and status["languages"]["python"] is True
+    health = client.get("/api/health").json()
+    assert health["sandbox"]["available"] is True
+    assert health["llm"]["deterministic_fallback"] is True

@@ -1,0 +1,46 @@
+Server: ok v0.2.0 · email=simulated_outbox · Future AGI local SDK=True
+Supervisor plan: Software Developer · 2 openings · deadline 2027-01-10 · stages ['aptitude', 'group_discussion', 'technical', 'coding']
+Campaign created and activated: camp_54c5bd1f554a484bb809
+Applications submitted: 20 (synthetic, example.test)
+Evidence review: 20 application(s) processed
+  coverage totals across applications: {'ambiguous': 0, 'covered': 60, 'evidence_found': 60, 'no_evidence': 40, 'partial': 0, 'ratio': 0, 'requires_clarification': 0}
+  SkillVerify public statuses: {'unavailable': 5, 'not_provided': 15}
+HR shortlist decisions: 6 shortlisted, 14 not shortlisted
+Aptitude paper published: corrections=1 fault_fixture=True
+  detected: Future AGI equals evaluation failed: answer key differs from independently recalculated answer.
+  key change: 0 -> 1
+Technical paper published: exam=exam_75a8cdfa0cd44c80a70c
+Accommodation applied for Maya Iyer: +15 minutes
+Group discussion groups: 2 · invitations from GD: 6
+Assessment invitations: sent=6 skipped=0
+  Maya Iyer · aptitude: 10.0/10.0
+  Maya Iyer · technical: 12.0/12.0
+  Asha Rao · aptitude: 10.0/10.0
+  Asha Rao · technical: 12.0/12.0
+  Eli Park · aptitude: 0.0/10.0
+  Eli Park · technical: 0.0/12.0
+  Quinn Reed · aptitude: 0.0/10.0
+  Quinn Reed · technical: 0.0/12.0
+Group discussion Group 1 ended: 3 contribution(s) · without contribution: ['Ivan Petrov']
+Group discussion Group 2 ended: 1 contribution(s) · without contribution: ['Hana Sato']
+GD messages posted by candidates: 4; sessions: 2
+Assessment reports compiled: 6
+  Asha Rao: objective_total=1.0 · aptitude=available, technical=available, coding=available, discussion=human_review_required · missing=[]
+  Eli Park: objective_total=0.0 · aptitude=available, technical=available, coding=missing, discussion=human_review_required · missing=['coding']
+  Hana Sato: objective_total=None · aptitude=missing, technical=missing, coding=missing, discussion=human_review_required · missing=['aptitude', 'technical', 'coding']
+Finalized: sent=6 skipped=0 openings={'openings': 2, 'confirmed_selections': 2, 'pending_offers': 2, 'accepted_offers': 0, 'declined_offers': 0, 'remaining_vacancies': 0, 'not_selected': 4}
+Reply from candidate 1: category=offer_acceptance ambiguous=False label=Offer acceptance
+Reply from candidate 2: category=joining_date_query ambiguous=False
+Reply from not-selected candidate: category=clarification_request ambiguous=False
+
+=== Summary (read back from the API) ===
+Openings: {"openings": 2, "confirmed_selections": 2, "pending_offers": 1, "accepted_offers": 1, "declined_offers": 0, "remaining_vacancies": 0, "not_selected": 4}
+Campaign state: awaiting_responses
+Messages: 41 total · 38 outbound · 3 inbound
+HR notifications: 3
+Agent runs: 20 · agents registered: 15
+Agent tasks: 66 · tool calls: 25
+Evaluations: 98 total · mode local=98 · passed=97 · failed=1
+Run triggers: application_submitted, compile_reports, create_gd_groups, evidence_review, finalize_selection, generate_aptitude_assessment, generate_technical_assessment, invite_assessments
+Campaign completed: state=completed
+HR demo URL: http://127.0.0.1:8080/#/hr/campaigns/camp_54c5bd1f554a484bb809
