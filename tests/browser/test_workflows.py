@@ -59,7 +59,9 @@ def main():
         hr_ctx = browser.new_context(viewport={"width": 1280, "height": 900})
         cand_ctx = browser.new_context(viewport={"width": 1280, "height": 900})
         hr_page = hr_ctx.new_page()
+        hr_page.on("dialog", lambda d: d.accept())  # the app confirms consequential actions
         cand_page = cand_ctx.new_page()
+        cand_page.on("dialog", lambda d: d.accept())  # the app confirms consequential actions
 
         # 1 HR login
         try:
@@ -163,16 +165,6 @@ def main():
         except Exception as e:
             shot(hr_page, "06"); record("6. Evidence analysis", False, str(e))
 
-        # 7 Authorized assessment invitations
-        try:
-            hr_page.get_by_role("button", name="Authorize assessment invitations").click()
-            hr_page.get_by_role("button", name="OK").click() if hr_page.get_by_role("button", name="OK").count() else None
-            hr_page.wait_for_timeout(1000)
-            record("7. Authorized assessment invitations", True)
-        except Exception as e:
-            # confirm dialog may be native; try accept
-            shot(hr_page, "07"); record("7. Authorized assessment invitations", False, str(e))
-
         # Generate exams
         try:
             hr_page.get_by_role("button", name="Generate aptitude paper").click()
@@ -182,6 +174,18 @@ def main():
             record("exams generated", True)
         except Exception as e:
             shot(hr_page, "exams"); record("exams generated", False, str(e))
+
+        # 7 Authorized assessment invitations
+        try:
+            hr_page.get_by_role("button", name="Authorize assessment invitations").click()
+            hr_page.get_by_role("button", name="OK").click() if hr_page.get_by_role("button", name="OK").count() else None
+            hr_page.wait_for_timeout(1500)
+            sent = [m for m in api("GET", f"/api/campaigns/{cid}/communications", token=hr_token)["messages"]
+                    if m.get("kind") == "assessment_invitation"]
+            record("7. Authorized assessment invitations", bool(sent), f"{len(sent)} invitation(s)")
+        except Exception as e:
+            # confirm dialog may be native; try accept
+            shot(hr_page, "07"); record("7. Authorized assessment invitations", False, str(e))
 
         # GD groups
         try:
@@ -378,6 +382,7 @@ def main():
         try:
             mobile = browser.new_context(viewport={"width": 360, "height": 800})
             mpage = mobile.new_page()
+            mpage.on("dialog", lambda d: d.accept())  # the app confirms consequential actions
             mpage.goto(f"{BASE}/#/portal/openings")
             mpage.wait_for_timeout(1000)
             assert mpage.locator("body").count() > 0
