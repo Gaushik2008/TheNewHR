@@ -1,6 +1,10 @@
 """Authentication, token handling, RBAC helpers and audit helpers."""
 from __future__ import annotations
 
+import time
+
+import os
+
 import re
 from dataclasses import dataclass
 
@@ -147,3 +151,33 @@ def audit(
 
 def get_user_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email.strip().lower()))
+
+
+# ---------------------------------------------------------------------------
+# Login throttling
+# ---------------------------------------------------------------------------
+LOGIN_MAX_FAILURES = int(os.getenv("THENEWHR_LOGIN_MAX_FAILURES", "5"))
+LOGIN_WINDOW_SECONDS = int(os.getenv("THENEWHR_LOGIN_WINDOW_SECONDS", "300"))
+# shortcut: failures are kept in this process's memory, move to Redis or the database when running several workers.
+_login_failures: dict[str, list[float]] = {}
+
+
+def login_throttle(key: str) -> None:
+    """Raise 429 when this client and account have failed too often in the window."""
+    now = time.monotonic()
+    recent = [t for t in _login_failures.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
+    _login_failures[key] = recent
+    if len(recent) >= LOGIN_MAX_FAILURES:
+        retry = int(LOGIN_WINDOW_SECONDS - (now - recent[0])) + 1
+        raise HTTPException(status_code=429, detail="Too many failed sign-in attempts. Try again later.",
+                            headers={"Retry-After": str(retry)})
+
+
+def login_failed(key: str) -> None:
+    _login_failures.setdefault(key, []).append(time.monotonic())
+    if len(_login_failures) > 10000:  # bound memory under a spray of distinct keys
+        _login_failures.pop(next(iter(_login_failures)))
+
+
+def login_succeeded(key: str) -> None:
+    _login_failures.pop(key, None)

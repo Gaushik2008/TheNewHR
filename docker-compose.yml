@@ -1,23 +1,42 @@
+# Local demonstration stack: app + PostgreSQL. Synthetic demo accounts are enabled here on purpose.
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: thenewhr
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-thenewhr-local-only}"
+      POSTGRES_DB: thenewhr
+    volumes:
+      - thenewhr_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thenewhr"]
+      interval: 5s
+      retries: 10
+
   app:
     build: .
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
     environment:
-      THENEWHR_DB: /data/thenewhr_v2.sqlite
-      THENEWHR_DEMO_MODE: "1"
-      # Optional integrations (leave empty for local simulated operation):
+      THENEWHR_ENV: "${THENEWHR_ENV:-development}"
+      THENEWHR_DEMO_MODE: "${THENEWHR_DEMO_MODE:-1}"
+      THENEWHR_DB_URL: "postgresql+psycopg://thenewhr:${POSTGRES_PASSWORD:-thenewhr-local-only}@db:5432/thenewhr"
+      THENEWHR_JWT_SECRET: "${THENEWHR_JWT_SECRET:-}"
+      THENEWHR_LLM_PROVIDER: "${THENEWHR_LLM_PROVIDER:-deterministic}"
       FI_API_KEY: "${FI_API_KEY:-}"
       FI_SECRET_KEY: "${FI_SECRET_KEY:-}"
       SMTP_HOST: "${SMTP_HOST:-}"
       SMTP_PORT: "${SMTP_PORT:-465}"
       SMTP_USER: "${SMTP_USER:-}"
       SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
-    volumes:
-      - thenewhr_data:/data
-    # The coding sandbox is most safely deployed with network disabled.
-    # This single-container demo serves the API and the sandbox together.
-    # For production, run candidate code in a separate network-disabled worker.
+    # bubblewrap needs to create user namespaces for the coding sandbox. Without these two options the
+    # judge detects that isolation is unavailable and refuses to run code (it never runs code unisolated).
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
 
 volumes:
-  thenewhr_data:
+  thenewhr_pg:

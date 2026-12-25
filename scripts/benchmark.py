@@ -249,7 +249,10 @@ def main() -> None:
     evidence, replies = evidence_cases(), reply_cases()
     for name, cases in (("evidence", evidence), ("replies", replies)):
         (OUT / "datasets" / f"{name}.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cases))
-    sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
+    try:
+        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
+    except OSError:  # no git in the container image
+        sha = "unknown"
     result = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "dataset_version": DATASET_VERSION, "commit": sha, "model_provider": "none (deterministic engine)",

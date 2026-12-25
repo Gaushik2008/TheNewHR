@@ -26,8 +26,8 @@ from .models import (
     Question, ResumeDocument,
 )
 from .security import (
-    Principal, audit, create_token, current_principal, get_user_by_email, require_candidate,
-    require_hr, valid_email, verify_password,
+    Principal, audit, create_token, current_principal, get_user_by_email, login_failed, login_succeeded,
+    login_throttle, require_candidate, require_hr, valid_email, verify_password,
 )
 from .utils import dumps, loads, new_id, now_iso, truncate
 
@@ -250,6 +250,12 @@ def application_summary(db: Session, app: Application) -> dict:
 # Health & auth
 # ---------------------------------------------------------------------------
 
+@app.get("/api/live")
+def live():
+    """Liveness: the process answers. Readiness (database, sandbox) is /api/health."""
+    return {"status": "alive"}
+
+
 @app.get("/api/health")
 def health(db: Session = Depends(get_db)):
     db.execute(text("select 1"))
@@ -266,26 +272,36 @@ def health(db: Session = Depends(get_db)):
     }
 
 
+def _login_key(request: Request, account: str) -> str:
+    return f"{request.client.host if request.client else 'unknown'}|{account.strip().lower()}"
+
+
 @app.post("/api/auth/login")
-def login(body: LoginBody, db: Session = Depends(get_db)):
+def login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
+    key = _login_key(request, body.email)
+    login_throttle(key)
     user = get_user_by_email(db, body.email)
     if not user or not verify_password(body.password, user.password_hash):
+        login_failed(key)
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+    login_succeeded(key)
     token = create_token({"kind": "user", "sub": user.id, "role": user.role, "org_id": user.org_id})
     return {"token": token, "user": {"id": user.id, "email": user.email, "name": user.display_name,
                                      "role": user.role, "org_id": user.org_id}}
 
 
 @app.post("/api/auth/candidate-login")
-def candidate_login(body: CandidateLoginBody, db: Session = Depends(get_db)):
+def candidate_login(body: CandidateLoginBody, request: Request, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
     ref = body.reference.strip().upper()
+    key = _login_key(request, email)  # the reference is short, so guesses per email are limited
+    login_throttle(key)
     app_row = db.scalar(select(Application).where(Application.reference == ref))
-    if not app_row:
-        raise HTTPException(status_code=401, detail="Email or application reference is incorrect.")
-    candidate = db.get(Candidate, app_row.candidate_id)
+    candidate = db.get(Candidate, app_row.candidate_id) if app_row else None
     if not candidate or candidate.email != email:
+        login_failed(key)
         raise HTTPException(status_code=401, detail="Email or application reference is incorrect.")
+    login_succeeded(key)
     token = create_token({"kind": "candidate", "sub": candidate.id, "role": "candidate", "org_id": candidate.org_id})
     return {"token": token, "candidate": {"id": candidate.id, "name": candidate.name, "email": candidate.email}}
 

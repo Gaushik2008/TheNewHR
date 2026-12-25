@@ -151,3 +151,30 @@ def test_non_accepting_campaign_rejects_applications(client, hr):
     assert res.status_code == 400
     openings = client.get("/api/portal/openings").json()["openings"]
     assert campaign["id"] not in [o["campaign_id"] for o in openings]
+
+
+def test_login_is_throttled_after_repeated_failures_and_liveness_needs_no_auth(client):
+    from thenewhr import security
+    security._login_failures.clear()
+    bad = {"email": "hr@thenewhr.local", "password": "wrong-password"}
+    for _ in range(security.LOGIN_MAX_FAILURES):
+        assert client.post("/api/auth/login", json=bad).status_code == 401
+    blocked = client.post("/api/auth/login", json={"email": "hr@thenewhr.local", "password": "demo1234"})
+    assert blocked.status_code == 429 and int(blocked.headers["Retry-After"]) > 0  # even the right password waits
+    other = client.post("/api/auth/login", json={"email": "recruiter@thenewhr.local", "password": "demo1234"})
+    assert other.status_code == 200  # another account is not locked out
+    for _ in range(security.LOGIN_MAX_FAILURES):
+        client.post("/api/auth/candidate-login", json={"email": "x@example.test", "reference": "NH-000000"})
+    assert client.post("/api/auth/candidate-login",
+                       json={"email": "x@example.test", "reference": "NH-000001"}).status_code == 429
+    security._login_failures.clear()
+    assert client.get("/api/live").json() == {"status": "alive"}
+
+
+def test_demo_accounts_are_off_by_default_in_production(monkeypatch):
+    from thenewhr.config import Settings
+    monkeypatch.delenv("THENEWHR_DEMO_MODE", raising=False)
+    monkeypatch.setenv("THENEWHR_ENV", "production")
+    assert Settings().demo_mode is False
+    monkeypatch.setenv("THENEWHR_ENV", "development")
+    assert Settings().demo_mode is True

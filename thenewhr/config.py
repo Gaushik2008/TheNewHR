@@ -203,7 +203,8 @@ class Settings:
 
     @property
     def demo_mode(self) -> bool:
-        return _bool("THENEWHR_DEMO_MODE", True)
+        # Demo accounts are never seeded in production unless explicitly requested.
+        return _bool("THENEWHR_DEMO_MODE", os.getenv("THENEWHR_ENV", "development").lower() != "production")
 
 
 settings = Settings()

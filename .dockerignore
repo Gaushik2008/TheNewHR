@@ -1,0 +1,10 @@
+.git
+.env*
+.thenewhr_secret
+.thenewhr_state
+*.sqlite*
+*.db*
+**/__pycache__
+.pytest_cache
+frontend/node_modules
+artifacts

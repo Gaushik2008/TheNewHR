@@ -26,6 +26,55 @@ jobs:
       - run: sudo apt-get install -y gcc g++ default-jdk-headless nodejs
       - run: PYTHONPATH=. python scripts/benchmark.py
 
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: thenewhr
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: thenewhr
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U thenewhr" --health-interval 5s --health-retries 10
+    env:
+      THENEWHR_DB_URL: postgresql+psycopg://thenewhr:ci-only@127.0.0.1:5432/thenewhr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: pip install -r requirements.txt
+      # Migrations must build the full schema on PostgreSQL and leave no drift against the models.
+      - run: alembic upgrade head && alembic check
+      - run: python -m pytest tests -q --ignore=tests/browser --deselect tests/test_migrations.py
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t thenewhr:ci .
+      - name: Run the container and check health and sandbox isolation
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          docker run -d --name app -p 8080:8080 -e THENEWHR_DEMO_MODE=1 \
+            --security-opt seccomp=unconfined --security-opt apparmor=unconfined thenewhr:ci
+          for i in $(seq 40); do curl -sf http://127.0.0.1:8080/api/live && break; sleep 2; done
+          curl -sf http://127.0.0.1:8080/api/health | tee health.json
+          python3 - <<'PY'
+          import json
+          h = json.load(open("health.json"))
+          assert h["sandbox"]["available"] and h["sandbox"]["network_isolated"], h["sandbox"]
+          assert all(h["sandbox_languages"].values()), h["sandbox_languages"]
+          PY
+          docker exec app python scripts/benchmark.py
+      - if: always()
+        run: docker logs app | tail -50
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
