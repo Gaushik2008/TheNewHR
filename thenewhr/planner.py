@@ -164,7 +164,7 @@ def deterministic_plan(objective: str, features: dict) -> dict:
         tasks.append(_task("comms_language", "Record bilingual communication requirement for human review", "communication", "plan_multilingual",
                            depends_on=["comms_draft"], kind="deterministic", condition="if_multilingual"))
     tasks.append(_task("evaluation", "Compile objective assessment evidence", "evaluation", "compile_reports",
-                       depends_on=["aptitude_plan", "question_critic"], kind="deterministic"))
+                       depends_on=["question_critic"], kind="deterministic"))  # rounds reach it through the critic
     tasks.append(_task("human_final", "Human-authorized final selection", "human", "human_gate",
                        depends_on=["evaluation"], kind="human",
                        description="Consequential step. Requires explicit confirmation and a review note."))
@@ -373,6 +373,9 @@ def preview_plan(objective: str, *, config: dict | None = None, stages: list[str
         "validation": {"valid": True, "errors": []},
         "features": features,
     }
+    baseline_errors = validate_plan(baseline)
+    if baseline_errors:  # never report an unchecked plan as valid
+        result["validation"] = {"valid": False, "errors": baseline_errors}
     if use_llm is None:
         use_llm = any(name not in {"deterministic", ""} for name in llm.settings.llm_chain)
     if not use_llm:

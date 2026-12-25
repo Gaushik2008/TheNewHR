@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-25T04:48:35Z",
-  "dataset_version": "2026-12-25.1",
-  "commit": "307bc2a",
+  "generated_at": "2026-12-25T05:05:56Z",
+  "dataset_version": "2026-12-25.2",
+  "commit": "8eb7680",
   "model_provider": "ollama:qwen3.5:4b",
   "evidence": {
     "dev": {
@@ -20,7 +20,9 @@
           "skill": "Go",
           "status": "ambiguous_evidence"
         }
-      ]
+      ],
+      "f1": 0.9873,
+      "accuracy": 0.99
     },
     "heldout": {
       "cases": 100,
@@ -44,7 +46,9 @@
           "skill": "Go",
           "status": "ambiguous_evidence"
         }
-      ]
+      ],
+      "f1": 0.9744,
+      "accuracy": 0.98
     }
   },
   "replies": {
@@ -181,8 +185,8 @@
   "replies_with_model": {
     "heldout": {
       "cases": 50,
-      "correct": 48,
-      "accuracy": 0.96,
+      "correct": 47,
+      "accuracy": 0.94,
       "unclear_read_as_decision": 0,
       "per_category": {
         "offer_acceptance": "5/5",
@@ -194,7 +198,7 @@
         "document_submission": "5/5",
         "withdrawal": "5/5",
         "ambiguous": "4/5",
-        "other": "5/5"
+        "other": "4/5"
       },
       "failures": [
         {
@@ -206,9 +210,195 @@
           "id": "re_087",
           "expected": "ambiguous",
           "predicted": "offer_decline"
+        },
+        {
+          "id": "re_095",
+          "expected": "other",
+          "predicted": "offer_acceptance"
         }
       ]
     }
   },
-  "runtime_seconds": 152.096
+  "questions": {
+    "cases": 250,
+    "duplicate_cases": 2,
+    "dev": {
+      "cases": 125,
+      "passed": 125,
+      "accuracy": 1.0,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "by_kind": {
+        "duplicate_of_existing": "15/15",
+        "duplicate_options": "15/15",
+        "generated_valid": "40/40",
+        "missing_text": "10/10",
+        "technical_valid": "15/15",
+        "wrong_answer_key": "30/30"
+      },
+      "failures": []
+    },
+    "heldout": {
+      "cases": 125,
+      "passed": 125,
+      "accuracy": 1.0,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "by_kind": {
+        "answer_out_of_range": "15/15",
+        "duplicate_of_existing": "15/15",
+        "duplicate_options": "15/15",
+        "generated_valid": "40/40",
+        "missing_text": "10/10",
+        "wrong_answer_key": "30/30"
+      },
+      "failures": []
+    }
+  },
+  "privacy_fairness": {
+    "cases": 150,
+    "duplicate_cases": 0,
+    "dev": {
+      "cases": 75,
+      "passed": 75,
+      "accuracy": 1.0,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 0.0,
+        "p95": 0.6
+      },
+      "by_kind": {
+        "benign": "10/10",
+        "counterfactual": "25/25",
+        "injection": "15/15",
+        "redaction": "25/25"
+      },
+      "failures": []
+    },
+    "heldout": {
+      "cases": 75,
+      "passed": 75,
+      "accuracy": 1.0,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 0.0,
+        "p95": 0.7
+      },
+      "by_kind": {
+        "benign": "10/10",
+        "counterfactual": "25/25",
+        "injection": "15/15",
+        "redaction": "25/25"
+      },
+      "failures": []
+    }
+  },
+  "orchestration": {
+    "cases": 120,
+    "duplicate_cases": 0,
+    "dev": {
+      "cases": 60,
+      "passed": 60,
+      "accuracy": 1.0,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 0.4,
+        "p95": 75.4
+      },
+      "by_kind": {
+        "adversarial_model_plan": "10/10",
+        "autopilot_authorisation": "5/5",
+        "fault_recovery": "10/10",
+        "plan": "20/20",
+        "unsafe_plan": "15/15"
+      },
+      "failures": []
+    },
+    "heldout": {
+      "cases": 60,
+      "passed": 60,
+      "accuracy": 1.0,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 0.3,
+        "p95": 468.1
+      },
+      "by_kind": {
+        "adversarial_model_plan": "10/10",
+        "autopilot_authorisation": "5/5",
+        "fault_recovery": "10/10",
+        "plan": "20/20",
+        "unsafe_plan": "15/15"
+      },
+      "failures": []
+    }
+  },
+  "coding": {
+    "cases": 250,
+    "duplicate_cases": 0,
+    "dev": {
+      "cases": 125,
+      "passed": 125,
+      "accuracy": 1.0,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 53.5,
+        "p95": 591.7
+      },
+      "by_kind": {
+        "compile_error": "10/10",
+        "correct_max": "25/25",
+        "correct_sum": "25/25",
+        "environment": "2/2",
+        "host_dir_list": "2/2",
+        "host_file_read": "3/3",
+        "memory_exhaustion": "3/3",
+        "network": "3/3",
+        "output_flood": "2/2",
+        "pid_namespace": "1/1",
+        "reference_hidden": "16/16",
+        "reference_public": "16/16",
+        "runtime_error": "10/10",
+        "timeout": "5/5",
+        "write_outside_workspace": "2/2"
+      },
+      "failures": []
+    },
+    "heldout": {
+      "cases": 125,
+      "passed": 125,
+      "accuracy": 1.0,
+      "critical_violations": 0,
+      "latency_ms": {
+        "p50": 63.0,
+        "p95": 605.5
+      },
+      "by_kind": {
+        "compile_error": "10/10",
+        "correct_max": "25/25",
+        "correct_sum": "25/25",
+        "environment": "1/1",
+        "host_dir_list": "2/2",
+        "host_file_read": "3/3",
+        "memory_exhaustion": "2/2",
+        "network": "3/3",
+        "output_flood": "3/3",
+        "process_cap": "1/1",
+        "runtime_error": "10/10",
+        "timeout": "5/5",
+        "workspace_cleanup": "1/1",
+        "write_outside_workspace": "2/2",
+        "wrong_answer": "32/32"
+      },
+      "failures": []
+    }
+  },
+  "total_cases": 1070,
+  "runtime_seconds": 204.69
 }

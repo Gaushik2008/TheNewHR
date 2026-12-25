@@ -21,6 +21,7 @@ with ``--network none``, a read-only root, memory, CPU and PID limits.
 from __future__ import annotations
 
 import os
+import re
 import resource
 import shutil
 import signal
@@ -308,8 +309,8 @@ def _execute(argv: list[str], cwd: Path, stdin_data: str, timeout: float, memory
         result.status = "ok"
         return result
     stderr_lower = (result.stderr or "").lower()
-    if any(token in stderr_lower for token in ("memoryerror", "cannot allocate memory", "bad_alloc", "out of memory",
-                                               "killed", "oom")):
+    # Word-bounded runtime messages only: a plain substring test read "boom" as an OOM.
+    if re.search(r"\b(memoryerror|outofmemoryerror|cannot allocate memory|bad_alloc|out of memory)\b", stderr_lower):
         result.status = "memory_exceeded"
         result.error = "Execution exceeded the memory limit."
         return result

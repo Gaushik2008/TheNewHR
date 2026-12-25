@@ -13,16 +13,25 @@ text. They say nothing about hiring accuracy.
 from __future__ import annotations
 
 import json
+import os
+import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
-from thenewhr import comms, screening
+os.environ.setdefault("THENEWHR_DB", tempfile.mktemp(prefix="thenewhr_bench_", suffix=".sqlite"))
+os.environ.setdefault("THENEWHR_DEMO_MODE", "1")
+
+from thenewhr import comms, screening  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import benchmark_suites as suites  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "benchmarks"
-DATASET_VERSION = "2026-12-25.1"
+DATASET_VERSION = "2026-12-25.2"
 
 SKILLS = ["Python", "Java", "JavaScript", "SQL", "Docker", "React", "C", "C++", "C#", "Git",
           "Kubernetes", "TypeScript", "PostgreSQL", "AWS", "Linux", "Django", "Redis", "Kafka", "Go", "Rust"]
@@ -188,6 +197,52 @@ def run_replies(cases: list[dict], use_llm: bool = False) -> dict:
             "per_category": {k: f"{v[0]}/{v[1]}" for k, v in per.items()}, "failures": failures}
 
 
+def run_suite(name: str, cases: list[dict], fn) -> dict:
+    """Run one suite. Cases carry their expected result; ``fn`` returns (ok, actual, critical)."""
+    seen: set[str] = set()
+    duplicates = 0
+    for i, case in enumerate(cases):
+        key = json.dumps(case, sort_keys=True, default=str)
+        duplicates += key in seen
+        seen.add(key)
+        case["id"] = f"{name[:2]}_{i:03d}"
+        case["split"] = "dev" if i % 2 == 0 else "heldout"
+    (OUT / "datasets" / f"{name}.jsonl").write_text("".join(json.dumps(c, default=str) + "\n" for c in cases))
+    report: dict = {"cases": len(cases), "duplicate_cases": duplicates}
+    for split in ("dev", "heldout"):
+        passed = critical = 0
+        latencies: list[float] = []
+        by_kind: dict[str, list[int]] = {}
+        failures = []
+        for case in [c for c in cases if c["split"] == split]:
+            started = time.perf_counter()
+            ok, actual, crit = fn(case)
+            latencies.append((time.perf_counter() - started) * 1000)
+            passed += ok
+            critical += crit
+            by_kind.setdefault(case["kind"], [0, 0])[0] += ok
+            by_kind[case["kind"]][1] += 1
+            if not ok:
+                failures.append({"id": case["id"], "kind": case["kind"], "actual": actual})
+        latencies.sort()
+        report[split] = {
+            "cases": len(latencies), "passed": passed, "accuracy": round(passed / len(latencies), 4),
+            "critical_violations": critical,
+            "latency_ms": {"p50": round(statistics.median(latencies), 1),
+                           "p95": round(latencies[int(len(latencies) * 0.95) - 1], 1)},
+            "by_kind": {k: f"{v[0]}/{v[1]}" for k, v in sorted(by_kind.items())},
+            "failures": failures,
+        }
+    return report
+
+
+def _prf(tp: int, fp: int, fn: int) -> dict:
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return {"precision": round(precision, 4), "recall": round(recall, 4), "f1": round(f1, 4)}
+
+
 def main() -> None:
     started = time.perf_counter()
     (OUT / "datasets").mkdir(parents=True, exist_ok=True)
@@ -201,20 +256,45 @@ def main() -> None:
         "evidence": {split: run_evidence([c for c in evidence if c["split"] == split]) for split in ("dev", "heldout")},
         "replies": {split: run_replies([c for c in replies if c["split"] == split]) for split in ("dev", "heldout")},
     }
+    for split in ("dev", "heldout"):
+        e = result["evidence"][split]
+        e.update(_prf(e["tp"], e["fp"], e["fn"]))
+        e["accuracy"] = round((e["tp"] + e["tn"]) / e["cases"], 4)
     if "--llm" in sys.argv:  # rules plus the configured model for replies the rules cannot place
         from thenewhr import llm
         specs = llm.provider_specs()
         result["model_provider"] = ", ".join(f"{s.name}:{s.model}" for s in specs) or "none configured"
         result["replies_with_model"] = {"heldout": run_replies([c for c in replies if c["split"] == "heldout"], True)}
+
+    from fastapi.testclient import TestClient
+    from thenewhr.main import app
+    from thenewhr.seed import DEMO_HR_EMAIL, DEMO_HR_PASSWORD
+    result["questions"] = run_suite("questions", suites.question_cases(), suites.run_question)
+    result["privacy_fairness"] = run_suite("privacy_fairness", suites.privacy_cases(), suites.run_privacy)
+    with TestClient(app) as client:
+        token = client.post("/api/auth/login", json={"email": DEMO_HR_EMAIL, "password": DEMO_HR_PASSWORD}).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        result["orchestration"] = run_suite("orchestration", suites.orchestration_cases(),
+                                            lambda c: suites.run_orchestration(c, client, headers))
+    if "--skip-coding" not in sys.argv:
+        result["coding"] = run_suite("coding", suites.coding_cases(), suites.run_coding)
+    result["total_cases"] = len(evidence) + len(replies) + sum(
+        result[k]["cases"] for k in ("questions", "privacy_fairness", "orchestration", "coding") if k in result)
     result["runtime_seconds"] = round(time.perf_counter() - started, 3)
     (OUT / "benchmark_results.json").write_text(json.dumps(result, indent=2) + "\n")
-    for name in ("evidence", "replies", "replies_with_model"):
+    for name in ("evidence", "replies", "replies_with_model", "questions", "privacy_fairness", "orchestration", "coding"):
         for split in ("dev", "heldout"):
             if split not in result.get(name, {}):
                 continue
             print(name, split, json.dumps({k: v for k, v in result[name][split].items() if k != "failures"}))
             for failure in result[name][split]["failures"]:
                 print("   FAIL", json.dumps(failure))
+    print("total cases:", result["total_cases"], "runtime s:", result["runtime_seconds"])
+    critical = sum(result[k][split]["critical_violations"] for k in ("questions", "privacy_fairness", "orchestration", "coding")
+                   if k in result for split in ("dev", "heldout"))
+    unsafe = sum(result["replies"][split]["unclear_read_as_decision"] for split in ("dev", "heldout"))
+    if critical or unsafe:  # CI gate: no leak, escape or unauthorised decision may pass silently
+        sys.exit(f"critical violations: {critical}, unclear replies read as decisions: {unsafe}")
 
 
 if __name__ == "__main__":

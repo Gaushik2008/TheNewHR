@@ -261,3 +261,8 @@ def test_regrade_is_transparent_and_never_silent(client, hr):
     assert data["score"] == 1.0
     assert data["regrade_history"][-1]["old_score"] == 0.0
     assert data["regrade_history"][-1]["reviewer"] == hr["user"]["id"]
+
+
+def test_error_text_containing_oom_is_not_reported_as_memory_limit():
+    result = sandbox.run_code("python", "raise ValueError('boom in the room')")
+    assert result.status == "runtime_error", result

@@ -22,6 +22,9 @@ jobs:
       - run: python -m pytest tests -q --ignore=tests/browser
       - run: python -m unittest -q
       - run: python evaluate_cases.py
+      # 1,070 synthetic cases against product code; exits non-zero on any critical violation.
+      - run: sudo apt-get install -y gcc g++ default-jdk-headless nodejs
+      - run: PYTHONPATH=. python scripts/benchmark.py
 
   frontend:
     runs-on: ubuntu-latest
