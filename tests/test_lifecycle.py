@@ -208,7 +208,8 @@ def test_full_recruitment_lifecycle_with_self_correction_and_replies(client, hr)
         "in_reply_to": selection_msg["provider_message_id"], "provider_message_id": "<reply-1@example.test>",
     }, headers=H)
     assert reply_ok.status_code == 200, reply_ok.text
-    assert reply_ok.json()["category"] == "offer_acceptance" and reply_ok.json()["ambiguous"] is False
+    # Read by rules only (no model in this test): the acceptance is reported, and marked as not confirmed, for HR.
+    assert reply_ok.json()["category"] == "offer_acceptance" and reply_ok.json()["ambiguous"] is True
     # Duplicate webhook / reply event is not processed twice.
     dup = client.post(f"/api/campaigns/{cid}/emails/simulate-inbound", json={
         "from_email": "asha@example.test", "subject": "Re: Next step", "body": "I gladly accept the offer. Thank you!",

@@ -333,7 +333,7 @@ WITHDRAW_RE = re.compile(
     r"|\bpull(?:ing)?\s+out\b|\btake\s+me\s+out\s+of\b|\bremove\s+me\s+from\b", re.I)
 # A decision next to any of these is not a decision yet: a person has to read it.
 HEDGE_RE = re.compile(
-    r"\b(?:if|provided|as\s+long\s+as|so\s+long\s+as|assuming|otherwise|in\s+case|subject\s+to|on\s+(?:the\s+)?condition|unless|depends?|depending|but|however|although|though"
+    r"\b(?:if|once|until|should\s+(?:the|you|they|we|it|my|this)|haven't\s+made\s+up|not\s+made\s+up|provided|as\s+long\s+as|so\s+long\s+as|assuming|otherwise|in\s+case|subject\s+to|on\s+(?:the\s+)?condition|unless|depends?|depending|but|however|although|though"
     r"|maybe|perhaps|not\s+sure|unsure|i\s+think|possibly|might|probably|undecided|not\s+decided|haven't\s+decided"
     r"|need\s+(?:more\s+|some\s+)?time|think\s+(?:about|it\s+over)|actually|wait|second\s+thoughts?|or\s+not|torn|first\s+see)\b", re.I)
 
@@ -466,8 +466,9 @@ REPLY_CONTEXTS = {"offer": "a job offer", "offer_letter": "a job offer", "interv
 def classify_reply(subject: str, body: str, use_llm: bool | None = None, context: str = "") -> dict:
     """Rules first; when they cannot place a reply, a configured model reads it.
 
-    The model must return an allowed category and a verbatim quote from the message. A reading of an
-    acceptance, decline or withdrawal that needed a model stays flagged for HR: it is never a confirmed decision.
+    The model must return an allowed category and a verbatim quote from the message. An acceptance, decline or
+    withdrawal is confirmed only when the rules and two models all read it; every other reading of one stays
+    flagged for HR. Nothing here acts on a reply: HR is notified and decides.
     ``context`` is the kind of message being answered (an allowlisted label, never its text).
     """
     rule_result, signals = _rules(subject, body, context)
@@ -484,6 +485,17 @@ def classify_reply(subject: str, body: str, use_llm: bool | None = None, context
         # The rules saw one decision next to "but" or "however", and no condition or doubt. Two models may confirm
         # that decision; HR still confirms it. Two different decisions in one message always stay unclear.
         return _resolve_hedged(text, result, signals["may_settle"] or signals["decisions"])
+    if result["category"] in CONSEQUENTIAL_CATEGORIES and not result["ambiguous"]:
+        # Word rules cannot foresee every way of attaching a condition or taking a decision back, so on their own
+        # they never confirm one. The decision is confirmed only when two models, asked separately, read the same
+        # decision; if they do not, the reply is unclear; if no model answers, it is shown to HR as unconfirmed.
+        flagged = {**result, "ambiguous": True, "unconfirmed": "read by rules only"}
+        if not use_llm:
+            return flagged
+        checked = _resolve_hedged(text, flagged, [result["category"]])
+        if checked.get("source") == "rules+llm":
+            return {**checked, "ambiguous": False, "confidence": 0.9, "unconfirmed": ""}
+        return {**checked, "category": "ambiguous", "unconfirmed": "the models did not confirm it"} if "model" in checked else flagged
     several = len(signals["routine"]) > 1 and result["category"] in signals["routine"]  # e.g. start date and reschedule both match
     # Abstain without asking a model when the rules already saw hesitation, or there is nothing to read.
     # A reply of a few words ("I agree. Thanks.") says nothing a model could add to, unless it is known to answer an offer.
