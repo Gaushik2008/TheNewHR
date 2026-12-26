@@ -37,3 +37,29 @@ cloud because no keys were available.
 **What is not real yet?**
 No public deployment, no real email sent, no cloud tracing, no user testing, one small model tested,
 benchmarks are synthetic, and the UI has had an accessibility pass but not a visual redesign.
+
+
+## Added for the final pass (2026-12-26)
+
+**How do you know it does not hallucinate?** Not by trusting the model. Quotes are copied from the source by
+position and checked verbatim; marks are computed by rules; plans are validated; and we measured on blind sets:
+0 invented quotes in every run.
+
+**What went wrong in testing?** Four blind reply sets in a row found conditional replies read as firm decisions,
+and one showed that a reply could set "offer accepted" by itself. We stopped adding patterns and changed the
+design: rules never confirm a decision alone, and only HR records an offer response after reading the message.
+
+**Which targets did you miss?** Reply accuracy (91.7% against 98%) and plan compliance (95% against 100%). Both
+misses are abstentions or questions to HR, not wrong actions. Written-answer scoring met its target (95.5%).
+
+**Why two models?** The verifier never sees the first answer. Agreement is required for credit and for marking a
+reading as confirmed; disagreement goes to a person. Agreement is still not treated as the candidate's word.
+
+**What does it cost to run?** A plan takes about 1 second and 45 to 400 output tokens; a reply about 5 seconds;
+a written answer about 2 seconds a call. Planning uses 97.9% fewer output tokens than our first version.
+
+**Is candidate data sent to the model provider?** Only minimised text: names replaced, identifiers removed,
+sensitive disclosures never sent, résumés never sent. Every hosted call site has a test for it.
+
+**Is it production-ready?** No. Synthetic evaluation only, no recruiter pilot, no public deployment, and Future
+AGI cloud tracing not yet verified.

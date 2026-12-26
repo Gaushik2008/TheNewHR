@@ -419,9 +419,11 @@ def chat(
         specs = [replace(s, extra={**s.extra, "chat_template_kwargs": {"enable_thinking": thinking}})
                  if "chat_template_kwargs" in s.extra else s for s in specs]
     hosted_messages, pseudonyms = _redact_messages(messages)
-    from .privacy import contains_sensitive
-    if any(m.get("role") != "system" and isinstance(m.get("content"), str) and contains_sensitive(m["content"]) for m in messages):
-        # Health, belief and similar disclosures cannot be redacted reliably: such text stays on this machine.
+    from .privacy import contains_sensitive, residual_identifiers
+    leftover = [found for m in hosted_messages if isinstance(m.get("content"), str) for found in residual_identifiers(m["content"])]
+    if leftover or any(m.get("role") != "system" and isinstance(m.get("content"), str) and contains_sensitive(m["content"]) for m in messages):
+        # Health, belief and similar disclosures cannot be redacted reliably, and a request that still holds an
+        # address, number or identifier after redaction means redaction did not work: such text stays on this machine.
         specs = [s for s in specs if s.kind == "ollama"]
         if not specs:
             raise LLMUnavailable("Sensitive personal information is not sent to a hosted model; a person reads this.")

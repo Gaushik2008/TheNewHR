@@ -216,3 +216,26 @@ def test_litellm_is_never_imported_when_local_sdk_evaluators_are_switched_off():
                          env={**os.environ, "PYTHONPATH": ".", "THENEWHR_FI_LOCAL_EVALS": "0"})
     assert out.returncode == 0, out.stderr[-800:]
     assert out.stdout.strip().splitlines()[-1] == "[]"
+
+
+def test_production_keeps_litellm_out_by_default_and_unredacted_identifiers_stay_local(monkeypatch):
+    import os
+    import subprocess
+    import sys
+
+    import pytest
+
+    from thenewhr import llm, privacy
+    probe = "import sys; from thenewhr import evaluation as e; print(e.FI_EVALS_AVAILABLE, any(m.split('.')[0] == 'litellm' for m in sys.modules))"
+    for extra, expected in (({"THENEWHR_ENV": "production"}, "False False"), ({"THENEWHR_ENV": "production", "THENEWHR_FI_LOCAL_EVALS": "1"}, "True")):
+        env = {k: v for k, v in os.environ.items() if k != "THENEWHR_FI_LOCAL_EVALS"}
+        out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=120, env={**env, "PYTHONPATH": ".", **extra})
+        assert out.returncode == 0 and out.stdout.strip().splitlines()[-1].startswith(expected), out.stdout + out.stderr[-400:]
+    # Redaction that leaves an identifier behind is treated as failed: the request is not sent to a hosted model.
+    assert privacy.residual_identifiers("Write to [email] or call [phone].") == []
+    assert privacy.residual_identifiers("reach me at asha@example.test") == ["email"]
+    monkeypatch.setattr(llm, "_redact_messages", lambda messages: (messages, privacy.Pseudonyms()))  # redaction that did nothing
+    monkeypatch.setattr(llm, "_call_provider", lambda *a, **k: pytest.fail("a hosted provider was called"), raising=False)
+    monkeypatch.setenv("NVIDIA_NIM_API_KEY", "test-key-not-real")
+    with pytest.raises(llm.LLMUnavailable):
+        llm.chat([{"role": "user", "content": "Candidate phone +91 98765 43210, please summarise."}], chain=["nvidia_nim"])

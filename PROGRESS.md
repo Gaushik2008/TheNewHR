@@ -32,7 +32,12 @@ Defects found by the blind sets and fixed: a reply read as an acceptance set "of
 confirmed conditional, retracted and non-English replies as decisions; the keyword rule credited answers that
 said the opposite; a list of terms earned half marks; messages to the marker in new wordings were not flagged.
 
-Results: pytest 113 passed, 2 skipped (opt-in live tests). Browser: workflows 26/26, written answers 5/5, WebRTC
+Engineering freeze (after `9a1886a`): four narrow safeguards (HR states the message was read before an offer
+response is recorded; production keeps LiteLLM out by default; text with leftover identifiers is not sent to hosted
+models; regression tests), then submission material only: `docs/HACKATHON_SUBMISSION.md`, `docs/DEMO_SCRIPT.md`,
+`docs/DEPLOYMENT.md`, `docs/FUTURE_AGI_INTEGRATION.md`.
+
+Results: pytest 114 passed, 2 skipped (opt-in live tests). Browser: workflows 26/26, written answers 5/5, WebRTC
 6/6, accessibility 0 violations on 42 pages. Deterministic benchmark: 1,430 cases, 0 critical violations.
 
 Not achieved: 98% reply accuracy, 100% plan compliance, Future AGI cloud verification (no keys), public

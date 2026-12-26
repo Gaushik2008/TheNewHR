@@ -1,35 +1,44 @@
+# Recorded output of scripts/demo_end_to_end.py (2026-12-26, deterministic engine, synthetic data, wall time 8.3 s)
+# A labelled recording for use when no live run is possible. It is the script's real output, not a mock-up.
 Server: ok v0.2.0 · email=simulated_outbox · Future AGI local SDK=True
 Supervisor plan: Software Developer · 2 openings · deadline 2027-01-10 · stages ['aptitude', 'group_discussion', 'technical', 'coding']
-Campaign created and activated: camp_54c5bd1f554a484bb809
+Campaign created and activated: camp_<id>
 Applications submitted: 20 (synthetic, example.test)
 Evidence review: 20 application(s) processed
   coverage totals across applications: {'ambiguous': 0, 'covered': 60, 'evidence_found': 60, 'no_evidence': 40, 'partial': 0, 'ratio': 0, 'requires_clarification': 0}
-  SkillVerify public statuses: {'unavailable': 5, 'not_provided': 15}
+  SkillVerify public statuses: {'not_found': 5, 'not_provided': 15}
 HR shortlist decisions: 6 shortlisted, 14 not shortlisted
 Aptitude paper published: corrections=1 fault_fixture=True
   detected: Future AGI equals evaluation failed: answer key differs from independently recalculated answer.
   key change: 0 -> 1
-Technical paper published: exam=exam_75a8cdfa0cd44c80a70c
+Written-answer question added by HR with a rubric: 4.0 marks
+Technical paper published: exam=exam_68636c0fcb6b40c7a555
 Accommodation applied for Maya Iyer: +15 minutes
 Group discussion groups: 2 · invitations from GD: 6
 Assessment invitations: sent=6 skipped=0
   Maya Iyer · aptitude: 10.0/10.0
-  Maya Iyer · technical: 12.0/12.0
-  Asha Rao · aptitude: 10.0/10.0
-  Asha Rao · technical: 12.0/12.0
-  Eli Park · aptitude: 0.0/10.0
-  Eli Park · technical: 0.0/12.0
+  Maya Iyer · technical: awaiting review of the written answer/16.0
+  Ivan Petrov · aptitude: 10.0/10.0
+  Ivan Petrov · technical: awaiting review of the written answer/16.0
   Quinn Reed · aptitude: 0.0/10.0
-  Quinn Reed · technical: 0.0/12.0
-Group discussion Group 1 ended: 3 contribution(s) · without contribution: ['Ivan Petrov']
-Group discussion Group 2 ended: 1 contribution(s) · without contribution: ['Hana Sato']
+  Quinn Reed · technical: awaiting review of the written answer/16.0
+  Hana Sato · aptitude: 0.0/10.0
+  Hana Sato · technical: awaiting review of the written answer/16.0
+Group discussion Group 1 ended: 3 contribution(s) · without contribution: ['Eli Park']
+Group discussion Group 2 ended: 1 contribution(s) · without contribution: ['Asha Rao']
 GD messages posted by candidates: 4; sessions: 2
+  Written answer Maya Iyer: suggested 4.0/4.0 flags=[] quoted=2 -> confirmed, result 16.0/16.0
+  Written answer Ivan Petrov: suggested 4.0/4.0 flags=[] quoted=2 -> confirmed, result 16.0/16.0
+  Written answer Quinn Reed: suggested 0.0/4.0 flags=['empty_or_too_short'] quoted=0 -> confirmed, result 0.0/16.0
+  Written answer Hana Sato: suggested 0.0/4.0 flags=['empty_or_too_short'] quoted=0 -> confirmed, result 0.0/16.0
+Written answers confirmed by HR: 4
 Assessment reports compiled: 6
-  Asha Rao: objective_total=1.0 · aptitude=available, technical=available, coding=available, discussion=human_review_required · missing=[]
-  Eli Park: objective_total=0.0 · aptitude=available, technical=available, coding=missing, discussion=human_review_required · missing=['coding']
-  Hana Sato: objective_total=None · aptitude=missing, technical=missing, coding=missing, discussion=human_review_required · missing=['aptitude', 'technical', 'coding']
+  Asha Rao: objective_total=None · aptitude=missing, technical=missing, coding=missing, discussion=human_review_required · missing=['aptitude', 'technical', 'coding']
+  Eli Park: objective_total=None · aptitude=missing, technical=missing, coding=missing, discussion=human_review_required · missing=['aptitude', 'technical', 'coding']
+  Hana Sato: objective_total=0.0 · aptitude=available, technical=available, coding=missing, discussion=human_review_required · missing=['coding']
 Finalized: sent=6 skipped=0 openings={'openings': 2, 'confirmed_selections': 2, 'pending_offers': 2, 'accepted_offers': 0, 'declined_offers': 0, 'remaining_vacancies': 0, 'not_selected': 4}
-Reply from candidate 1: category=offer_acceptance ambiguous=False label=Offer acceptance
+Reply from candidate 1: category=offer_acceptance ambiguous=True label=Offer acceptance
+Offer response: suggested=accepted accepted offers before HR confirmed=0, after=1 (recorded by HR: accepted)
 Reply from candidate 2: category=joining_date_query ambiguous=False
 Reply from not-selected candidate: category=clarification_request ambiguous=False
 
@@ -40,7 +49,7 @@ Messages: 41 total · 38 outbound · 3 inbound
 HR notifications: 3
 Agent runs: 20 · agents registered: 15
 Agent tasks: 66 · tool calls: 25
-Evaluations: 98 total · mode local=98 · passed=97 · failed=1
+Evaluations: 97 total · mode local=97 · passed=96 · failed=1
 Run triggers: application_submitted, compile_reports, create_gd_groups, evidence_review, finalize_selection, generate_aptitude_assessment, generate_technical_assessment, invite_assessments
 Campaign completed: state=completed
-HR demo URL: http://127.0.0.1:8080/#/hr/campaigns/camp_54c5bd1f554a484bb809
+HR demo URL: http://127.0.0.1:8099/#/hr/campaigns/camp_<id>

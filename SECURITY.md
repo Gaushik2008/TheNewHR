@@ -46,6 +46,17 @@ Open a private security advisory on the GitHub repository.
 | Written answers addressed to the marker are flagged; keyword matches need two models to count | `rubric.py`, `tests/test_rubric.py` |
 | Frozen datasets: checksums verified in tests; benchmark runs cannot overwrite them | `benchmarks/datasets/SHA256SUMS` |
 
+### Engineering freeze safeguards (2026-12-26)
+
+- Recording an offer response requires HR to state that the candidate's original message was read; the request is
+  refused otherwise, and the statement is in the audit entry (`tests/test_lifecycle.py`).
+- Written-answer marks, including any credit a model supported, count only after a person confirms them; a flagged
+  answer cannot be confirmed without the reviewer entering marks (`tests/test_rubric.py`).
+- In production the Future AGI SDK evaluators are off by default, so LiteLLM is not imported into the process;
+  `THENEWHR_FI_LOCAL_EVALS=1` turns them on (`tests/test_core.py`).
+- If text still contains an e-mail address, phone number, long number or identity number after redaction, it is
+  not sent to a hosted model (`privacy.residual_identifiers`, `tests/test_core.py`).
+
 ## Open vulnerabilities (2026-12-25, Python 3.11)
 
 **litellm 1.80.0 — 24 advisories** (PYSEC-2026-388, -390, -2597 to -2600, -3476 to -3479, -3861, -4066,

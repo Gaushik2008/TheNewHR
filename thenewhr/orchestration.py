@@ -1122,10 +1122,13 @@ def handle_inbound_reply(db: Session, **kwargs) -> dict:
     return out
 
 
-def confirm_offer_response(db: Session, notification: Notification, status: str, principal) -> dict:
+def confirm_offer_response(db: Session, notification: Notification, status: str, principal, message_read: bool = False) -> dict:
     """HR records, after reading the candidate's reply, that a selected candidate accepted or declined the offer."""
     if status not in {"accepted", "declined"}:
         raise ValueError("The offer response must be accepted or declined.")
+    if message_read is not True:
+        # The suggested label is not the record: the person recording it states that they read the message itself.
+        raise ValueError("Read the candidate's original message and confirm that you have before recording the response.")
     app = db.get(Application, notification.application_id) if notification.kind == "reply" else None
     campaign = db.get(Campaign, app.campaign_id) if app else None
     if not app or not campaign:
@@ -1145,7 +1148,8 @@ def confirm_offer_response(db: Session, notification: Notification, status: str,
     app.updated_at = now_iso()
     audit(db, org_id=campaign.org_id, campaign_id=campaign.id, actor_type="user", actor_id=principal.id,
           action="offer_response_confirmed", entity_type="application", entity_id=app.id,
-          detail={"status": status, "notification_id": notification.id})
+          detail={"status": status, "notification_id": notification.id, "original_message_read": True})
+    notification.read = True
     db.flush()
     return {"application_id": app.id, "offer_status": status, "confirmed_by": principal.id}
 

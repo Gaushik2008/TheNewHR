@@ -1329,6 +1329,7 @@ def read_notification(notification_id: str, principal: Principal = Depends(requi
 
 class OfferResponseBody(BaseModel):
     status: str
+    message_read: bool = False
 
 
 @app.post("/api/notifications/{notification_id}/confirm-offer-response")
@@ -1339,7 +1340,7 @@ def confirm_offer_response(notification_id: str, body: OfferResponseBody, princi
     if not n or n.org_id != principal.org_id:
         raise HTTPException(status_code=404, detail="Notification not found.")
     try:
-        out = orch.confirm_offer_response(db, n, body.status, principal)
+        out = orch.confirm_offer_response(db, n, body.status, principal, message_read=body.message_read)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     db.commit()

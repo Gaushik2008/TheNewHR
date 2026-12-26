@@ -347,6 +347,13 @@ def main() -> int:
         "in_reply_to": sel_msg["provider_message_id"], "provider_message_id": f"<demo-accept-{cid[:8]}@example.test>",
     })
     print(f"Reply from candidate 1: category={reply['category']} ambiguous={reply['ambiguous']} label={reply['label']}")
+    # The reading is a suggestion. The offer becomes "accepted" only when HR, having read the message, records it.
+    before = api.request("GET", f"/campaigns/{cid}", token)["openings"]["accepted_offers"]
+    recorded = api.request("POST", f"/notifications/{reply['notification_id']}/confirm-offer-response", token,
+                           json={"status": "accepted", "message_read": True})
+    after = api.request("GET", f"/campaigns/{cid}", token)["openings"]["accepted_offers"]
+    print(f"Offer response: suggested={reply.get('offer_status_suggested')} accepted offers before HR confirmed={before}, "
+          f"after={after} (recorded by HR: {recorded['offer_status']})")
     second_info = refs[selected[1]["reference"]]
     reply2 = api.request("POST", f"/campaigns/{cid}/emails/simulate-inbound", token, json={
         "from_email": second_info["email"], "subject": "Re: Next steps",

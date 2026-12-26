@@ -1167,8 +1167,9 @@ function CommunicationsPage() {
     } catch (err: any) { toast(err.message, 'error'); } finally { setBusy(false); }
   }
 
+  const [readOriginal, setReadOriginal] = useState<Record<string, boolean>>({});
   async function confirmOffer(id: string, status: string) {
-    try { await post(`/notifications/${id}/confirm-offer-response`, { status }); toast(`Offer recorded as ${status}`); await qc.invalidateQueries(); } catch (e: any) { toast(e.message, 'error'); }
+    try { await post(`/notifications/${id}/confirm-offer-response`, { status, message_read: true }); toast(`Offer recorded as ${status}`); await qc.invalidateQueries(); } catch (e: any) { toast(e.message, 'error'); }
   }
   async function markRead(id: string) {
     try { await post(`/notifications/${id}/read`); await qc.invalidateQueries(); } catch (e: any) { toast(e.message, 'error'); }
@@ -1236,9 +1237,12 @@ function CommunicationsPage() {
                   {n.payload?.original_message && <div className="mt-2 rounded bg-white p-2 text-[12.5px] text-neutral-700">“{n.payload.original_message}”</div>}
                   {['offer_acceptance', 'offer_decline', 'ambiguous'].includes(n.payload?.category) && (
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-neutral-600">
-                      <span>Nothing is recorded until you confirm it:</span>
-                      <button className="btn" onClick={() => confirmOffer(n.id, 'accepted')}>Record offer as accepted</button>
-                      <button className="btn" onClick={() => confirmOffer(n.id, 'declined')}>Record offer as declined</button>
+                      <label className="flex items-center gap-1">
+                        <input type="checkbox" checked={!!readOriginal[n.id]} onChange={(e) => setReadOriginal({ ...readOriginal, [n.id]: e.target.checked })} />
+                        I have read the candidate's message above. Nothing is recorded until I confirm it:
+                      </label>
+                      <button className="btn" disabled={!readOriginal[n.id]} onClick={() => confirmOffer(n.id, 'accepted')}>Record offer as accepted</button>
+                      <button className="btn" disabled={!readOriginal[n.id]} onClick={() => confirmOffer(n.id, 'declined')}>Record offer as declined</button>
                     </div>
                   )}
                   {!n.read && <button className="btn mt-2" onClick={() => markRead(n.id)}>Mark as read</button>}

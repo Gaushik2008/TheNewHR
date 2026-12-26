@@ -176,6 +176,13 @@ def contains_sensitive(text: str) -> bool:
     return bool(SENSITIVE_RE.search(text or ""))
 
 
+def residual_identifiers(redacted: str) -> list[str]:
+    """Kinds of direct identifier still present in text that has been through redaction. Any hit means the
+    redaction cannot be trusted for this text, and the caller must not send it to a hosted model."""
+    checks = (("email", EMAIL_RE), ("phone", PHONE_RE), ("number", LONG_DIGITS_RE), ("id", ID_RE))
+    return [kind for kind, pattern in checks if pattern.search(redacted or "")]
+
+
 class Pseudonyms:
     """Stand-ins for names within one model call. The model sees ``[name_1]``; its answer is mapped back here,
     on this machine, so a quoted sentence still matches the original text."""

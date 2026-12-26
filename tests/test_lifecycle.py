@@ -231,10 +231,12 @@ def test_full_recruitment_lifecycle_with_self_correction_and_replies(client, hr)
     assert client.get(f"/api/campaigns/{cid}", headers=H).json()["openings"]["accepted_offers"] == 0
     confirm = f"/api/notifications/{reply_ok.json()['notification_id']}/confirm-offer-response"
     assert client.post(confirm, json={"status": "accepted"}).status_code in {401, 403}  # not without an HR session
-    assert client.post(confirm, json={"status": "maybe"}, headers=H).status_code == 400
+    assert client.post(confirm, json={"status": "maybe", "message_read": True}, headers=H).status_code == 400
+    unread = client.post(confirm, json={"status": "accepted"}, headers=H)  # HR has not stated that the message was read
+    assert unread.status_code == 400 and "original message" in unread.json()["detail"]
     not_selected = f"/api/notifications/{ambiguous.json()['notification_id']}/confirm-offer-response"
-    assert client.post(not_selected, json={"status": "accepted"}, headers=H).status_code == 400  # no authorised selection
-    confirmed = client.post(confirm, json={"status": "accepted"}, headers=H)
+    assert client.post(not_selected, json={"status": "accepted", "message_read": True}, headers=H).status_code == 400  # no authorised selection
+    confirmed = client.post(confirm, json={"status": "accepted", "message_read": True}, headers=H)
     assert confirmed.status_code == 200 and confirmed.json()["offer_status"] == "accepted", confirmed.text
 
     detail = client.get(f"/api/campaigns/{cid}", headers=H).json()
