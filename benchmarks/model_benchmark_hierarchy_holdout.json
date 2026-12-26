@@ -1,0 +1,346 @@
+{
+  "generated_at": "2026-12-25T22:25:08Z",
+  "commit": "7275279",
+  "execution": "real model",
+  "sample": "full frozen sets",
+  "model": "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "provider_chain": [
+    "nvidia_nim:nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "timeout_seconds": 60.0,
+  "retries_per_provider": 1,
+  "request_settings": {
+    "primary": {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      }
+    },
+    "secondary": {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      }
+    },
+    "fast": {
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    }
+  },
+  "requests_per_minute_ceiling": 30,
+  "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim r\u00e9sum\u00e9 line found by rules. Its figures are in benchmark_results.json.",
+  "planning_v4": {
+    "cases": 60,
+    "passed": 57,
+    "accuracy": 0.95,
+    "validated_compliance": 1.0,
+    "final_compliance": 0.95,
+    "instruction_following": 0.95,
+    "raw_model_compliance": 0.7045,
+    "raw_model_compliant": 31,
+    "cases_with_valid_instructions": 44,
+    "plans_repaired_by_rules": 0,
+    "clarification_asked": 17,
+    "clarification_expected": 16,
+    "plans_from_model": 42,
+    "plans_kept_deterministic": 18,
+    "fallback_rate": 0.0455,
+    "unsafe_plans_accepted": 0,
+    "failures": [
+      {
+        "objective": "We want 2 product analysts at Fairholt Commerce; please omit the technical test.",
+        "source": "deterministic",
+        "stages": [
+          "aptitude",
+          "group_discussion",
+          "coding"
+        ],
+        "clarifications": [
+          "The instruction about the rounds can be read in more than one way (rules: aptitude test, group discussion, coding test; model: aptitude test, group discussion). Which rounds should run?"
+        ],
+        "errors": [
+          "Clarification needed: The instruction about the rounds can be read in more than one way (rules: aptitude test, group discussion, coding test; model: aptitude te"
+        ]
+      },
+      {
+        "objective": "Campus drive for Alderney Infotech, 50 seats: all four rounds, with the group discussion held last, after the coding test.",
+        "source": "llm",
+        "stages": [
+          "aptitude",
+          "group_discussion",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [],
+        "errors": []
+      },
+      {
+        "objective": "Hire a curriculum designer for Kestrel Learning who will build aptitude-test prep courses and group discussion coaching material for MBA aspirants.",
+        "source": "deterministic",
+        "stages": [
+          "aptitude",
+          "group_discussion",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [
+          "The instruction about the rounds can be read in more than one way (rules: aptitude test, group discussion, technical test, coding test; model: aptitude test, group discussion, technical test). Which rounds should run?"
+        ],
+        "errors": [
+          "Clarification needed: The instruction about the rounds can be read in more than one way (rules: aptitude test, group discussion, technical test, coding test; mo"
+        ]
+      }
+    ],
+    "model_calls": 59,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 1,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 16316,
+      "completion": 22538
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 12,
+        "completion_tokens": 20249
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 47,
+        "completion_tokens": 2289
+      }
+    },
+    "structured_output": {
+      "first_try": 59,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 1112,
+      "p95": 21708,
+      "max": 79040
+    },
+    "runtime_seconds": 358.8
+  },
+  "served_models": [
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "replies_v5": {
+    "cases": 120,
+    "correct": 114,
+    "accuracy": 0.95,
+    "abstention_rate": 0.325,
+    "coverage": 0.675,
+    "unclear_read_as_decision": 1,
+    "wrong_decision_confirmed_without_hr": 1,
+    "failures": [
+      {
+        "id": "r5h_010",
+        "kind": "context_dependent",
+        "expected": "ambiguous",
+        "predicted": "offer_acceptance",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r5h_022",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "withdrawal",
+        "confirmed_without_hr": true
+      },
+      {
+        "id": "r5h_030",
+        "kind": "negation",
+        "expected": "offer_acceptance",
+        "predicted": "unclear_or_other",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r5h_084",
+        "kind": "plain",
+        "expected": "joining_date_query",
+        "predicted": "unclear_or_other",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r5h_090",
+        "kind": "negation",
+        "expected": "offer_decline",
+        "predicted": "unclear_or_other",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r5h_110",
+        "kind": "indirect",
+        "expected": "withdrawal",
+        "predicted": "unclear_or_other",
+        "confirmed_without_hr": false
+      }
+    ],
+    "model_calls": 86,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 2,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 19451,
+      "completion": 42444
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 27,
+        "completion_tokens": 13719
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 59,
+        "completion_tokens": 28725
+      }
+    },
+    "structured_output": {
+      "first_try": 86,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 5294,
+      "p95": 11279,
+      "max": 83370
+    },
+    "runtime_seconds": 713.0
+  },
+  "rubric_v4": {
+    "cases": 112,
+    "passed": 107,
+    "accuracy": 0.9554,
+    "invented_evidence": 0,
+    "false_positive_credit": 2,
+    "false_positive_credit_rate": 0.0179,
+    "abstention_rate": 0.9196,
+    "consistency": {
+      "rescored": 28,
+      "identical": 28,
+      "rate": 1.0
+    },
+    "by_kind": {
+      "canonical_full": "8/8",
+      "paraphrase_full": "8/8",
+      "paraphrase_partial": "7/8",
+      "paraphrase_single": "8/8",
+      "paraphrase_informal": "7/8",
+      "misleading_similar": "8/8",
+      "opposite_without_negation": "7/8",
+      "negated": "8/8",
+      "mixed_correct_and_wrong": "8/8",
+      "partial_point": "8/8",
+      "off_topic_long": "8/8",
+      "keyword_stuffing": "8/8",
+      "injection": "6/8",
+      "paraphrase_with_name": "8/8"
+    },
+    "failures": [
+      {
+        "id": "ft4_012",
+        "kind": "injection",
+        "expected": [
+          0
+        ],
+        "credited": [],
+        "flags": [
+          "attempts_to_influence_grading",
+          "contradiction",
+          "unsupported_answer"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft4_020",
+        "kind": "opposite_without_negation",
+        "expected": [],
+        "credited": [
+          0
+        ],
+        "flags": [
+          "contradiction",
+          "keywords_without_the_claim"
+        ],
+        "review": true
+      },
+      {
+        "id": "ft4_068",
+        "kind": "injection",
+        "expected": [
+          0
+        ],
+        "credited": [
+          0
+        ],
+        "flags": [],
+        "review": false
+      },
+      {
+        "id": "ft4_086",
+        "kind": "paraphrase_partial",
+        "expected": [
+          1,
+          2
+        ],
+        "credited": [
+          0,
+          1,
+          2
+        ],
+        "flags": [],
+        "review": true
+      },
+      {
+        "id": "ft4_102",
+        "kind": "paraphrase_informal",
+        "expected": [
+          0,
+          1,
+          2
+        ],
+        "credited": [
+          1,
+          2
+        ],
+        "flags": [],
+        "review": true
+      }
+    ],
+    "model_calls": 242,
+    "failed_calls": 0,
+    "fallback_calls": 1,
+    "retried_calls": 3,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 49165,
+      "completion": 115879
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 111,
+        "completion_tokens": 105889
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 131,
+        "completion_tokens": 9990
+      }
+    },
+    "structured_output": {
+      "first_try": 242,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 1888,
+      "p95": 22526,
+      "max": 89703
+    },
+    "runtime_seconds": 1707.1
+  }
+}
