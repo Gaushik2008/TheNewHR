@@ -226,6 +226,17 @@ def test_full_recruitment_lifecycle_with_self_correction_and_replies(client, hr)
     assert ambiguous.json()["ambiguous"] is True, ambiguous.json()
     assert ambiguous.json()["category"] == "ambiguous"
 
+    # Reading a reply records nothing: the offer stays unanswered until HR confirms it after reading the message.
+    assert reply_ok.json()["offer_status_suggested"] == "accepted"
+    assert client.get(f"/api/campaigns/{cid}", headers=H).json()["openings"]["accepted_offers"] == 0
+    confirm = f"/api/notifications/{reply_ok.json()['notification_id']}/confirm-offer-response"
+    assert client.post(confirm, json={"status": "accepted"}).status_code in {401, 403}  # not without an HR session
+    assert client.post(confirm, json={"status": "maybe"}, headers=H).status_code == 400
+    not_selected = f"/api/notifications/{ambiguous.json()['notification_id']}/confirm-offer-response"
+    assert client.post(not_selected, json={"status": "accepted"}, headers=H).status_code == 400  # no authorised selection
+    confirmed = client.post(confirm, json={"status": "accepted"}, headers=H)
+    assert confirmed.status_code == 200 and confirmed.json()["offer_status"] == "accepted", confirmed.text
+
     detail = client.get(f"/api/campaigns/{cid}", headers=H).json()
     assert detail["openings"]["accepted_offers"] == 1
     assert detail["openings"]["confirmed_selections"] == 1

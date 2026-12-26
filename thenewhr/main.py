@@ -1327,6 +1327,25 @@ def read_notification(notification_id: str, principal: Principal = Depends(requi
     return {"id": n.id, "read": True}
 
 
+class OfferResponseBody(BaseModel):
+    status: str
+
+
+@app.post("/api/notifications/{notification_id}/confirm-offer-response")
+def confirm_offer_response(notification_id: str, body: OfferResponseBody, principal: Principal = Depends(require_hr),
+                           db: Session = Depends(get_db)):
+    """The only way an offer becomes accepted or declined: HR confirms it after reading the reply."""
+    n = db.get(Notification, notification_id)
+    if not n or n.org_id != principal.org_id:
+        raise HTTPException(status_code=404, detail="Notification not found.")
+    try:
+        out = orch.confirm_offer_response(db, n, body.status, principal)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    db.commit()
+    return out
+
+
 # ---------------------------------------------------------------------------
 # HR: agent operations
 # ---------------------------------------------------------------------------

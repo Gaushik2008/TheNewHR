@@ -1167,6 +1167,9 @@ function CommunicationsPage() {
     } catch (err: any) { toast(err.message, 'error'); } finally { setBusy(false); }
   }
 
+  async function confirmOffer(id: string, status: string) {
+    try { await post(`/notifications/${id}/confirm-offer-response`, { status }); toast(`Offer recorded as ${status}`); await qc.invalidateQueries(); } catch (e: any) { toast(e.message, 'error'); }
+  }
   async function markRead(id: string) {
     try { await post(`/notifications/${id}/read`); await qc.invalidateQueries(); } catch (e: any) { toast(e.message, 'error'); }
   }
@@ -1227,10 +1230,17 @@ function CommunicationsPage() {
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-neutral-600">
                     <span>Category: {n.payload?.category_label}</span>
                     <span>Confidence: {n.payload?.confidence}</span>
-                    <span>Ambiguous: {n.payload?.ambiguous ? 'yes — clarify with candidate' : 'no'}</span>
+                    <span>Needs your reading: {n.payload?.ambiguous ? 'yes — not confirmed' : 'no'}</span>
                   </div>
                   <div className="mt-1 text-[12px] text-neutral-600">Required follow-up: {n.payload?.follow_up}</div>
                   {n.payload?.original_message && <div className="mt-2 rounded bg-white p-2 text-[12.5px] text-neutral-700">“{n.payload.original_message}”</div>}
+                  {['offer_acceptance', 'offer_decline', 'ambiguous'].includes(n.payload?.category) && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-neutral-600">
+                      <span>Nothing is recorded until you confirm it:</span>
+                      <button className="btn" onClick={() => confirmOffer(n.id, 'accepted')}>Record offer as accepted</button>
+                      <button className="btn" onClick={() => confirmOffer(n.id, 'declined')}>Record offer as declined</button>
+                    </div>
+                  )}
                   {!n.read && <button className="btn mt-2" onClick={() => markRead(n.id)}>Mark as read</button>}
                 </div>
               ))}

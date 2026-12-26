@@ -1113,29 +1113,41 @@ def advance_campaign(db: Session, campaign: Campaign, principal, max_steps: int 
 
 
 def handle_inbound_reply(db: Session, **kwargs) -> dict:
-    """Response Monitoring: associate, classify, notify once, update offer status."""
+    """Response Monitoring: associate, classify, notify once. The reading of a reply never changes the offer status:
+    however sure the rules and models are, that is recorded only when HR confirms it (``confirm_offer_response``)."""
 
     out = comms.process_inbound_reply(db, **kwargs)
-    if out.get("duplicate"):
-        return out
-    app = db.get(Application, out["application_id"])
-    campaign = db.get(Campaign, app.campaign_id) if app else None
-    if out["category"] in {"offer_acceptance", "offer_decline"} and app and campaign:
-        decision = db.scalar(
-            select(AuthorizedDecision).where(
-                AuthorizedDecision.application_id == app.id, AuthorizedDecision.stage == "final"
-            ).order_by(AuthorizedDecision.created_at.desc())
-        )
-        if decision and decision.decision == "selected":
-            meta = loads(decision.meta, {}) or {}
-            meta["offer_status"] = "accepted" if out["category"] == "offer_acceptance" else "declined"
-            meta["offer_status_at"] = now_iso()
-            decision.meta = dumps(meta)
-            app.status = "offer_accepted" if out["category"] == "offer_acceptance" else "offer_declined"
-            app.updated_at = now_iso()
-            out["offer_status"] = meta["offer_status"]
-        # Update campaign openings summary only through decision state; no automatic next action.
+    if not out.get("duplicate") and out["category"] in {"offer_acceptance", "offer_decline"}:
+        out["offer_status_suggested"] = "accepted" if out["category"] == "offer_acceptance" else "declined"
     return out
+
+
+def confirm_offer_response(db: Session, notification: Notification, status: str, principal) -> dict:
+    """HR records, after reading the candidate's reply, that a selected candidate accepted or declined the offer."""
+    if status not in {"accepted", "declined"}:
+        raise ValueError("The offer response must be accepted or declined.")
+    app = db.get(Application, notification.application_id) if notification.kind == "reply" else None
+    campaign = db.get(Campaign, app.campaign_id) if app else None
+    if not app or not campaign:
+        raise ValueError("This notification is not a candidate reply.")
+    _require_hr(campaign, principal)
+    decision = db.scalar(
+        select(AuthorizedDecision).where(
+            AuthorizedDecision.application_id == app.id, AuthorizedDecision.stage == "final"
+        ).order_by(AuthorizedDecision.created_at.desc())
+    )
+    if not decision or decision.decision != "selected":
+        raise ValueError("Only a candidate with an authorised selection has an offer to answer.")
+    meta = loads(decision.meta, {}) or {}
+    meta.update(offer_status=status, offer_status_at=now_iso(), offer_status_confirmed_by=principal.id)
+    decision.meta = dumps(meta)
+    app.status = "offer_accepted" if status == "accepted" else "offer_declined"
+    app.updated_at = now_iso()
+    audit(db, org_id=campaign.org_id, campaign_id=campaign.id, actor_type="user", actor_id=principal.id,
+          action="offer_response_confirmed", entity_type="application", entity_id=app.id,
+          detail={"status": status, "notification_id": notification.id})
+    db.flush()
+    return {"application_id": app.id, "offer_status": status, "confirmed_by": principal.id}
 
 
 def complete_campaign(db: Session, campaign: Campaign, principal) -> dict:
