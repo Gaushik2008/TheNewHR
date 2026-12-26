@@ -238,6 +238,11 @@ def test_full_recruitment_lifecycle_with_self_correction_and_replies(client, hr)
     assert client.post(not_selected, json={"status": "accepted", "message_read": True}, headers=H).status_code == 400  # no authorised selection
     confirmed = client.post(confirm, json={"status": "accepted", "message_read": True}, headers=H)
     assert confirmed.status_code == 200 and confirmed.json()["offer_status"] == "accepted", confirmed.text
+    # Human approval checkpoints are trace events: that a person decided, with no candidate, decision or message in them.
+    from thenewhr import observability
+    gates = observability.recent(500, "human_gate")
+    assert {"offer_response", "final_decision", "evidence_decision"} <= {e["name"] for e in gates}
+    assert all(set(e["attributes"]) <= {"agent", "task_type", "status", "campaign_id"} for e in gates)
 
     detail = client.get(f"/api/campaigns/{cid}", headers=H).json()
     assert detail["openings"]["accepted_offers"] == 1

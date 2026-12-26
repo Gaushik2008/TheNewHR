@@ -97,3 +97,74 @@ A person has to look at the dashboard: the script can only confirm that spans we
 screenshots only after the spans are visible, save them under `docs/screenshots/future_agi/`, and then tick the
 item in `docs/HACKATHON_SUBMISSION.md`. If a step fails, the script prints `NOT VERIFIED` with the reason; the
 first run with real keys may need fixes, since this path has never been exercised.
+
+
+## Cloud verification results (2026-12-26, real keys, synthetic data)
+
+**Verified from this repository**
+
+| Check | Result |
+| --- | --- |
+| Authenticated connectivity | `POST https://api.futureagi.com/tracer/v1/traces` answered **HTTP 200** with the configured keys and **HTTP 401 Unauthorized** with a deliberately wrong key |
+| `scripts/verify_future_agi_cloud.py` | 7 of 7 spans accepted (agent, tool, llm, retry, self-correction, human gate, evaluation), guard blocked the test input, exit 0. Last run id: `verify-1798268117` |
+| Synthetic demo, hosted models (`THENEWHR_LLM_PROVIDER=nvidia_nim`) | 230 events, 230 exported, 10 export batches, all HTTP 200, 0 failed. Campaign `camp_44a43d388e3f400dbbdc` |
+| Synthetic demo, rules only, SDK evaluators on | 223 events exported, all batches HTTP 200 |
+| Synthetic demo, rules only, SDK evaluators off (`THENEWHR_FI_LOCAL_EVALS=0`, the production default) | 223 events exported, all batches HTTP 200; no LiteLLM module loaded |
+
+Events in the hosted-model demo run, by kind: agent 74, tool 25, evaluation 95 (94 passed, **1 failed: the injected
+wrong answer key, which is the hallucination-detection example**), llm 8, self-correction 1 (the corrected paper),
+human gate 27 (shortlist, final decision and offer response recorded by HR), guardrail 0, retry 0. That demo run
+contains no blocked input and no retry; the verify script sends one guard block and one retry so that both kinds
+are present in the project.
+
+**Not verified from here: that the spans are visible in the dashboard.** The collector accepted them; only a
+signed-in person can see the dashboard. Until someone has looked, `cloud_verified` stays false
+(set `THENEWHR_FI_CLOUD_VERIFIED=1` afterwards if you want the status endpoint to say so).
+
+**What is and is not uploaded.** Each event is one span named `thenewhr.<kind>.<name>` with attributes from a
+fixed allow-list: agent, tool, task type, attempt, status, campaign id, run id, workflow id, evaluator, mode, passed,
+score, subject type, blocked-by, provider, model, purpose, latency, token counts, cost, fallback flag, error type.
+Checked by capturing the spans in memory with marked test text and by listing the demo's events: no résumé text,
+message body, candidate name, e-mail address, decision or key was attached, and 0 attributes had to be dropped.
+Human-gate events say that a person decided at a stage, never who or what. Both tracing paths now use the same
+allow-list (one of them previously accepted any short scalar). All data in these runs is synthetic.
+
+**Production evaluator configuration.** With `THENEWHR_ENV=production` the SDK's `fi.evals.evaluate` is off by
+default, so LiteLLM is not loaded. Tracing does not depend on it: the same number of events is exported, evaluation
+events are still sent (the evaluator name is then `deterministic.equals` or `deterministic.contains` in place of
+`future_agi.local.*`), and Guard keeps running because its scanners do not need LiteLLM. To show Future AGI's own
+evaluator names in a demo, start with `THENEWHR_FI_LOCAL_EVALS=1`.
+
+**Defects found and fixed during verification**
+
+- The verify script reported success with a wrong key: the exporter logs a refused batch instead of raising. It
+  now fails with "the collector refused the spans" (exit 6).
+- Human approval steps were not trace events. They are now (`human_gate`), with no candidate data.
+- The answer-key correction in the paper pipeline and injection lines blocked by the rule (before the SDK scanner)
+  produced no trace event. They do now.
+- The older span helper used a looser attribute filter than the event path. It uses the same allow-list now.
+
+**Known limit.** Every event is its own single-span trace; spans are not nested into one trace per run. Group
+them in the dashboard by the attribute `thenewhr.run_id` or `thenewhr.campaign_id`.
+
+### Screenshots to capture (signed in to Future AGI, project `TheNewHR`, type Observe)
+
+Open the Future AGI web app, choose the project **TheNewHR** under Observe / Tracing, set the time range to today,
+and save the images under `docs/screenshots/future_agi/`:
+
+1. `01-project-traces.png`: the trace list of the project, showing the span names `thenewhr.agent.*`,
+   `thenewhr.tool.*`, `thenewhr.evaluation.*`.
+2. `02-run.png`: the list filtered by attribute `thenewhr.campaign_id = camp_44a43d388e3f400dbbdc`: one recruitment run with
+   several agents (multi-agent visibility).
+3. `03-failed-evaluation.png`: one `thenewhr.evaluation.*` span with `thenewhr.passed = false` (the wrong
+   answer key that was caught).
+4. `04-self-correction.png`: the `thenewhr.self_correction.question_paper` span.
+5. `05-human-gate.png`: a `thenewhr.human_gate.final_decision` span and a `thenewhr.human_gate.offer_response`
+   span, open, showing that the attributes hold no candidate data.
+6. `06-guard.png`: the `thenewhr.guardrail.blocked` span from the verify run (`thenewhr.blocked_by = jailbreak`).
+7. `07-llm.png`: a `thenewhr.llm.*` span with model, latency and token counts.
+8. `08-app-observability.png`: the application's own Observability screen showing "Cloud export is on" and the
+   counts by kind.
+
+If the project or the spans are not there, say so: the collector's HTTP 200 is then the only evidence, and the
+bonus claim must not be made.

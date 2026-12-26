@@ -75,6 +75,9 @@ def sanitize_resume(
             result.blocked_lines.append(idx)
             result.injection_detected = True
             key = "injection" if guard is None else "future_agi_guard"
+            if guard is None:  # blocked by the rule before the SDK scanner ran: still a guard event in the trace
+                from . import observability
+                observability.emit("guardrail", "blocked", {"blocked_by": "injection_rule", "status": "blocked"})
             result.redactions[key] = result.redactions.get(key, 0) + 1
             out_lines.append("")
             continue

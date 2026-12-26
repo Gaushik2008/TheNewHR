@@ -66,12 +66,7 @@ def observe_span(name: str, attributes: dict[str, Any] | None = None):
     )
     with span as active:  # pragma: no cover - needs cloud credentials
         if attributes and active is not None:
-            safe = {
-                k: v
-                for k, v in attributes.items()
-                if isinstance(v, (int, float, bool, str)) and len(str(v)) <= 120
-            }
-            active.set_attributes(safe)
+            active.set_attributes(observability.redact(attributes))  # the same allow-list as every other event
         yield active
 
 

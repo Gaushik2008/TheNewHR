@@ -8,17 +8,33 @@ local evaluators and guard scanners, flushes the exporter, and prints what to lo
 Future AGI dashboard. It cannot confirm that the dashboard shows the traces: a person has to
 look and take the screenshots. Without keys it stops and exports nothing.
 
-This script has not been run with real keys from this repository.
+First run with real keys on 2026-12-26: the collector answered HTTP 200 to the export.
 """
 from __future__ import annotations
 
+import logging
 import sys
 import time
 
 from thenewhr import evaluation, observability
 
 
+class _Rejections(logging.Handler):
+    """The exporter does not raise when the collector refuses a batch (a wrong key gives HTTP 401): it logs. Catch that."""
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.WARNING)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        text = record.getMessage()
+        if "export" in text.lower():
+            self.messages.append(text[:160])
+
+
 def main() -> int:
+    rejected = _Rejections()
+    logging.getLogger().addHandler(rejected)
     status = observability.config_status()
     print("Configuration:", {k: v for k, v in status.items() if k != "detail"})
     if status["export"] != "cloud":
@@ -37,6 +53,7 @@ def main() -> int:
                                                       "completion_tokens": 0, "status": "ok"}),
         observability.emit("retry", "generate_topics", {"tool": "generate_topics", "attempt": 2, "status": "retried"}),
         observability.emit("self_correction", "generate_topics", {"tool": "generate_topics", "attempt": 2, "status": "corrected"}),
+        observability.emit("human_gate", "final_decision", {"agent": "human", "task_type": "final_decision", "status": "recorded_by_hr"}),
     ]
     equals = evaluation.evaluate_equals("Built a Python API.", "Built a Python API.")
     sent.append(observability.emit("evaluation", equals["evaluator"], {"evaluator": equals["evaluator"], "mode": equals["mode"],
@@ -49,8 +66,12 @@ def main() -> int:
     except Exception as exc:  # an export failure must be visible
         print(f"NOT VERIFIED: flushing spans failed: {type(exc).__name__}: {exc}")
         return 4
+    if rejected.messages:
+        print("NOT VERIFIED: the collector refused the spans: " + "; ".join(sorted(set(rejected.messages))))
+        print("Check FI_API_KEY and FI_SECRET_KEY.")
+        return 6
     exported = sum(1 for event in sent if event["exported"])
-    print(f"Spans handed to the exporter: {exported} of {len(sent)} (run id {run}); guard blocked the test input: {not guard['passed']}")
+    print(f"Spans accepted by the collector: {exported} of {len(sent)} (run id {run}); guard blocked the test input: {not guard['passed']}")
     print(f"Open the Future AGI dashboard, project '{status['project_name']}', and look for spans named "
           f"thenewhr.agent.supervisor.plan with thenewhr.run_id = {run}.")
     print("Then run the product demo (scripts/demo_end_to_end.py) and screenshot one full run and the eval scores.")

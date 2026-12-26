@@ -5,8 +5,8 @@ observability screen and the tests can show exactly what would be exported. With
 ``FI_API_KEY`` and ``FI_SECRET_KEY`` set, the same events are also sent as spans through the
 official ``fi_instrumentation`` SDK. Without keys nothing leaves the process.
 
-Cloud export has not been run from this repository; ``scripts/verify_future_agi_cloud.py``
-is the check to run once keys exist.
+Cloud export was first run on 2026-12-26: the collector accepted the spans (HTTP 200). Whether they are
+visible in the dashboard is for a person to confirm; ``scripts/verify_future_agi_cloud.py`` is the check.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from collections import deque
 from functools import lru_cache
 from typing import Any
 
-KINDS = ("agent", "tool", "evaluation", "guardrail", "llm", "retry", "self_correction")
+KINDS = ("agent", "tool", "evaluation", "guardrail", "llm", "retry", "self_correction", "human_gate")
 # Only these attribute names may leave the process. No resume text, email body, name or address.
 ALLOWED = {
     "agent", "tool", "task_type", "attempt", "attempts", "status", "campaign_id", "run_id", "workflow_id",
@@ -63,7 +63,8 @@ def config_status(env: dict | None = None) -> dict:
         "detail": ("Events are exported to Future AGI Observe." if enabled else
                    "Offline: events stay in this process. Nothing is sent to Future AGI."),
         "problems": problems,
-        "cloud_verified": False,  # never verified from this repository; see scripts/verify_future_agi_cloud.py
+        # True only when someone has checked the dashboard and set it; the application cannot see the dashboard.
+        "cloud_verified": str(env.get("THENEWHR_FI_CLOUD_VERIFIED", "")).lower() in {"1", "true", "yes"},
     }
 
 

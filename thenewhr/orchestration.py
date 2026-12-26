@@ -483,6 +483,9 @@ def record_review_decision(
     audit(db, org_id=application.org_id, campaign_id=campaign.id, actor_type="user", actor_id=principal.id,
           action=f"{stage}_decision_recorded", entity_type="application", entity_id=application.id,
           detail={"decision": decision, "note": common_note[:200]})
+    # A human approval checkpoint in the trace: that a person decided at this stage, never who or what was decided.
+    observability.emit("human_gate", f"{stage}_decision", {"agent": "human", "task_type": f"{stage}_decision",
+                                                         "status": "recorded_by_hr", "campaign_id": campaign.id})
     db.flush()
     return {"application_id": application.id, "status": application.status, "stage": stage, "decision": decision}
 
@@ -604,6 +607,8 @@ def _assessment_graph(db: Session, campaign: Campaign, run: AgentRun, blueprint_
             }
             log.append(entry)
             new_entries.append(entry)
+        observability.emit("self_correction", "question_paper", {"tool": "revise_questions", "attempt": state.get("corrections", 0) + 1,
+                                                               "status": "corrected", "campaign_id": run.campaign_id, "run_id": run.id})
         checkpoint(db, run, "revise_questions", {"attempt": state.get("corrections", 0) + 1, "entries": new_entries})
         node_log.append({"node": "revise_questions", "attempt": state.get("corrections", 0) + 1, "entries": new_entries})
         return {**state, "specs": specs, "corrections": state.get("corrections", 0) + 1, "correction_log": log,
@@ -1149,6 +1154,8 @@ def confirm_offer_response(db: Session, notification: Notification, status: str,
     audit(db, org_id=campaign.org_id, campaign_id=campaign.id, actor_type="user", actor_id=principal.id,
           action="offer_response_confirmed", entity_type="application", entity_id=app.id,
           detail={"status": status, "notification_id": notification.id, "original_message_read": True})
+    observability.emit("human_gate", "offer_response", {"agent": "human", "task_type": "offer_response",
+                                                      "status": "recorded_by_hr", "campaign_id": campaign.id})
     notification.read = True
     db.flush()
     return {"application_id": app.id, "offer_status": status, "confirmed_by": principal.id}

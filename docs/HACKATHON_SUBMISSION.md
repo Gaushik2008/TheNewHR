@@ -219,14 +219,29 @@ See `docs/JUDGE_QA.md`.
 - All evaluation data is synthetic and written by a model, not by recruiters or candidates. Non-English test
   messages were not checked by native speakers. No recruiter has used the product.
 - Name and sensitive-text detection are patterns and word lists; they miss forms they have not seen.
-- Future AGI cloud tracing has never been run (no keys). Nothing is deployed publicly. The Docker stack is
+- Future AGI cloud tracing: the collector accepts our spans (HTTP 200, verified 2026-12-26); dashboard screenshots are
+  still to be taken by a signed-in person. Nothing is deployed publicly. The Docker stack is
   verified in CI only. Real e-mail and calendar providers are untested.
 - This is not production-ready hiring automation and is not presented as one.
 
 ## Roadmap
 
-1. Verify Future AGI Observe with real keys and add trace-driven regression alerts.
+1. Nest the Future AGI spans into one trace per run and add trace-driven regression alerts.
 2. A pilot with recruiters on real, consented data; measure time saved and disagreement with the suggestions.
 3. Replace word lists (names, sensitive text, messages to the marker) with a locally run classifier.
 4. Run the Future AGI evaluators in their own container so LiteLLM never shares a process with the application.
 5. Real e-mail and calendar providers; several application replicas; a public demo instance.
+
+## Future AGI cloud tracing: verified 2026-12-26
+
+With real keys and synthetic data, the Future AGI collector accepted every export batch (HTTP 200; a wrong key
+gets 401). One demo run with the hosted models exported 230 events: 74 agent steps, 25 tool calls, 95 evaluations
+(one failed: the injected wrong answer key), 8 model calls, 1 self-correction and 27 human approval checkpoints.
+Only allow-listed metadata is sent; no candidate text, name, address or decision. Details, the list of
+screenshots to capture and the defects the verification found: `docs/FUTURE_AGI_INTEGRATION.md`.
+
+- [x] Authenticated export accepted by Future AGI
+- [ ] **Dashboard screenshots** (a signed-in person; eight images listed in `docs/FUTURE_AGI_INTEGRATION.md`)
+
+"One thing fixed because a trace showed it was wrong": the first verification run showed that a rejected key still
+reported success, and the demo's trace had no human-approval or self-correction events. All three are fixed.
