@@ -162,3 +162,51 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+
+  hosted-demo:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: thenewhr
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: thenewhr
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U thenewhr" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build public demo image from frontend source
+        run: docker build -f deploy/Dockerfile.cloud -t thenewhr-hosted .
+      - name: Start production-configured hosted demo
+        run: |
+          docker run -d --name thenewhr-hosted --network host \
+            -e THENEWHR_DB_URL=postgresql://thenewhr:ci-only@127.0.0.1:5432/thenewhr \
+            -e THENEWHR_JWT_SECRET=ci-only-jwt-secret-not-for-deployment-123456789 \
+            -e THENEWHR_BOOTSTRAP_ADMIN_PASSWORD=private-ci-only-passphrase \
+            -e PORT=10000 thenewhr-hosted
+          for i in $(seq 90); do curl -fsS http://127.0.0.1:10000/api/ready && break; sleep 2; done
+          curl -fsS http://127.0.0.1:10000/api/ready
+      - name: Probe private login and disabled coding
+        run: |
+          docker cp scripts/smoke_deployment.py thenewhr-hosted:/tmp/smoke_deployment.py
+          docker exec -e THENEWHR_DEMO_LOGIN_PASSWORD=private-ci-only-passphrase thenewhr-hosted \
+            python /tmp/smoke_deployment.py http://127.0.0.1:10000 --coding-disabled
+          docker exec thenewhr-hosted python -c "from thenewhr import sandbox; assert sandbox.run_code('python','print(1)').status == 'unavailable'"
+      - name: Synthetic workflow on managed-host profile
+        run: |
+          docker cp scripts/demo_end_to_end.py thenewhr-hosted:/tmp/demo_end_to_end.py
+          docker exec -e THENEWHR_DEMO_LOGIN_PASSWORD=private-ci-only-passphrase thenewhr-hosted \
+            python /tmp/demo_end_to_end.py --base-url http://127.0.0.1:10000 --candidates 8
+      - name: Restart and recheck credentials and persistence
+        run: |
+          before=$(docker exec thenewhr-hosted python -c 'from thenewhr.db import SessionLocal; from thenewhr.models import Application; s=SessionLocal(); print(s.query(Application).count())')
+          docker restart thenewhr-hosted
+          for i in $(seq 90); do curl -fsS http://127.0.0.1:10000/api/ready && break; sleep 2; done
+          docker exec -e THENEWHR_DEMO_LOGIN_PASSWORD=private-ci-only-passphrase thenewhr-hosted \
+            python /tmp/smoke_deployment.py http://127.0.0.1:10000 --coding-disabled
+          after=$(docker exec thenewhr-hosted python -c 'from thenewhr.db import SessionLocal; from thenewhr.models import Application; s=SessionLocal(); print(s.query(Application).count())')
+          test "$before" = "$after" && test "$after" -ge 8
+      - if: always()
+        run: docker logs --tail 60 thenewhr-hosted || true

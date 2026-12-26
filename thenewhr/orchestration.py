@@ -26,6 +26,7 @@ from .agents import (
     SupervisorAgent,
     validate_campaign_config,
 )
+from .config import settings
 from .evaluation import observe_span, record_evaluation
 from .models import (
     AgentRun,
@@ -183,8 +184,8 @@ def _default_config(plan: dict) -> dict:
     return {
         "aptitude": cfg.get("aptitude") or {"duration_minutes": 45, "question_count": 10, "marks_per_question": 1.0, "negative_marking": 0.0},
         "group_discussion": cfg.get("group_discussion") or {"group_size": 4, "duration_minutes": 20},
-        "technical": cfg.get("technical") or {"duration_minutes": 90, "question_count": 8, "coding_count": 2, "marks_per_question": 2.0, "marks_per_coding": 10.0, "negative_marking": 0.0},
-        "weights": cfg.get("weights") or {"aptitude": 0.25, "technical": 0.25, "coding": 0.3, "discussion": 0.2},
+        "technical": cfg.get("technical") or {"duration_minutes": 90, "question_count": 8, "coding_count": 0 if settings.coding_disabled else 2, "marks_per_question": 2.0, "marks_per_coding": 10.0, "negative_marking": 0.0},
+        "weights": cfg.get("weights") or {"aptitude": 0.25, "technical": 0.55 if settings.coding_disabled else 0.25, "coding": 0.0 if settings.coding_disabled else 0.3, "discussion": 0.2},
         "communication": cfg.get("communication") or {"auto_acknowledgement": True, "auto_routine_reminders": True, "consequential_requires_approval": True},
         "recruiter": cfg.get("recruiter") or {"name": "Recruitment Team", "email": "recruiter@thenewhr.local"},
         "accommodations": cfg.get("accommodations", "Reasonable time extensions are applied by the recruiter on request."),
@@ -196,7 +197,7 @@ def create_campaign(db: Session, *, org_id: str, user_id: str, payload: dict) ->
     parsed = parse_campaign_text(source_text)["plan"] if source_text and not payload.get("job_title") else {}
     base_cfg = parsed.get("config", {}) if parsed else {}
     config = _default_config({"config": payload.get("config") or base_cfg})
-    stages = payload.get("stages") or parsed.get("stages") or ["aptitude", "group_discussion", "technical", "coding"]
+    stages = payload.get("stages") or parsed.get("stages") or (["aptitude", "group_discussion", "technical"] if settings.coding_disabled else ["aptitude", "group_discussion", "technical", "coding"])
     candidate_payload = {
         "job_title": payload.get("job_title") or parsed.get("job_title") or "",
         "openings": payload["openings"] if payload.get("openings") is not None else (parsed.get("openings") or 1),

@@ -187,6 +187,8 @@ def _local_status() -> dict:
         "policy": settings.sandbox_policy,
         "fail_closed": settings.sandbox_policy == "strict",
         "detail": (
+            "Code execution is explicitly disabled for this deployment."
+            if runtime == "none" else
             "bubblewrap with a verified empty network namespace"
             if mode == "bwrap" else
             "docker with --network none"
@@ -406,7 +408,7 @@ def _run_local(language: str, code: str, *, stdin: str = "", timeout: float | No
     if custom_input is not None:
         stdin = custom_input
     status = isolation_status()
-    if settings.sandbox_policy == "strict" and not status["available"]:
+    if settings.coding_disabled or (settings.sandbox_policy == "strict" and not status["available"]):
         return ExecutionResult(
             status="unavailable", language=language, isolation="none",
             error="Code execution is blocked: verified isolation is unavailable. No insecure fallback is used.",

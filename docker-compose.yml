@@ -54,6 +54,8 @@ services:
       THENEWHR_DEMO_MODE: "${THENEWHR_DEMO_MODE:-1}"
       THENEWHR_DB_URL: "postgresql+psycopg://thenewhr:${POSTGRES_PASSWORD:-thenewhr-local-only}@db:5432/thenewhr"
       THENEWHR_JWT_SECRET: "${THENEWHR_JWT_SECRET:-}"
+      THENEWHR_BOOTSTRAP_ADMIN_EMAIL: "${THENEWHR_BOOTSTRAP_ADMIN_EMAIL:-hr@thenewhr.local}"
+      THENEWHR_BOOTSTRAP_ADMIN_PASSWORD: "${THENEWHR_BOOTSTRAP_ADMIN_PASSWORD:-}"
       THENEWHR_JUDGE_URL: "http://judge:8090"
       THENEWHR_JUDGE_TOKEN: "${THENEWHR_JUDGE_TOKEN:-local-only-judge-token-change-me}"
       THENEWHR_LLM_PROVIDER: "${THENEWHR_LLM_PROVIDER:-deterministic}"

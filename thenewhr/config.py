@@ -47,6 +47,11 @@ class Settings:
     def db_url(self) -> str:
         url = os.getenv("THENEWHR_DB_URL")
         if url:
+            # Managed PostgreSQL services return standard URLs; use the installed psycopg 3 driver.
+            if url.startswith("postgres://"):
+                return "postgresql+psycopg://" + url.removeprefix("postgres://")
+            if url.startswith("postgresql://"):
+                return "postgresql+psycopg://" + url.removeprefix("postgresql://")
             return url
         db_path = os.getenv("THENEWHR_DB", str(BASE_DIR / "thenewhr_v2.sqlite"))
         if db_path == ":memory:":
@@ -215,6 +220,11 @@ class Settings:
         return os.getenv("THENEWHR_SANDBOX_RUNTIME", "auto").lower()
 
     @property
+    def coding_disabled(self) -> bool:
+        """An explicitly disabled runtime without a remote judge (managed-host demo)."""
+        return not self.judge_url and self.sandbox_runtime == "none"
+
+    @property
     def sandbox_allow_unshare(self) -> bool:
         return _bool("THENEWHR_SANDBOX_ALLOW_UNSHARE", False)
 
@@ -311,15 +321,23 @@ def production_config_errors(env: dict | None = None) -> list[str]:
         errors.append("THENEWHR_JWT_SECRET must be set to a random value of at least 32 characters.")
     if env.get("THENEWHR_DEMO_MODE", "0").lower() in {"1", "true", "yes"}:
         errors.append("THENEWHR_DEMO_MODE must be off: it seeds accounts with a published password.")
-    if not env.get("THENEWHR_DB_URL", "").startswith("postgresql"):
+    if not env.get("THENEWHR_DB_URL", "").startswith(("postgresql+psycopg://", "postgresql://", "postgres://")):
         errors.append("THENEWHR_DB_URL must point to PostgreSQL.")
     if "thenewhr-local-only" in env.get("THENEWHR_DB_URL", ""):
         errors.append("The database password is the published local default.")
-    if not env.get("THENEWHR_JUDGE_URL"):
-        errors.append("THENEWHR_JUDGE_URL must be set so candidate code runs in the judge worker, not in this process.")
-    token = env.get("THENEWHR_JUDGE_TOKEN", "")
-    if len(token) < 32 or "change-me" in token:
-        errors.append("THENEWHR_JUDGE_TOKEN must be a random value of at least 32 characters.")
+    # Restricted container hosts can explicitly disable candidate code execution entirely.
+    # This never permits a local production runner or an insecure fallback.
+    no_judge = not env.get("THENEWHR_JUDGE_URL")
+    coding_disabled = env.get("THENEWHR_SANDBOX_RUNTIME", "auto").lower() == "none"
+    if no_judge and not coding_disabled:
+        errors.append("THENEWHR_JUDGE_URL must be set for a judge worker, or explicitly disable coding execution with THENEWHR_SANDBOX_RUNTIME=none.")
+    if not no_judge or not coding_disabled:
+        token = env.get("THENEWHR_JUDGE_TOKEN", "")
+        if len(token) < 32 or "change-me" in token:
+            errors.append("THENEWHR_JUDGE_TOKEN must be a random value of at least 32 characters.")
+    bootstrap_password = env.get("THENEWHR_BOOTSTRAP_ADMIN_PASSWORD", "")
+    if bootstrap_password and (len(bootstrap_password) < 16 or bootstrap_password == "demo1234"):
+        errors.append("THENEWHR_BOOTSTRAP_ADMIN_PASSWORD must be a private password of at least 16 characters.")
     if env.get("THENEWHR_SANDBOX_POLICY", "strict").lower() != "strict":
         errors.append("THENEWHR_SANDBOX_POLICY must be strict.")
     return errors

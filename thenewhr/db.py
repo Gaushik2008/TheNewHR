@@ -23,6 +23,8 @@ def make_engine(url: str | None = None):
         kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
         if url.endswith(":memory:") or url == "sqlite://":
             kwargs["poolclass"] = StaticPool
+    if url.startswith("postgresql"):
+        kwargs["pool_pre_ping"] = True  # managed databases may close idle connections
     engine = create_engine(url, **kwargs)
 
     if url.startswith("sqlite"):

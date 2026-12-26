@@ -5,6 +5,7 @@ import random
 import re
 from dataclasses import dataclass, field
 
+from .config import settings
 from .sandbox import run_code
 from .utils import dumps, normalise_text
 
@@ -83,7 +84,7 @@ def build_blueprint(campaign, kind: str) -> dict:
         }
     count = int(section.get("question_count", 8))
     duration = int(section.get("duration_minutes", 90))
-    coding_count = int(section.get("coding_count", 2))
+    coding_count = 0 if settings.coding_disabled else int(section.get("coding_count", 2))
     return {
         "kind": "technical",
         "job_role": campaign.job_title,
@@ -96,7 +97,7 @@ def build_blueprint(campaign, kind: str) -> dict:
         "marks_per_question": float(section.get("marks_per_question", 2.0)),
         "marks_per_coding": float(section.get("marks_per_coding", 10.0)),
         "negative_marking": float(section.get("negative_marking", 0.0)),
-        "question_types": ["single_choice", "multiple_select", "numerical", "coding"],
+        "question_types": ["single_choice", "multiple_select", "numerical"] + (["coding"] if coding_count else []),
     }
 
 

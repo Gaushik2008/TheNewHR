@@ -6,12 +6,22 @@ import { PortalApp, PublicOpenings } from './portal';
 
 function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone: () => void }) {
   const toast = useToast();
-  const [email, setEmail] = useState('hr@thenewhr.local');
-  const [password, setPassword] = useState('demo1234');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [localDemo, setLocalDemo] = useState(false);
+  const [codingDisabled, setCodingDisabled] = useState(false);
   const [candEmail, setCandEmail] = useState('');
   const [reference, setReference] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    get<{ local_demo: boolean; coding_disabled: boolean }>('/public-config')
+      .then((config) => { if (!cancelled) { setLocalDemo(config.local_demo === true); setCodingDisabled(config.coding_disabled === true); } })
+      .catch(() => {}); // Fail closed: do not reveal or prefill the local demo credentials.
+    return () => { cancelled = true; };
+  }, []);
 
   async function hrLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -70,9 +80,10 @@ function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone:
             <input className="input" type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} required />
           </Field>
           <button className="btn btn-primary w-full" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in to HR Command Center'}</button>
-          <Notice tone="blue">
-            Local demo account: <code>hr@thenewhr.local</code> / <code>demo1234</code>. Synthetic demo data only.
-          </Notice>
+          {localDemo ? <Notice tone="blue">
+            Local demo account: <code>hr@thenewhr.local</code> / <code>demo1234</code>.
+            <button className="link ml-2" type="button" onClick={() => { setEmail('hr@thenewhr.local'); setPassword('demo1234'); }}>Use demo login</button>
+          </Notice> : <p className="text-[12px] text-neutral-500">Use the private credentials supplied by your administrator.</p>}
         </form>
       </Card>
       <Card title="Candidate portal sign in">
@@ -91,8 +102,9 @@ function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone:
       </Card>
       <div className="md:col-span-2">
         <Notice tone="amber">
-          Demonstration build. External services (SMTP, GitHub, Future AGI cloud) run in clearly labelled local or
-          simulated modes unless configured. The group discussion room is text-based. No automatic rejection or ranking exists.
+          Demonstration build: use synthetic data only. Do not upload actual applicant resumes or personal information.
+          External services are labelled local, simulated or configured. Consequential decisions require human approval.
+          {codingDisabled && ' Coding execution is disabled in this hosted demo; isolated code judging requires the full VM deployment.'}
         </Notice>
       </div>
     </main>

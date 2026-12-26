@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import sys
 
@@ -25,8 +26,8 @@ import httpx
 
 from thenewhr import questions
 
-HR_EMAIL = "hr@thenewhr.local"
-HR_PASSWORD = "demo1234"
+HR_EMAIL = os.getenv("THENEWHR_DEMO_LOGIN_EMAIL", "hr@thenewhr.local")
+HR_PASSWORD = os.getenv("THENEWHR_DEMO_LOGIN_PASSWORD", "demo1234")
 
 OBJECTIVE = (
     "Launch a recruitment campaign for 2 software developers. Collect applications until January 10, 2027. "

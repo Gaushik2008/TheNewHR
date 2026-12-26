@@ -7,6 +7,7 @@ import hmac
 import io
 import json
 import logging
+import os
 import re
 import time
 from typing import Any, Optional
@@ -54,6 +55,12 @@ def _startup() -> None:
 
         with SessionLocal() as db:
             ensure_demo_users(db)
+            db.commit()
+    elif os.getenv("THENEWHR_ENV", "development").lower() == "production":
+        from .seed import ensure_production_admin
+
+        with SessionLocal() as db:
+            ensure_production_admin(db)
             db.commit()
 
 
@@ -299,6 +306,22 @@ def _application_summary(app: Application, candidate, campaign, ev, results) -> 
 def live():
     """Liveness: the process answers. Readiness (database, sandbox) is /api/health."""
     return {"status": "alive"}
+
+
+@app.get("/api/ready")
+def ready(db: Session = Depends(get_db)):
+    """Lightweight public readiness probe: database and built UI, without provider details."""
+    db.execute(text("select 1"))
+    if not (settings.frontend_dist / "index.html").is_file():
+        raise HTTPException(status_code=503, detail="Frontend build unavailable.")
+    return {"status": "ready"}
+
+
+@app.get("/api/public-config")
+def public_config():
+    """Expose only whether published local-demo credentials are intended to be used."""
+    return {"local_demo": settings.demo_mode and not os.getenv("THENEWHR_DEMO_HR_PASSWORD"),
+            "coding_disabled": settings.coding_disabled}
 
 
 @app.get("/api/health")

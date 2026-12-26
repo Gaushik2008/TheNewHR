@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .db import SessionLocal, init_db
 from .models import Organization, User
-from .security import hash_password
+from .security import hash_password, valid_email, verify_password
 from .utils import new_id, now_iso
 
 DEMO_ORG = "Demo Company (synthetic)"
@@ -40,6 +40,35 @@ def ensure_demo_users(db: Session) -> dict:
             db.flush()
             created.append(email)
     return {"org_id": org.id, "created": created}
+
+
+def ensure_production_admin(db: Session) -> None:
+    """Initialize a fresh installation once, without publishing or logging its password.
+
+    Never replace an existing user's password on a deploy. A database populated with the
+    public local demo password must not be exposed on the internet.
+    """
+    users = list(db.scalars(select(User)).all())
+    for user in users:
+        if user.email in {DEMO_HR_EMAIL, DEMO_RECRUITER_EMAIL} and verify_password(DEMO_HR_PASSWORD, user.password_hash):
+            raise RuntimeError("Published local demo credentials remain in this database. Use a fresh database or rotate those accounts first.")
+    if any(user.role == "hr_admin" for user in users):
+        return
+    if users:
+        raise RuntimeError("Existing users but no HR administrator; operator recovery is required.")
+    password = os.getenv("THENEWHR_BOOTSTRAP_ADMIN_PASSWORD", "")
+    email = os.getenv("THENEWHR_BOOTSTRAP_ADMIN_EMAIL", DEMO_HR_EMAIL).strip().lower()
+    if len(password) < 16 or password == DEMO_HR_PASSWORD:
+        raise RuntimeError("Set a private THENEWHR_BOOTSTRAP_ADMIN_PASSWORD (at least 16 characters) to initialize the first HR administrator.")
+    if not valid_email(email):
+        raise RuntimeError("THENEWHR_BOOTSTRAP_ADMIN_EMAIL must be a valid email address.")
+    org = Organization(id=new_id("org_"), name=DEMO_ORG, created_at=now_iso())
+    db.add(org)
+    db.flush()
+    db.add(User(id=new_id("user_"), org_id=org.id, email=email,
+                password_hash=hash_password(password), role="hr_admin",
+                display_name="HR Administrator", created_at=now_iso()))
+    db.flush()
 
 
 if __name__ == "__main__":
