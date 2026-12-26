@@ -36,6 +36,16 @@ Open a private security advisory on the GitHub repository.
 | Retention | Résumé text older than `THENEWHR_RETENTION_DAYS` is blanked at every start and on demand | `tests/test_security.py` |
 | Dependency and container scans | `pip-audit` against a documented exception list, trivy on the Docker configuration, `npm audit`, in CI | `.github/workflows/ci.yml`, `security/` |
 
+## Added in the final pass (2026-12-26)
+
+| Control | Where |
+| --- | --- |
+| Offer responses are recorded only by HR: reading a reply changes no status; an audited, HR-only endpoint records acceptance or decline for a candidate with an authorised selection | `orchestration.confirm_offer_response`, `tests/test_lifecycle.py` |
+| Word rules never confirm an acceptance, decline or withdrawal alone; two models asked separately must read the same decision, otherwise it is unclear or unconfirmed | `comms.classify_reply`, `tests/test_agentic.py` |
+| Data minimisation before hosted inference (names as stand-ins, identifiers and addresses removed, sensitive disclosures never sent), tested at every hosted call site | `privacy.redact_for_hosted_model`, `llm.chat`, `tests/test_agentic.py` |
+| Written answers addressed to the marker are flagged; keyword matches need two models to count | `rubric.py`, `tests/test_rubric.py` |
+| Frozen datasets: checksums verified in tests; benchmark runs cannot overwrite them | `benchmarks/datasets/SHA256SUMS` |
+
 ## Open vulnerabilities (2026-12-25, Python 3.11)
 
 **litellm 1.80.0 — 24 advisories** (PYSEC-2026-388, -390, -2597 to -2600, -3476 to -3479, -3861, -4066,
@@ -103,6 +113,15 @@ fixed `filelock` release is not installable.
   (`api.github.com`). Four inefficient counts. Left as they are.
 - **ruff security rules:** about 55 low-severity notes (non-cryptographic randomness for shuffling, broad
   exception handlers, subprocess use in the sandbox and tests, test credentials). Reviewed, not changed.
+
+## Known weaknesses found in the final pass
+
+- Reply reading is 91.7% accurate on the last blind set and sends 43% of replies to a person. It is an aid for
+  sorting an inbox, not a record of what a candidate decided.
+- Detection of messages addressed to the marker, of sensitive disclosures and of names is by word lists and
+  patterns. Each misses forms it has not seen; the two-model checks and human confirmation are the backstop.
+- The HR notification still shows a suggested category; a hurried reader could record it without reading the
+  message. The message is shown on the same card.
 
 ## Known weaknesses
 

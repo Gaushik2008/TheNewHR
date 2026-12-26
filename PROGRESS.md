@@ -1,7 +1,42 @@
 # Progress
 
-Last updated: 2026-12-25 · branch `main` · readiness 7.9/10 on the original rubric (was 7.7), 7.8/10 on
-the weighted rubric (was 7.6). **Not 10/10.** Evidence and gaps: `docs/RELEASE_READINESS.md`.
+Last updated: 2026-12-26 · branch `main` · readiness 8.1/10 on the original rubric (was 7.9), 8.0/10 on
+the weighted rubric (was 7.8). **Not 10/10.** Evidence and gaps: `docs/RELEASE_READINESS.md`.
+
+## Final pass (after `20e1574`)
+
+Hosted hierarchy unchanged (Nemotron 3.5 Super 120B, Lightning 30B, `qwen3.5:4b` offline).
+
+| Area | Before | After (blind set, one run) | Target |
+| --- | --- | --- | --- |
+| Plan compliance | 57.5% | 95% (98.3% after the fix on the same set) | 100%: not met |
+| Written-answer scoring | 90% | 95.5%, 0 invented quotes | 95%: met |
+| Reply classification | 96% (set whose labels count bare replies as decisions) | 91.7% on a trap-weighted blind set, 0 decisions confirmed without support | 98%: not met; zero unsafe: met on the last blind set |
+| Planning output tokens (40 plans) | 84,952 | 1,793 without disagreements; about 400 a plan when the verifier is called | |
+
+What changed:
+
+- Planner: rounds are read by rules before the model is asked and enforced after; the model reads the instruction
+  independently, the verifier model breaks ties, anything unresolved is a question to HR.
+- Written answers: every key point is judged for meaning by two models; keyword matches alone no longer count
+  when a model is in use; marks are still computed by rules and confirmed by a person.
+- Replies: word rules never confirm a decision alone; a reply never changes the offer status. HR records the
+  response through an audited endpoint.
+- Hosted calls: names as stand-ins, identifiers and addresses removed, sensitive disclosures never sent; tested
+  at every call site.
+- Security: all 24 LiteLLM advisories reviewed (proxy, enterprise or skills code that is absent or never loaded),
+  `THENEWHR_FI_LOCAL_EVALS=0` keeps LiteLLM out of the process, GitHub Actions pinned to commits.
+- Evaluation: 15 blind sets, each written without sight of the code, committed with a checksum, run once.
+
+Defects found by the blind sets and fixed: a reply read as an acceptance set "offer accepted" by itself; rules
+confirmed conditional, retracted and non-English replies as decisions; the keyword rule credited answers that
+said the opposite; a list of terms earned half marks; messages to the marker in new wordings were not flagged.
+
+Results: pytest 113 passed, 2 skipped (opt-in live tests). Browser: workflows 26/26, written answers 5/5, WebRTC
+6/6, accessibility 0 violations on 42 pages. Deterministic benchmark: 1,430 cases, 0 critical violations.
+
+Not achieved: 98% reply accuracy, 100% plan compliance, Future AGI cloud verification (no keys), public
+deployment (not authorised), local Compose run (no Docker access).
 
 ## Release candidate (after `19c136a`)
 

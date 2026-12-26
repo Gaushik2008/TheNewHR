@@ -130,3 +130,9 @@ A paper with a written answer is graded as `needs_review`. Until HR confirms, th
 the report marks the component `awaiting_review`, and final outcomes cannot be sent.
 `GET /api/health` and `GET /api/llm/status` now report, per provider, `available` and `reason`, and overall
 `execution` (`model` or `rules`), `active_model`, `fallback_reason`, `timeout_seconds` and `retries_per_provider`.
+
+## Offer response (final pass)
+
+`POST /api/notifications/{notification_id}/confirm-offer-response` with `{"status": "accepted" | "declined"}`. HR only. Records the
+candidate's answer to an offer after HR has read the reply; allowed only for a candidate with an authorised final
+selection; audited. Reading a reply never sets this by itself.

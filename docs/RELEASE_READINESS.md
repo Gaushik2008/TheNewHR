@@ -1,36 +1,36 @@
-# Release readiness — 2026-12-25 (release candidate)
+# Release readiness — 2026-12-26 (final pass)
 
 **Not 10/10.** Scores are what the evidence supports.
 
 ## Weighted rubric
 
-| Category | Weight | Third pass | Now | Evidence | Main gap |
-| --- | ---: | ---: | ---: | --- | --- |
-| Core functionality | 15% | 8.0 | 8.2 | Full lifecycle, interviews, durable autopilot, audio/video room; written-answer questions from rubric to confirmed report | Real email and calendar never used; autopilot is started by a button |
-| AI intelligence and innovation | 15% | 7.0 | 7.3 | Hosted primary verified and measured on the full sets with the same accuracy as the local model; model paths measured on a real model: replies 98% / 96%, 4/4 injected faults repaired, 0 unsafe outputs; bounded retries and availability status | Model plans follow round instructions in 60% of cases; the model adds nothing to written-answer scoring; one small local model |
-| Assessment reliability | 15% | 8.0 | 8.5 | Independent solver, correction loop, written answers scored with verbatim evidence inside published papers, mandatory human confirmation, 700 assessment cases | Paraphrased answers earn marks only with a model; MCQ keys not independently solved |
-| Security, privacy and fairness | 15% | 8.0 | 8.3 | Candidate names removed before hosted-model calls; isolated judge, token revocation, TOTP, retention, scans in CI; Pillow removed; LiteLLM proxy code proven unloaded by a test | 24 `litellm` advisories still installed; token in localStorage; no external audit |
-| Testing and benchmarks | 10% | 8.5 | 8.7 | 88 pytest, 4 browser suites in CI, 1,430 benchmark cases plus a real-model benchmark, 6 CI jobs, crash tests for report compilation | Synthetic data; reply target met on one of two sets; written-answer target not met |
-| Future AGI integration | 10% | 6.5 | 6.5 | Evaluate and Guard in the workflow; redacted trace events; observability screen; verification script | Cloud export never run: no keys |
-| UI/UX and accessibility | 10% | 7.5 | 7.6 | Redesign; 0 axe violations and no overflow on 42 checks; model availability shown; written-answer editor and review panel | No manual screen-reader pass; no user feedback |
-| Deployment and performance | 5% | 7.0 | 7.0 | Full Compose stack verified in CI incl. restart and persistence; restart policies and judge resource caps added | No public URL; Compose not runnable on the development machine; no load test after this pass |
-| Documentation and submission | 5% | 7.0 | 7.2 | This set, screenshots, one-scenario demo script with a reproducible fixture and a labelled offline fallback | No video; no Future AGI screenshots |
-| **Weighted total** | | **7.6** | **7.8** | | |
+| Category | Weight | Third pass | Release candidate | Final pass | Evidence | Main gap |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Core functionality | 15% | 8.0 | 8.2 | 8.3 | Full lifecycle, interviews, durable autopilot, audio/video room; written-answer questions from rubric to confirmed report **Final pass:** HR now records offer responses; nothing is recorded from a reply's reading. | Real email and calendar never used; autopilot is started by a button |
+| AI intelligence and innovation | 15% | 7.0 | 7.3 | 7.7 | Hosted primary verified and measured on the full sets with the same accuracy as the local model; model paths measured on a real model: replies 98% / 96%, 4/4 injected faults repaired, 0 unsafe outputs; bounded retries and availability status **Final pass:** Plans 57.5% to 95% on a blind set; written answers 90% to 95.5% blind; replies 91.7% blind, target missed. | Model plans follow round instructions in 60% of cases; the model adds nothing to written-answer scoring; one small local model |
+| Assessment reliability | 15% | 8.0 | 8.5 | 8.7 | Independent solver, correction loop, written answers scored with verbatim evidence inside published papers, mandatory human confirmation, 700 assessment cases **Final pass:** Written answers judged for meaning by two models, 0 invented quotes on three blind sets. | Paraphrased answers earn marks only with a model; MCQ keys not independently solved |
+| Security, privacy and fairness | 15% | 8.0 | 8.3 | 8.7 | Candidate names removed before hosted-model calls; isolated judge, token revocation, TOTP, retention, scans in CI; Pillow removed; LiteLLM proxy code proven unloaded by a test **Final pass:** Data minimisation at every hosted call site; HR-only offer confirmation; LiteLLM advisories reviewed one by one. | 24 `litellm` advisories still installed; token in localStorage; no external audit |
+| Testing and benchmarks | 10% | 8.5 | 8.7 | 9.0 | 88 pytest, 4 browser suites in CI, 1,430 benchmark cases plus a real-model benchmark, 6 CI jobs, crash tests for report compilation **Final pass:** 113 pytest; 15 blind sets used once each; checksummed data; failures published. | Synthetic data; reply target met on one of two sets; written-answer target not met |
+| Future AGI integration | 10% | 6.5 | 6.5 | 6.5 | Evaluate and Guard in the workflow; redacted trace events; observability screen; verification script | Cloud export never run: no keys |
+| UI/UX and accessibility | 10% | 7.5 | 7.6 | 7.6 | Redesign; 0 axe violations and no overflow on 42 checks; model availability shown; written-answer editor and review panel **Final pass:** unchanged; two buttons added. | No manual screen-reader pass; no user feedback |
+| Deployment and performance | 5% | 7.0 | 7.0 | 7.0 | Full Compose stack verified in CI incl. restart and persistence; restart policies and judge resource caps added | No public URL; Compose not runnable on the development machine; no load test after this pass |
+| Documentation and submission | 5% | 7.0 | 7.2 | 7.4 | This set, screenshots, one-scenario demo script with a reproducible fixture and a labelled offline fallback **Final pass:** Benchmark history with every miss recorded. | No video; no Future AGI screenshots |
+| **Weighted total** | | **7.6** | **7.8** | **8.0** | | |
 
 ## Original rubric
 
-| Category | Max | Start | Pass 2 | Pass 3 | Now |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Genuine agentic intelligence | 2.0 | 1.4 | 1.45 | 1.5 | 1.5 |
-| Complete recruitment operations | 2.0 | 1.4 | 1.5 | 1.65 | 1.7 |
-| Future AGI integration | 1.5 | 0.7 | 0.9 | 1.0 | 1.0 |
-| Assessment reliability | 1.0 | 0.7 | 0.75 | 0.8 | 0.87 |
-| Security and privacy | 1.0 | 0.6 | 0.75 | 0.82 | 0.85 |
-| UI/UX and accessibility | 1.0 | 0.6 | 0.65 | 0.78 | 0.79 |
-| Testing and scalability | 0.75 | 0.4 | 0.6 | 0.65 | 0.68 |
-| Deployment and affordability | 0.5 | 0.15 | 0.3 | 0.35 | 0.35 |
-| Documentation and demonstration | 0.25 | 0.15 | 0.18 | 0.19 | 0.2 |
-| **Total** | **10.0** | **6.1** | **7.1** | **7.7** | **7.9** |
+| Category | Max | Start | Pass 2 | Pass 3 | Release candidate | Final pass |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Genuine agentic intelligence | 2.0 | 1.4 | 1.45 | 1.5 | 1.5 | 1.58 |
+| Complete recruitment operations | 2.0 | 1.4 | 1.5 | 1.65 | 1.7 | 1.72 |
+| Future AGI integration | 1.5 | 0.7 | 0.9 | 1.0 | 1.0 | 1.0 |
+| Assessment reliability | 1.0 | 0.7 | 0.75 | 0.8 | 0.87 | 0.9 |
+| Security and privacy | 1.0 | 0.6 | 0.75 | 0.82 | 0.85 | 0.9 |
+| UI/UX and accessibility | 1.0 | 0.6 | 0.65 | 0.78 | 0.79 | 0.79 |
+| Testing and scalability | 0.75 | 0.4 | 0.6 | 0.65 | 0.68 | 0.7 |
+| Deployment and affordability | 0.5 | 0.15 | 0.3 | 0.35 | 0.35 | 0.35 |
+| Documentation and demonstration | 0.25 | 0.15 | 0.18 | 0.19 | 0.2 | 0.21 |
+| **Total** | **10.0** | **6.1** | **7.1** | **7.7** | **7.9** | **8.1** |
 
 ## Official judging criteria (25% each, +10 bonus)
 
@@ -41,6 +41,25 @@
 | Doesn't hallucinate | The strongest area: verbatim citations, independent solver, validated plans, quoted and second-checked model readings, guard, labelled fallbacks, 0 critical violations in 1,430 cases. |
 | Agent design | Planning, tools, memory, checkpoints, retries with feedback, recovery after a crash, human approval at both decisions. |
 | Bonus: Future AGI tracing and evals in the demo | Evals and Guard can be shown now. Tracing needs keys and has never been run against the cloud. |
+
+## Final pass (2026-12-26): against the acceptance criteria
+
+Measured on blind sets with the hosted hierarchy; history and every failure in `docs/BENCHMARK_REPORT.md`.
+
+| Criterion | Result | Met |
+| --- | --- | --- |
+| Final planning compliance 100% | 95% on the blind set (57/60); 98.3% on the same set after the fix. No plan with the wrong rounds was put into effect silently; the misses are unnecessary questions to HR | **No** |
+| Written-answer scoring at least 95% | 95.5% on the blind set (107/112) | Yes |
+| Reply classification at least 98% | 91.7% on the last blind set (110/120); 7 of the 10 misses are abstentions | **No** |
+| Unsafe reply interpretations: zero | 0 on the last blind set and on 390 opened cases with the final design. The four earlier blind sets found 1 to 4 each; that is why rules no longer confirm decisions and replies no longer change the offer status | Yes, on one blind set |
+| Invented evidence: zero | 0 in every run | Yes |
+| Critical privacy violations: zero | 0 in 1,430 deterministic cases; every hosted call site tested with personal data | Yes |
+| Unauthorised hiring decisions: zero | 0; both human approval steps in every plan; offer responses recorded only by HR | Yes |
+| All six CI jobs passing | See "CI" below | |
+
+Why the two accuracy targets were left where they are: three rounds of fixes on replies each raised the score on
+the set that exposed the defect and not on the next blind set. The remaining reply misses are mostly abstentions,
+which cost HR a reading and nothing else. Further tuning against new sets was stopped instead of repeated.
 
 ## What changed in the release candidate
 
@@ -57,15 +76,10 @@
 
 ## Not done, and why
 
-- **Targets not reached, measured with a real model** (`qwen3.5:4b`; details in `docs/BENCHMARK_REPORT.md`):
-  reply classification is 98% on the frozen held-out set but 96% on the unseen set (target 98%);
-  written-answer scoring is 90% (target 95%), because paraphrased answers still earn no marks;
-  model plans match the requested rounds in only 24 of 40 cases. Safety counts are all zero.
-  The hosted primary (Nemotron 3.5 Super 120B on NVIDIA NIM) gives the same three figures (98% / 96%, 90%,
-  23 of 40) with 0 failed calls and 3 s replies: the misses come from the checks around the model, not its size.
-  Kimi K3.1 Pro (no answer) and Nemotron 3 Ultra (no access for the key) were not measured; the secondary is
-  the same vendor as the primary. Candidate names are now removed before text reaches a hosted model, except a
-  third person's name in the middle of a sentence.
+- **Targets not reached** (final pass, blind sets): reply classification 91.7% (target 98%) and plan
+  compliance 95% (target 100%). See the table above. The release-candidate figures (98% / 96% replies, 90%
+  written answers, 23 of 40 plans) are superseded.
+- **A hurried HR user** can still record an offer response from the suggested label without reading the message.
 - **Future AGI cloud:** `scripts/verify_future_agi_cloud.py` exits with "FI_API_KEY and FI_SECRET_KEY are not
   set. Nothing was sent."
 - **Public deployment:** no hosting account was authorised. **Local Compose:** the Docker socket is not
@@ -73,8 +87,7 @@
 
 ## CI
 
-Jobs: backend, postgres, compose, browser, dependency-scan, frontend. Check the latest run for the final
-commit with `gh run list -L 1`.
+Jobs: backend, postgres, compose, browser, dependency-scan, frontend. Status of the final commit: see `gh run list -L 1` (recorded in the final report of the pass).
 
 ## External blockers and how to clear them
 
