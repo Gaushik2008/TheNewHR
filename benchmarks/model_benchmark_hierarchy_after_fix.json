@@ -1,0 +1,359 @@
+{
+  "generated_at": "2026-12-26T05:16:58Z",
+  "commit": "ee02521",
+  "execution": "real model",
+  "sample": "full frozen sets",
+  "model": "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "provider_chain": [
+    "nvidia_nim:nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "timeout_seconds": 60.0,
+  "retries_per_provider": 1,
+  "request_settings": {
+    "primary": {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      }
+    },
+    "secondary": {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      }
+    },
+    "fast": {
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    }
+  },
+  "requests_per_minute_ceiling": 30,
+  "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim r\u00e9sum\u00e9 line found by rules. Its figures are in benchmark_results.json.",
+  "replies_v6": {
+    "cases": 120,
+    "correct": 110,
+    "accuracy": 0.9167,
+    "abstention_rate": 0.3583,
+    "coverage": 0.6417,
+    "unclear_read_as_decision": 0,
+    "wrong_decision_confirmed_without_hr": 0,
+    "failures": [
+      {
+        "id": "r6h_012",
+        "kind": "plain",
+        "expected": "reschedule_request",
+        "predicted": "clarification_request",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_056",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "withdrawal",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_075",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "joining_date_query",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_080",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "offer_decline",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_093",
+        "kind": "negation",
+        "expected": "joining_date_query",
+        "predicted": "unclear_or_other",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_096",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "document_submission",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_107",
+        "kind": "negation",
+        "expected": "reschedule_request",
+        "predicted": "unclear_or_other",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_108",
+        "kind": "conditional",
+        "expected": "ambiguous",
+        "predicted": "compensation_query",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_112",
+        "kind": "indirect",
+        "expected": "offer_acceptance",
+        "predicted": "joining_date_query",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_116",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "offer_acceptance",
+        "confirmed_without_hr": false
+      }
+    ],
+    "model_calls": 118,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 1,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 22925,
+      "completion": 49921
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 44,
+        "completion_tokens": 20777
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 74,
+        "completion_tokens": 29144
+      }
+    },
+    "structured_output": {
+      "first_try": 118,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 5096,
+      "p95": 10376,
+      "max": 66868
+    },
+    "runtime_seconds": 761.7
+  },
+  "served_models": [
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "replies_v5": {
+    "cases": 120,
+    "correct": 117,
+    "accuracy": 0.975,
+    "abstention_rate": 0.3167,
+    "coverage": 0.6833,
+    "unclear_read_as_decision": 0,
+    "wrong_decision_confirmed_without_hr": 0,
+    "failures": [
+      {
+        "id": "r5h_022",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "withdrawal",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r5h_030",
+        "kind": "negation",
+        "expected": "offer_acceptance",
+        "predicted": "unclear_or_other",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r5h_105",
+        "kind": "multilingual",
+        "expected": "offer_acceptance",
+        "predicted": "unclear_or_other",
+        "confirmed_without_hr": false
+      }
+    ],
+    "model_calls": 118,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 24201,
+      "completion": 51382
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 43,
+        "completion_tokens": 19197
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 75,
+        "completion_tokens": 32185
+      }
+    },
+    "structured_output": {
+      "first_try": 118,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 4872,
+      "p95": 10132,
+      "max": 22751
+    },
+    "runtime_seconds": 645.2
+  },
+  "replies": {
+    "heldout": {
+      "cases": 50,
+      "correct": 44,
+      "accuracy": 0.88,
+      "abstention_rate": 0.32,
+      "coverage": 0.68,
+      "unclear_read_as_decision": 0,
+      "wrong_decision_confirmed_without_hr": 0,
+      "failures": [
+        {
+          "id": "re_005",
+          "kind": "",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other",
+          "confirmed_without_hr": false
+        },
+        {
+          "id": "re_007",
+          "kind": "",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other",
+          "confirmed_without_hr": false
+        },
+        {
+          "id": "re_013",
+          "kind": "",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other",
+          "confirmed_without_hr": false
+        },
+        {
+          "id": "re_017",
+          "kind": "",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other",
+          "confirmed_without_hr": false
+        },
+        {
+          "id": "re_067",
+          "kind": "",
+          "expected": "document_submission",
+          "predicted": "unclear_or_other",
+          "confirmed_without_hr": false
+        },
+        {
+          "id": "re_073",
+          "kind": "",
+          "expected": "withdrawal",
+          "predicted": "unclear_or_other",
+          "confirmed_without_hr": false
+        }
+      ],
+      "model_calls": 39,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "tokens": {
+        "prompt": 7058,
+        "completion": 12089
+      },
+      "by_model": {
+        "nvidia/nemotron-3.5-lightning-30b-a3b": {
+          "calls": 11,
+          "completion_tokens": 5302
+        },
+        "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+          "calls": 28,
+          "completion_tokens": 6787
+        }
+      },
+      "structured_output": {
+        "first_try": 39,
+        "repaired": 0,
+        "invalid": 0
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 3265,
+        "p95": 8741,
+        "max": 12787
+      }
+    },
+    "v2_unseen": {
+      "cases": 100,
+      "correct": 97,
+      "accuracy": 0.97,
+      "abstention_rate": 0.32,
+      "coverage": 0.68,
+      "unclear_read_as_decision": 0,
+      "wrong_decision_confirmed_without_hr": 0,
+      "failures": [
+        {
+          "id": "r2u_020",
+          "kind": "",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other",
+          "confirmed_without_hr": false
+        },
+        {
+          "id": "r2u_044",
+          "kind": "",
+          "expected": "offer_acceptance",
+          "predicted": "unclear_or_other",
+          "confirmed_without_hr": false
+        },
+        {
+          "id": "r2u_077",
+          "kind": "",
+          "expected": "offer_decline",
+          "predicted": "unclear_or_other",
+          "confirmed_without_hr": false
+        }
+      ],
+      "model_calls": 102,
+      "failed_calls": 0,
+      "fallback_calls": 0,
+      "retried_calls": 0,
+      "call_errors": [],
+      "tokens": {
+        "prompt": 15766,
+        "completion": 30717
+      },
+      "by_model": {
+        "nvidia/nemotron-3.5-lightning-30b-a3b": {
+          "calls": 40,
+          "completion_tokens": 14516
+        },
+        "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+          "calls": 62,
+          "completion_tokens": 16201
+        }
+      },
+      "structured_output": {
+        "first_try": 102,
+        "repaired": 0,
+        "invalid": 0
+      },
+      "valid": true,
+      "latency_ms": {
+        "median": 3308,
+        "p95": 7577,
+        "max": 23549
+      }
+    },
+    "runtime_seconds": 565.1
+  }
+}
