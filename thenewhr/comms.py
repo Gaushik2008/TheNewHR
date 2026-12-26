@@ -306,9 +306,11 @@ been being had what when which who how all any some very just also about up out 
 
 def _english(text: str) -> bool:
     words = re.findall(r"[^\W\d_]+", text.lower())
-    return bool(words) and all(w.isascii() for w in words) and sum(w in _ENGLISH for w in words) >= 0.25 * len(words)
+    # Too few words to tell ("Accepted"): plain letters are taken as English; the bare-reply rule deals with those.
+    return bool(words) and all(w.isascii() for w in words) and (len(words) < 5 or sum(w in _ENGLISH for w in words) >= 0.25 * len(words))
 # "accepting the offer is not possible": the negation follows the verb.
-ACCEPT_IMPOSSIBLE_RE = re.compile(r"\baccept\w*(?:\s+\w+){0,4}?\s+(?:is|was|will|would|won't|isn't|wouldn't)\s*(?:not\s+)?(?:be\s+)?(?:im)?possible\b", re.I)
+ACCEPT_IMPOSSIBLE_RE = re.compile(r"\baccept\w*(?:[\s,]+\w+){0,4}?[\s,]+(?:is|was|will|would|won't|isn't|wouldn't)[\s,]*(?:\w+[\s,]+)?"
+                                  r"(?:not\s+(?:be\s+)?possible|n't\s+(?:be\s+)?possible|(?:be\s+)?impossible)\b", re.I)
 # A polite lead-in before a firm answer ("Thank you, but I must decline") is not hesitation.
 COURTESY_RE = re.compile(
     r"\b(?:thank(?:s|\s+you)|many\s+thanks|sorry|apologies|i\s+(?:really\s+|truly\s+)?appreciate|i\s+am\s+grateful|i'm\s+grateful|grateful"
@@ -345,10 +347,14 @@ FOREIGN_NEGATION_RE = re.compile(
 FOREIGN_CONDITION_RE = re.compile(r"(?<!\w)(?:agar|warna|wenn|falls|sofern|siempre\s+que|[àa]\s+condition|pourvu|என்றால்|यदि|अगर)(?!\w)", re.I)
 # "I would sign if ...", "if the bonus were fixed I'd say yes": a yes that depends on something.
 CONDITIONAL_YES_RE = re.compile(
-    r"\b(?:say\s+yes|accept|join|sign|i'?m\s+in)\b[^.?!\n]*\b(?:if|once|until|when|after|as\s+soon\s+as)\b"
+    r"\b(?:say\s+yes|accept|join|sign|i'?m\s+in)\b[^.?!\n]*\b(?:if|once|until|when|after|as\s+soon\s+as)\b(?![^.!\n]*\?)"
     r"|\b(?:if|once|until|when|after|as\s+soon\s+as)\b[^.?!\n]*\b(?:say\s+yes|i\s*(?:will|would|can|'ll|'d)\s+(?:accept|join|sign)|i'?m\s+in)\b", re.I)
 # Someone who declines and also asks for the contract or a start date has said two things.
 PROCEED_CUE_RE = re.compile(r"\b(?:sign(?:ing)?|contract|start(?:ing)?\s+date|joining\s+date|onboarding|look(?:ing)?\s+forward)\b", re.I)
+
+
+DECISION_OBJECT_RE = re.compile(r"\b(?:offer\w*|position|role|job|post|opening|accept\w*|declin\w*|withdraw\w*|join\w*|application|candidature"
+                                r"|candidacy|process|contract|employment|opportunity|consider\w*|list|interview\w*|rounds?)\b", re.I)
 
 
 def _classify_by_rules(subject: str, body: str) -> dict:
@@ -379,14 +385,18 @@ def _rules(subject: str, body: str, context: str = "") -> tuple[dict, dict]:
         decline = None  # "I withdraw, I won't be taking it up" says one thing twice: the candidate is out
     decisions = [(name, m) for name, m in (("offer_acceptance", accept), ("offer_decline", decline), ("withdrawal", withdraw)) if m]
     words = re.findall(r"\w+", strip_quoted(body or ""))
-    # "No, thank you." names no decision: it counts only when the message it answers is known to be an offer.
-    bare = bool(decisions) and len(words) <= 4 and context not in {"offer", "offer_letter"} and bool(
-        re.fullmatch(r"no,?\s+thank|say\s+no|pass\s+on\s+this", decisions[0][1].group(0), re.I))
+    # "Accepted." or "No, thank you." does not say what it answers, and a subject line is not enough to go on:
+    # a short reply is a decision only when it names its object or the message it answers is known to be an offer.
+    bare = bool(decisions) and len(words) <= 8 and context not in {"offer", "offer_letter"} and not re.search(
+        r"\b(?:offer\w*|position|role|job|post|opening|application|candidature|candidacy|process|contract|employment|opportunity)\b",
+        strip_quoted(body or ""), re.I)
     mixed = bool(decisions) and bool(FOREIGN_NEGATION_RE.search(text) or (not accept and PROCEED_CUE_RE.search(text)))
     foreign = bool(decisions) and not _english(strip_quoted(body or "") or text)
     # An acceptance with a negative word anywhere in the message: the rules do not confirm it. Two models may say
     # which way it goes (acceptance or decline), and it stays with HR either way.
     doubtful_yes = [n for n, _ in decisions] == ["offer_acceptance"] and bool(NEGATIVE_WORD_RE.search(text))
+    # A decision followed by a question ("I withdraw. When is my interview?") is not settled: the rules confirm nothing.
+    asks = bool(decisions) and "?" in strip_quoted(body or "")
     hedge = HEDGE_RE.search(COURTESY_RE.sub(" ", text))
     hard = HARD_HEDGE_RE.search(text)
     routine = [name for name, patterns in CATEGORY_RULES if name not in {"offer_acceptance", "offer_decline"}
@@ -400,7 +410,7 @@ def _rules(subject: str, body: str, context: str = "") -> tuple[dict, dict]:
     if foreign and not FOREIGN_CONDITION_RE.search(text):
         # Not English: the rules decide nothing. A model reads the message; a decision it finds stays with HR.
         decisions, signals["decisions"], signals["routine"], signals["condition_or_indecision"] = [], [], [], bool(hard)
-    elif negated_decline or len(decisions) > 1 or (decisions and hedge) or conditional_yes or bare or mixed or doubtful_yes:
+    elif negated_decline or len(decisions) > 1 or (decisions and hedge) or conditional_yes or bare or mixed or doubtful_yes or asks:
         # "not declining", accept-and-decline, "I accept if ...", "yes, subject to ...": never a confirmed decision.
         category, confidence, ambiguous = "ambiguous", 0.4, True
         evidence = [m.group(0) for _, m in decisions][:3] + ([hedge.group(0)] if hedge else [])
@@ -501,6 +511,11 @@ def classify_reply(subject: str, body: str, use_llm: bool | None = None, context
         return {**result, "model": {**model, "rejected": f"category={category!r} is not one the rules found"}}
     if category in CONSEQUENTIAL_CATEGORIES and signals["condition_or_indecision"]:
         return {**result, "ambiguous": True, "model": {**model, "rejected": "the message sets a condition or is undecided"}}
+    body_text = strip_quoted(body or "")
+    if category in CONSEQUENTIAL_CATEGORIES and context not in {"offer", "offer_letter"} and len(words) <= 8 \
+            and _english(body_text) and not DECISION_OBJECT_RE.search(body_text):
+        # "Sure, fine by me." under an offer subject: the body does not say what is agreed to.
+        return {**result, "ambiguous": True, "model": {**model, "rejected": "the message does not say what is decided"}}
     if category not in MODEL_CATEGORY_HELP or category == "other" or not check.get("passed"):
         return {**result, "model": {**model, "rejected": f"category={category!r}, quote verbatim={bool(check.get('passed'))}"}}
     if category in CONSEQUENTIAL_CATEGORIES and not _second_opinion(text, category):

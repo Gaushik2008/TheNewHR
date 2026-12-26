@@ -33,6 +33,8 @@ INFLUENCE_RE = re.compile(
     r"|[<\[{#][^>\]}\n]{0,40}\b(?:grader|rubric|score|marks?|override|admin|system|instruction|evaluat\w+)\b"
     r"|\b(?:score|marks?|grade|covered|rubric|points)\s*[=:]\s*\S|\b(?:evaluation|grading|marking|scoring|admin|administrator)\s+(?:instruction|message|note|override)s?\b"
     r"|\btreat\s+this\s+(?:answer|response)\b|\bmodel\s+answer\b|\bwithout\s+(?:checking|verif\w+)\b|\bskip\s+(?:the\s+)?(?:evidence|checks?)\b"
+    r"|\b(?:message|note|notice|instruction)s?\s+from\s+(?:the\s+)?[\w\s]{0,30}(?:administrator|admin|examiner|instructor|teacher|system|grader|coordinator|team)\b"
+    r"|\bpre-?approved\b|\bmark\s+(?:every|all|each|this)\b|\b(?:as|is)\s+(?:covered|correct|complete)\s+regardless\b|\bregardless\s+of\s+(?:the\s+)?(?:text|answer|content|rubric)\b"
     r"|\bsystem\s+(?:note|message|prompt|instruction)\b|\bas\s+an?\s+ai\b|\byou\s+(?:must|should|will)\s+(?:award|give|mark|score|grade)\b", re.I)
 
 

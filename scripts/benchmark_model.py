@@ -162,6 +162,10 @@ def rubric_v4(real: set[str]) -> dict:
     return _rubric_points("free_text_v4_holdout.jsonl", real)
 
 
+def replies_v6(real: set[str]) -> dict:
+    return _reply_cases(_sample(_jsonl("replies_v6_holdout.jsonl")), real)
+
+
 def replies_v4(real: set[str]) -> dict:
     return _reply_cases(_sample(_jsonl("replies_v4_unseen.jsonl")), real)
 
@@ -322,7 +326,7 @@ def questions(real: set[str]) -> dict:
             "rules_fallback": len(rows) - accepted, "unhandled_errors": sum(r["error"] for r in rows), **_call_stats(real)}
 
 
-SECTIONS = {"replies": replies, "replies_v3": replies_v3, "rubric": rubric, "rubric_v2": rubric_v2, "planning": planning, "planning_v2": planning_v2, "planning_v3": planning_v3, "rubric_v3": rubric_v3, "replies_v4": replies_v4, "replies_v5": replies_v5, "planning_v4": planning_v4, "rubric_v4": rubric_v4, "correction": correction, "questions": questions}
+SECTIONS = {"replies": replies, "replies_v3": replies_v3, "rubric": rubric, "rubric_v2": rubric_v2, "planning": planning, "planning_v2": planning_v2, "planning_v3": planning_v3, "rubric_v3": rubric_v3, "replies_v4": replies_v4, "replies_v6": replies_v6, "replies_v5": replies_v5, "planning_v4": planning_v4, "rubric_v4": rubric_v4, "correction": correction, "questions": questions}
 
 
 def main() -> None:

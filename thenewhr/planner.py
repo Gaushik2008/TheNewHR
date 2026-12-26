@@ -75,7 +75,7 @@ _ROUND_HEDGE_RE = re.compile(
     r"\b(?:maybe|perhaps|possibly|might|not\s+sure|unsure|if\s+possible|or\s+not|you\s+(?:choose|decide|pick)|up\s+to\s+you"
     r"|optional(?:ly)?|consider|probably|ideally|unless|depending|whichever|either)\b", re.I)
 _ORDER_RE = re.compile(r"\b(?:first|then|followed\s+by|before|prior\s+to|start(?:ing)?\s+with|begin(?:ning)?\s+with|end(?:ing)?\s+with|last|finally|afterwards?)\b", re.I)
-_AFTER_RE = re.compile(rf"<r(\d)>(?:\s+\w+){{0,3}}?\s+(?:after|following)\s+{_ART}<r(\d)>", re.I)
+_AFTER_RE = re.compile(rf"<r(\d)>(?:[\s,]+\w+){{0,3}}?[\s,]+(?:after|following)\s+{_ART}<r(\d)>", re.I)
 _UNAVAILABLE_RE = re.compile(
     rf"\b(psychometric|typing|personality|iq|english(?:\s+language)?|language(?:\s+proficiency)?|case[\s-]stud(?:y|ies)|system[\s-]design"
     rf"|take[\s-]home|presentation|whiteboard|pair[\s-]programming|handwriting|culture[\s-]fit|behaviou?ral|verbal|reasoning"
@@ -612,9 +612,15 @@ def preview_plan(objective: str, *, config: dict | None = None, stages: list[str
             model_stages, unclear = reading = _read_rounds(raw)
             result["compliance"].update(model_stages=model_stages, raw=not unclear and model_stages == features["stages"])
             if unclear or model_stages != features["stages"]:
-                open_to_models = not unclear and constraints["source"] == "default" and bool(_ROUND_RE.search(objective))
-                if open_to_models and _second_round_reading(
-                        objective, db=db, org_id=org_id, campaign_id=campaign_id, task_id=task_id) == (model_stages, False):
+                # The readers differ, so the verifier model reads the objective too, without seeing either answer.
+                # It sides with the rules: the rules stand, whatever the first model said. It sides with the
+                # first model: that reading is used only where the rules found no instruction at all; against an
+                # instruction the rules did read, HR is asked. No agreement, or no answer: HR is asked.
+                second = _second_round_reading(objective, db=db, org_id=org_id, campaign_id=campaign_id, task_id=task_id)
+                result["compliance"]["second_reading"] = list(second[0]) if second and not second[1] else None
+                if second == (features["stages"], False):
+                    result["compliance"]["read_by"] = "rules, confirmed by the verifier model"
+                elif second == (model_stages, False) and not unclear and constraints["source"] == "default" and _ROUND_RE.search(objective):
                     features = objective_features(objective, config, model_stages)
                     baseline = deterministic_plan(objective, features)
                     constraints.update(stages=model_stages, source="model_reading_confirmed")
