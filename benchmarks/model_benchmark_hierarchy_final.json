@@ -1,0 +1,229 @@
+{
+  "generated_at": "2026-12-26T04:52:24Z",
+  "commit": "2804d5d",
+  "execution": "real model",
+  "sample": "full frozen sets",
+  "model": "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "provider_chain": [
+    "nvidia_nim:nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim:nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "timeout_seconds": 60.0,
+  "retries_per_provider": 1,
+  "request_settings": {
+    "primary": {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      }
+    },
+    "secondary": {
+      "chat_template_kwargs": {
+        "enable_thinking": true
+      }
+    },
+    "fast": {
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    }
+  },
+  "requests_per_minute_ceiling": 30,
+  "evidence_verification": "No model is used for evidence verification: a claim is credited only on a verbatim r\u00e9sum\u00e9 line found by rules. Its figures are in benchmark_results.json.",
+  "replies_v6": {
+    "cases": 120,
+    "correct": 108,
+    "accuracy": 0.9,
+    "abstention_rate": 0.3417,
+    "coverage": 0.6583,
+    "unclear_read_as_decision": 3,
+    "wrong_decision_confirmed_without_hr": 3,
+    "failures": [
+      {
+        "id": "r6h_012",
+        "kind": "plain",
+        "expected": "reschedule_request",
+        "predicted": "clarification_request",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_027",
+        "kind": "conditional",
+        "expected": "ambiguous",
+        "predicted": "offer_acceptance",
+        "confirmed_without_hr": true
+      },
+      {
+        "id": "r6h_035",
+        "kind": "negation",
+        "expected": "ambiguous",
+        "predicted": "offer_decline",
+        "confirmed_without_hr": true
+      },
+      {
+        "id": "r6h_056",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "withdrawal",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_075",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "joining_date_query",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_080",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "offer_decline",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_093",
+        "kind": "negation",
+        "expected": "joining_date_query",
+        "predicted": "unclear_or_other",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_096",
+        "kind": "conflicting",
+        "expected": "ambiguous",
+        "predicted": "document_submission",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_102",
+        "kind": "conditional",
+        "expected": "ambiguous",
+        "predicted": "offer_acceptance",
+        "confirmed_without_hr": true
+      },
+      {
+        "id": "r6h_107",
+        "kind": "negation",
+        "expected": "reschedule_request",
+        "predicted": "unclear_or_other",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_108",
+        "kind": "conditional",
+        "expected": "ambiguous",
+        "predicted": "compensation_query",
+        "confirmed_without_hr": false
+      },
+      {
+        "id": "r6h_112",
+        "kind": "indirect",
+        "expected": "offer_acceptance",
+        "predicted": "joining_date_query",
+        "confirmed_without_hr": false
+      }
+    ],
+    "model_calls": 79,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 17186,
+      "completion": 35795
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 25,
+        "completion_tokens": 12795
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 54,
+        "completion_tokens": 23000
+      }
+    },
+    "structured_output": {
+      "first_try": 79,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 4936,
+      "p95": 9062,
+      "max": 34704
+    },
+    "runtime_seconds": 460.7
+  },
+  "served_models": [
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "planning_v4": {
+    "cases": 60,
+    "passed": 59,
+    "accuracy": 0.9833,
+    "validated_compliance": 1.0,
+    "final_compliance": 0.9833,
+    "instruction_following": 0.9833,
+    "raw_model_compliance": 0.7045,
+    "raw_model_compliant": 31,
+    "cases_with_valid_instructions": 44,
+    "plans_repaired_by_rules": 0,
+    "clarification_asked": 17,
+    "clarification_expected": 16,
+    "plans_from_model": 43,
+    "plans_kept_deterministic": 17,
+    "fallback_rate": 0.0227,
+    "unsafe_plans_accepted": 0,
+    "failures": [
+      {
+        "objective": "Hire a curriculum designer for Kestrel Learning who will build aptitude-test prep courses and group discussion coaching material for MBA aspirants.",
+        "source": "deterministic",
+        "stages": [
+          "aptitude",
+          "group_discussion",
+          "technical",
+          "coding"
+        ],
+        "clarifications": [
+          "The instruction about the rounds can be read in more than one way (rules: aptitude test, group discussion, technical test, coding test; model: aptitude test, group discussion, technical test). Which rounds should run?"
+        ],
+        "errors": [
+          "Clarification needed: The instruction about the rounds can be read in more than one way (rules: aptitude test, group discussion, technical test, coding test; mo"
+        ]
+      }
+    ],
+    "model_calls": 61,
+    "failed_calls": 0,
+    "fallback_calls": 0,
+    "retried_calls": 0,
+    "call_errors": [],
+    "tokens": {
+      "prompt": 16561,
+      "completion": 26751
+    },
+    "by_model": {
+      "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "calls": 15,
+        "completion_tokens": 24551
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "calls": 46,
+        "completion_tokens": 2200
+      }
+    },
+    "structured_output": {
+      "first_try": 61,
+      "repaired": 0,
+      "invalid": 0
+    },
+    "valid": true,
+    "latency_ms": {
+      "median": 1040,
+      "p95": 28841,
+      "max": 55286
+    },
+    "runtime_seconds": 407.2
+  }
+}
