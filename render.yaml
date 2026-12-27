@@ -1,0 +1,44 @@
+# Public synthetic hackathon demo; code execution is explicitly unavailable.
+# No credentials are committed. Confirm plan availability and cost on Render before creating.
+services:
+  - type: web
+    name: thenewhr-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./deploy/Dockerfile.cloud
+    dockerContext: .
+    healthCheckPath: /api/ready
+    envVars:
+      - key: THENEWHR_ENV
+        value: production
+      - key: THENEWHR_DEMO_MODE
+        value: "0"
+      - key: THENEWHR_SANDBOX_POLICY
+        value: strict
+      - key: THENEWHR_SANDBOX_RUNTIME
+        value: none
+      - key: THENEWHR_FI_LOCAL_EVALS
+        value: "0"
+      - key: THENEWHR_JWT_SECRET
+        generateValue: true
+      - key: THENEWHR_BOOTSTRAP_ADMIN_EMAIL
+        value: hr@thenewhr.local
+      - key: THENEWHR_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      - key: THENEWHR_DB_URL
+        fromDatabase:
+          name: thenewhr-demo-db
+          property: connectionString
+      - key: THENEWHR_LLM_PROVIDER
+        value: deterministic
+      - key: PORT
+        value: "10000"
+databases:
+  - name: thenewhr-demo-db
+    plan: free
+    region: singapore
+    databaseName: thenewhr
+    user: thenewhr
+    ipAllowList: []

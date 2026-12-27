@@ -1,0 +1,25 @@
+# Managed-host demo: no coding tools or local judge runtime.
+FROM node:22-bookworm-slim AS frontend-build
+WORKDIR /frontend
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app \
+    THENEWHR_ENV=production THENEWHR_DEMO_MODE=0 \
+    THENEWHR_SANDBOX_RUNTIME=none THENEWHR_SANDBOX_POLICY=strict \
+    THENEWHR_FRONTEND_DIST=/app/frontend/dist PORT=10000
+WORKDIR /app
+COPY requirements-cloud.txt ./
+RUN pip install --no-cache-dir -r requirements-cloud.txt
+COPY thenewhr/ ./thenewhr/
+COPY migrations/ ./migrations/
+COPY alembic.ini ./
+COPY deploy/start.sh ./deploy/start.sh
+COPY --from=frontend-build /frontend/dist ./frontend/dist
+RUN useradd --create-home --uid 10001 app && chown -R app:app /app
+USER app
+EXPOSE 10000
+CMD ["sh", "deploy/start.sh"]

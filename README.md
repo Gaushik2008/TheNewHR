@@ -54,6 +54,12 @@ PYTHONPATH=. python3 scripts/demo_end_to_end.py --base-url http://127.0.0.1:8080
 
 The script prints only values read back from the API. A captured run is in `docs/demo_run_output.txt`.
 
+## Public hackathon demo
+
+For a public synthetic demonstration, use the Render blueprint in `render.yaml` (coding execution disabled),
+or the full Docker Compose VM deployment with HTTPS and an isolated judge. Initialize a private HR password;
+never use the published local demo account on the internet. See [deployment steps](docs/DEPLOYMENT.md).
+
 ## What works (implemented and exercised)
 
 * **Campaign planning and lifecycle** – natural-language objective → editable plan → draft → active →
@@ -109,7 +115,7 @@ The script prints only values read back from the API. A captured run is in `docs
 * **Group discussion:** text room, moderator and peer-to-peer audio/video. Verified with two browser
   contexts on one machine, not across networks.
 * **Database:** SQLite locally; PostgreSQL with Alembic migrations passes the suite in CI.
-* **Deployment:** local and container. No public URL.
+* **Deployment:** local and Docker Compose; public demo configurations for Render and a TLS-backed VM are in [Deployment](docs/DEPLOYMENT.md). No public URL has been verified.
 * **Interviews:** scheduling with conflict detection and time zones against a local mock calendar; no
   external calendar is contacted.
 * **Written answers:** HR adds a question and a rubric in the Assessment studio; it is published in the next

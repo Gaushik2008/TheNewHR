@@ -16,6 +16,7 @@ import re
 from sqlalchemy.orm import Session
 
 from . import llm
+from .config import settings
 from .models import Campaign
 from .utils import dumps, loads, now_iso
 
@@ -192,6 +193,8 @@ def objective_features(objective: str, config: dict | None = None, stages: list[
     chosen_stages = [r for r in ROUNDS if r in (stages or cfg.get("stages") or [])]  # HR's own selection wins
     if not chosen_stages:
         chosen_stages = round_constraints(objective)["stages"]
+    if settings.coding_disabled:
+        chosen_stages = [stage for stage in chosen_stages if stage != "coding"]
     features = {
         "stages": chosen_stages,
         "coding": "coding" in chosen_stages,

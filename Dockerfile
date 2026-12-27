@@ -39,5 +39,5 @@ USER app
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/live', timeout=3).status == 200 else 1)"
-# Migrations run first. exec hands signals to uvicorn so a stop is a graceful shutdown.
-CMD ["sh", "-c", "alembic upgrade head && exec python -m uvicorn thenewhr.main:app --host 0.0.0.0 --port 8080"]
+# deploy/start.sh validates the settings, runs migrations, then execs uvicorn so a stop is graceful.
+CMD ["sh", "deploy/start.sh"]

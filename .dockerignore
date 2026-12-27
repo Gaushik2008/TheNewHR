@@ -11,3 +11,6 @@ artifacts
 backups
 docs
 benchmarks/model_*
+frontend/dist
+.venv*
+**/.venv*

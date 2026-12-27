@@ -289,6 +289,7 @@ function CampaignsPage({ navigate }: { navigate: (p: string) => void }) {
             {errors.length > 0 && <ErrorBox message={errors.join(' ')} />}
             {plan && (
               <div className="space-y-3 border-t border-neutral-200 pt-3">
+                {plan.deployment_notice && <Notice tone="amber">{plan.deployment_notice}</Notice>}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Job title"><input className="input" value={plan.job_title} onChange={(e) => updatePlan({ job_title: e.target.value })} /></Field>
                   <Field label="Openings"><input className="input" type="number" min={1} max={500} value={plan.openings} onChange={(e) => updatePlan({ openings: Number(e.target.value) })} /></Field>
@@ -304,7 +305,7 @@ function CampaignsPage({ navigate }: { navigate: (p: string) => void }) {
                   <div className="flex flex-wrap gap-3">
                     {DEFAULT_STAGES.map((s) => (
                       <label key={s} className="flex items-center gap-1.5 text-[13px] capitalize">
-                        <input type="checkbox" checked={plan.stages.includes(s)} onChange={(e) => updatePlan({ stages: e.target.checked ? [...plan.stages, s] : plan.stages.filter((x: string) => x !== s) })} />
+                        <input type="checkbox" checked={plan.stages.includes(s)} disabled={s === 'coding' && !!plan.deployment_notice} onChange={(e) => updatePlan({ stages: e.target.checked ? [...plan.stages, s] : plan.stages.filter((x: string) => x !== s) })} />
                         {s.replace('_', ' ')}
                       </label>
                     ))}
@@ -318,7 +319,7 @@ function CampaignsPage({ navigate }: { navigate: (p: string) => void }) {
                   <Field label="Group size"><input className="input" type="number" min={2} max={10} value={plan.config?.group_discussion?.group_size ?? 4} onChange={(e) => updateConfig('group_discussion', { group_size: Number(e.target.value) })} /></Field>
                   <Field label="Technical minutes"><input className="input" type="number" value={plan.config?.technical?.duration_minutes ?? 90} onChange={(e) => updateConfig('technical', { duration_minutes: Number(e.target.value) })} /></Field>
                   <Field label="Technical questions (incl. coding)"><input className="input" type="number" min={3} max={30} value={plan.config?.technical?.question_count ?? 8} onChange={(e) => updateConfig('technical', { question_count: Number(e.target.value) })} /></Field>
-                  <Field label="Coding problems"><input className="input" type="number" min={0} max={4} value={plan.config?.technical?.coding_count ?? 2} onChange={(e) => updateConfig('technical', { coding_count: Number(e.target.value) })} /></Field>
+                  <Field label="Coding problems"><input className="input" type="number" min={0} max={4} value={plan.config?.technical?.coding_count ?? 2} disabled={!!plan.deployment_notice} onChange={(e) => updateConfig('technical', { coding_count: Number(e.target.value) })} /></Field>
                 </div>
                 <div>
                   <div className="label">Assessment weights (must total 1.0 — current {weightSum.toFixed(2)})</div>
@@ -326,7 +327,7 @@ function CampaignsPage({ navigate }: { navigate: (p: string) => void }) {
                     {['aptitude', 'technical', 'coding', 'discussion'].map((k) => (
                       <label key={k} className="text-[12px] capitalize">
                         {k}
-                        <input className="input mt-1" type="number" step="0.05" min={0} max={1} value={plan.config?.weights?.[k] ?? 0} onChange={(e) => updateWeight(k, Number(e.target.value))} />
+                        <input className="input mt-1" type="number" step="0.05" min={0} max={1} value={plan.config?.weights?.[k] ?? 0} disabled={k === 'coding' && !!plan.deployment_notice} onChange={(e) => updateWeight(k, Number(e.target.value))} />
                       </label>
                     ))}
                   </div>

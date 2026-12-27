@@ -1,0 +1,35 @@
+# Extend the existing full-stack compose file for a TLS-backed synthetic demo on a VM.
+# Run: docker compose -f docker-compose.yml -f deploy/compose.public.yml up -d --build
+services:
+  app:
+    environment:
+      THENEWHR_ENV: production
+      THENEWHR_DEMO_MODE: "0"
+      THENEWHR_JWT_SECRET: "${THENEWHR_JWT_SECRET:?Set a strong JWT secret}"
+      THENEWHR_BOOTSTRAP_ADMIN_PASSWORD: "${THENEWHR_BOOTSTRAP_ADMIN_PASSWORD:-}"
+      THENEWHR_JUDGE_TOKEN: "${THENEWHR_JUDGE_TOKEN:?Set a strong judge token}"
+      THENEWHR_DB_URL: "postgresql+psycopg://thenewhr:${POSTGRES_PASSWORD:?Set a URL-safe database password}@db:5432/thenewhr"
+  db:
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set a URL-safe database password}"
+  judge:
+    environment:
+      THENEWHR_JUDGE_TOKEN: "${THENEWHR_JUDGE_TOKEN:?Set a strong judge token}"
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      THENEWHR_DOMAIN: "${THENEWHR_DOMAIN:?Set your public DNS hostname}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [default]
+volumes:
+  caddy_data:
+  caddy_config:

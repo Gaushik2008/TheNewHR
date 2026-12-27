@@ -86,6 +86,9 @@ services:
       THENEWHR_PUBLIC_DEMO: "${THENEWHR_PUBLIC_DEMO:-0}"
       THENEWHR_DB_URL: "postgresql+psycopg://thenewhr:${POSTGRES_PASSWORD}@db:5432/thenewhr"
       THENEWHR_JWT_SECRET: "${THENEWHR_JWT_SECRET:?set THENEWHR_JWT_SECRET in .env.production}"
+      # First HR administrator of a real (non-demonstration) deployment; created once on an empty database.
+      THENEWHR_BOOTSTRAP_ADMIN_EMAIL: "${THENEWHR_BOOTSTRAP_ADMIN_EMAIL:-hr@thenewhr.local}"
+      THENEWHR_BOOTSTRAP_ADMIN_PASSWORD: "${THENEWHR_BOOTSTRAP_ADMIN_PASSWORD:-}"
       THENEWHR_TOKEN_TTL_HOURS: "${THENEWHR_TOKEN_TTL_HOURS:-12}"
       THENEWHR_JUDGE_URL: "http://judge:8090"
       THENEWHR_JUDGE_TOKEN: "${THENEWHR_JUDGE_TOKEN}"

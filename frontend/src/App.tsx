@@ -6,19 +6,22 @@ import { PortalApp, PublicOpenings } from './portal';
 
 function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone: () => void }) {
   const toast = useToast();
-  const [mode, setMode] = useState('');  // from the server: local_demo, public_demo or production
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [localDemo, setLocalDemo] = useState(false);
+  const [codingDisabled, setCodingDisabled] = useState(false);
+  const [publicDemo, setPublicDemo] = useState(false);
   const [candEmail, setCandEmail] = useState('');
   const [reference, setReference] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    get('/live').then((live) => {
-      setMode(live.mode || 'production');
-      if (live.mode === 'local_demo') { setEmail('hr@thenewhr.local'); setPassword('demo1234'); }
-    }).catch(() => setMode('production'));
+    let cancelled = false;
+    get<{ local_demo: boolean; coding_disabled: boolean; public_demo?: boolean }>('/public-config')
+      .then((config) => { if (!cancelled) { setLocalDemo(config.local_demo === true); setCodingDisabled(config.coding_disabled === true); setPublicDemo(config.public_demo === true); } })
+      .catch(() => {}); // Fail closed: do not reveal or prefill the local demo credentials.
+    return () => { cancelled = true; };
   }, []);
 
   async function hrLogin(e: React.FormEvent) {
@@ -26,7 +29,7 @@ function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone:
     setError('');
     setBusy(true);
     try {
-      const res = mode === 'public_demo' ? await post('/auth/demo-login', {}) : await post('/auth/login', { email, password });
+      const res = publicDemo ? await post('/auth/demo-login', {}) : await post('/auth/login', { email, password });
       setSession(res.token, 'user');
       toast('Signed in as HR.');
       onDone();
@@ -70,7 +73,7 @@ function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone:
       </div>
       {error && <div className="md:col-span-2"><ErrorBox message={error} /></div>}
       <Card title="HR sign in">
-        {mode === 'public_demo' ? (
+        {publicDemo ? (
           <form onSubmit={hrLogin} className="space-y-3">
             <Notice tone="blue">
               Public demonstration. Everything here is synthetic and shared with other visitors: do not enter real
@@ -82,20 +85,19 @@ function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone:
             </p>
           </form>
         ) : (
-          <form onSubmit={hrLogin} className="space-y-3">
-            <Field label="Work email">
-              <input className="input" type="email" value={email} autoComplete="username" onChange={(e) => setEmail(e.target.value)} required />
-            </Field>
-            <Field label="Password">
-              <input className="input" type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} required />
-            </Field>
-            <button className="btn btn-primary w-full" disabled={busy || !mode} type="submit">{busy ? 'Signing in…' : 'Sign in to HR Command Center'}</button>
-            {mode === 'local_demo' && (
-              <Notice tone="blue">
-                Local demo account: <code>hr@thenewhr.local</code> / <code>demo1234</code>. Synthetic demo data only.
-              </Notice>
-            )}
-          </form>
+        <form onSubmit={hrLogin} className="space-y-3">
+          <Field label="Work email">
+            <input className="input" type="email" value={email} autoComplete="username" onChange={(e) => setEmail(e.target.value)} required />
+          </Field>
+          <Field label="Password">
+            <input className="input" type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} required />
+          </Field>
+          <button className="btn btn-primary w-full" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in to HR Command Center'}</button>
+          {localDemo ? <Notice tone="blue">
+            Local demo account: <code>hr@thenewhr.local</code> / <code>demo1234</code>.
+            <button className="link ml-2" type="button" onClick={() => { setEmail('hr@thenewhr.local'); setPassword('demo1234'); }}>Use demo login</button>
+          </Notice> : <p className="text-[12px] text-neutral-500">Use the private credentials supplied by your administrator.</p>}
+        </form>
         )}
       </Card>
       <Card title="Candidate portal sign in">
@@ -114,8 +116,9 @@ function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone:
       </Card>
       <div className="md:col-span-2">
         <Notice tone="amber">
-          Demonstration build. External services (SMTP, GitHub, Future AGI cloud) run in clearly labelled local or
-          simulated modes unless configured. The group discussion room is text-based. No automatic rejection or ranking exists.
+          Demonstration build: use synthetic data only. Do not upload actual applicant resumes or personal information.
+          External services are labelled local, simulated or configured. Consequential decisions require human approval.
+          {codingDisabled && ' Coding execution is disabled in this hosted demo; isolated code judging requires the full VM deployment.'}
         </Notice>
       </div>
     </main>

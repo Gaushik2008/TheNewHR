@@ -62,5 +62,5 @@ on the chosen provider with a real certificate.
 
 1,430 deterministic benchmark cases with no critical violation; blind written-answer scoring 95.5%; blind
 planning compliance 95%; blind reply classification 91.7% with no unsafe reading on set v7; 230 exported
-Future AGI demo events. This pass re-ran the unit suite (118 passed, 2 skipped: the earlier 114 plus 4 new)
+Future AGI demo events. This pass re-ran the unit suite (122 passed, 2 skipped: the earlier 114 plus 8 new deployment tests)
 and the browser workflow and WebRTC suites; it did not repeat the model benchmarks.

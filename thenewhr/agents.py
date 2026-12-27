@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from . import observability
 from . import comms, exams, gd, questions, sandbox, screening
+from .config import settings
 from .evaluation import record_evaluation
 from .models import (
     Application,
@@ -200,6 +201,13 @@ def parse_campaign_request(text: str) -> dict:
             "accommodations": "Reasonable time extensions are applied by the recruiter on request.",
         },
     }
+    if settings.coding_disabled:
+        plan["stages"] = [stage for stage in plan["stages"] if stage != "coding"]
+        plan["config"]["technical"]["coding_count"] = 0
+        plan["config"]["weights"].update(coding=0.0, technical=0.55)
+        plan["deployment_notice"] = "Coding execution is disabled on this hosted instance. Use the isolated VM deployment for coding rounds."
+        if not plan["stages"]:
+            errors.append("Coding-only campaigns require the isolated judge worker.")
     if errors:
         plan["errors"] = errors
     return plan
@@ -225,6 +233,14 @@ def validate_campaign_config(config: dict) -> list[str]:
     stages = config.get("stages", DEFAULT_STAGES)
     if not isinstance(stages, list):
         errors.append("Stages must be a list.")
+    if settings.coding_disabled:
+        technical = cfg.get("technical") or {}
+        try:
+            includes_coding = int(technical.get("coding_count", 0)) > 0
+        except (AttributeError, TypeError, ValueError):
+            includes_coding = True
+        if includes_coding or (isinstance(stages, list) and "coding" in stages):
+            errors.append("Coding execution is disabled on this instance. Remove the coding round and set coding problems to zero.")
     for key, lo, hi in (("aptitude", 5, 180), ("group_discussion", 5, 90), ("technical", 10, 240)):
         section = cfg.get(key) or {}
         if isinstance(section, dict) and "duration_minutes" in section:
@@ -247,6 +263,8 @@ def validate_campaign_config(config: dict) -> list[str]:
                     v = float(value)
                     if not 0 <= v <= 1:
                         errors.append(f"Weight for {name} must be between 0 and 1.")
+                    if settings.coding_disabled and name == "coding" and v != 0:
+                        errors.append("Coding weight must be zero when coding execution is disabled.")
                     total += v
                 except (TypeError, ValueError):
                     errors.append(f"Weight for {name} must be a number.")
@@ -1167,6 +1185,10 @@ class EvaluationAgent:
         weight_available_sum = 0.0
         component_rows = []
         for kind in ("aptitude", "technical", "coding"):
+            if kind == "coding" and settings.coding_disabled:
+                component_rows.append({"kind": kind, "score": None, "max_score": None, "weight": 0.0,
+                                       "weighted_points": None, "status": "not_enabled"})
+                continue
             comp = components.get(kind)
             weight = float(weights.get(kind, 0.0))
             if comp and comp["max_score"] > 0 and kind in {s for s in cfg.get("stages", [])} | {"coding"}:
@@ -1195,7 +1217,7 @@ class EvaluationAgent:
         # Discussion is subjective: present transcript evidence only, never auto-scored.
         component_rows.append({"kind": "discussion", "score": None, "max_score": None, "weight": float(weights.get("discussion", 0.0)),
                                "weighted_points": None, "status": "human_review_required"})
-        missing = [k for k in ("aptitude", "technical", "coding") if k not in components]
+        missing = [k for k in ("aptitude", "technical", "coding") if k not in components and not (k == "coding" and settings.coding_disabled)]
         objective_total = round(weighted_available / weight_available_sum, 4) if weight_available_sum > 0 else None
         docs = db.scalars(select(ResumeDocument).where(ResumeDocument.application_id == application.id)).all()
         return {
