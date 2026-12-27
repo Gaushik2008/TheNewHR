@@ -8,3 +8,5 @@ frontend/node_modules/
 .thenewhr_secret
 .thenewhr_state/
 .venv311/
+!.env.production.example
+backups/

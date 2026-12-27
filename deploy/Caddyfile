@@ -1,0 +1,43 @@
+# Public entry point. Caddy obtains and renews the certificate for THENEWHR_DOMAIN on its own and
+# redirects HTTP to HTTPS. THENEWHR_DOMAIN=localhost gives a locally signed certificate for testing.
+{
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
+	}
+}
+
+{$THENEWHR_DOMAIN} {
+	encode zstd gzip
+
+	# Résumé uploads are capped at 5 MB by the application; this stops anything larger at the door.
+	request_body {
+		max_size 16MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=()"
+		# The code editor needs inline styles, blob workers and data: fonts; everything else is same-origin.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	# The API browser stays inside. /api/health gives details only to signed-in HR (thenewhr/main.py).
+	@internal path /api/docs /api/docs/* /api/openapi.json
+	respond @internal 404
+
+	reverse_proxy app:8080 {
+		# Model-backed steps can take minutes; event streams are flushed as they arrive.
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 300s
+		}
+	}
+}

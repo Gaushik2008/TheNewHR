@@ -101,3 +101,8 @@ Jobs: backend, postgres, compose, browser, dependency-scan, frontend. Status of 
 | Local Docker | `sudo usermod -aG docker $USER`, then sign out and in |
 | Public URL | A hosting account; see `docs/DEPLOYMENT.md` |
 | Submission | Register by 31 December; record the 2–3 minute video; submit by 7 January 2027, 11:59 PM IST |
+
+## Deployment readiness (2026-12-27)
+
+Scored separately in [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md): 8 / 10 for readiness to deploy,
+with nothing deployed. The scores above are unchanged; no model benchmark was repeated.

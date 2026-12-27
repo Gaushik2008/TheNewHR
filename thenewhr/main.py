@@ -7,6 +7,7 @@ import hmac
 import io
 import json
 import logging
+import os
 import re
 import time
 from typing import Any, Optional
@@ -49,7 +50,18 @@ def _startup() -> None:
         orch.recover_interrupted_runs(db)
         orch.enforce_retention(db, settings.retention_days)
         db.commit()
-    if settings.demo_mode:
+    if settings.public_demo:
+        import secrets
+
+        from .seed import DEMO_ORG, ensure_demo_users
+
+        with SessionLocal() as db:
+            other = db.scalar(select(func.count()).select_from(models.Organization).where(models.Organization.name != DEMO_ORG))
+            if other:  # never open a database that holds a real organisation to anonymous visitors
+                raise RuntimeError("THENEWHR_PUBLIC_DEMO refuses to start: this database holds organisations other than the synthetic demo.")
+            ensure_demo_users(db, password=secrets.token_urlsafe(32))  # nobody knows it; entry is /api/auth/demo-login
+            db.commit()
+    elif settings.demo_mode:
         from .seed import ensure_demo_users
 
         with SessionLocal() as db:
@@ -58,6 +70,28 @@ def _startup() -> None:
 
 
 _access_log = logging.getLogger("thenewhr.access")
+_request_times: dict[str, list[float]] = {}  # shortcut: in memory, one process; move to the proxy or a store with several workers
+# Closed in the public demonstration: they would lock other visitors out, delete data or reach outside.
+PUBLIC_DEMO_BLOCKED = re.compile(r"^/api/(auth/mfa/|auth/logout-all$|admin/|candidates/[^/]+/erase$|integrations/|llm/test$|campaigns/[^/]+/emails/poll$)")
+
+
+def _refuse(request: Request) -> tuple[int, str] | None:
+    """Per-address request limit for the API, and the routes the public demonstration keeps closed."""
+    path = request.url.path
+    if not path.startswith("/api/") or path == "/api/live":
+        return None
+    if settings.public_demo and request.method != "GET" and PUBLIC_DEMO_BLOCKED.match(path):
+        return 403, "This action is switched off in the public demonstration."
+    limit = settings.rate_limit_per_minute
+    if limit:
+        now, key = time.monotonic(), request.client.host if request.client else "unknown"
+        recent = [t for t in _request_times.get(key, []) if now - t < 60]
+        if len(recent) >= limit:
+            return 429, "Too many requests. Wait a minute and try again."
+        _request_times[key] = recent + [now]
+        if len(_request_times) > 10000:  # bound memory under a spray of addresses
+            _request_times.pop(next(iter(_request_times)))
+    return None
 
 
 @app.middleware("http")
@@ -66,7 +100,8 @@ async def _structured_access_log(request: Request, call_next):
     started = time.perf_counter()
     status = 500
     try:
-        response = await call_next(request)
+        refusal = _refuse(request)
+        response = JSONResponse(status_code=refusal[0], content={"detail": refusal[1]}) if refusal else await call_next(request)
         status = response.status_code
         return response
     finally:
@@ -298,12 +333,18 @@ def _application_summary(app: Application, candidate, campaign, ev, results) -> 
 @app.get("/api/live")
 def live():
     """Liveness: the process answers. Readiness (database, sandbox) is /api/health."""
-    return {"status": "alive"}
+    mode = "public_demo" if settings.public_demo else "local_demo" if settings.demo_mode else "production"
+    return {"status": "alive", "mode": mode}  # the sign-in page shows demo help only in a demo
 
 
 @app.get("/api/health")
-def health(db: Session = Depends(get_db)):
+def health(request: Request, db: Session = Depends(get_db)):
     db.execute(text("select 1"))
+    if os.getenv("THENEWHR_ENV", "development").lower() == "production":
+        try:  # in production the details below are for signed-in HR; anyone else learns only that it is up
+            require_hr(current_principal(request, db))
+        except HTTPException:
+            return {"status": "ok"}
     return {
         "status": "ok",
         "version": app.version,
@@ -336,6 +377,19 @@ def login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="A valid authenticator code is required.",
                             headers={"X-MFA-Required": "totp"})
     login_succeeded(key)
+    token = create_token({"kind": "user", "sub": user.id, "role": user.role, "org_id": user.org_id})
+    return {"token": token, "user": {"id": user.id, "email": user.email, "name": user.display_name,
+                                     "role": user.role, "org_id": user.org_id}}
+
+
+@app.post("/api/auth/demo-login")
+def demo_login(db: Session = Depends(get_db)):
+    """Public demonstration only: a short session as the synthetic recruiter, without a password."""
+    if not settings.public_demo:
+        raise HTTPException(status_code=404, detail="Not found.")
+    from .seed import DEMO_RECRUITER_EMAIL
+
+    user = get_user_by_email(db, DEMO_RECRUITER_EMAIL)
     token = create_token({"kind": "user", "sub": user.id, "role": user.role, "org_id": user.org_id})
     return {"token": token, "user": {"id": user.id, "email": user.email, "name": user.display_name,
                                      "role": user.role, "org_id": user.org_id}}

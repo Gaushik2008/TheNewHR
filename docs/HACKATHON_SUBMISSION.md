@@ -245,3 +245,9 @@ screenshots to capture and the defects the verification found: `docs/FUTURE_AGI_
 
 "One thing fixed because a trace showed it was wrong": the first verification run showed that a rejected key still
 reported success, and the demo's trace had no human-approval or self-correction events. All three are fixed.
+
+## Deployment status (2026-12-27)
+
+Not deployed; there is no public URL yet. A production stack (Caddy HTTPS, app, PostgreSQL, sandbox worker)
+and a restricted no-password judge demonstration are ready and verified locally and in CI. See
+`docs/PRODUCTION_READINESS.md`. Add the URL to this file after the first deploy.

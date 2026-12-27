@@ -168,7 +168,7 @@ def test_login_is_throttled_after_repeated_failures_and_liveness_needs_no_auth(c
     assert client.post("/api/auth/candidate-login",
                        json={"email": "x@example.test", "reference": "NH-000001"}).status_code == 429
     security._login_failures.clear()
-    assert client.get("/api/live").json() == {"status": "alive"}
+    assert client.get("/api/live").json()["status"] == "alive"
 
 
 def test_demo_accounts_are_off_by_default_in_production(monkeypatch):
@@ -305,3 +305,61 @@ def test_retention_blanks_old_resume_text_and_only_admins_may_run_it(client, hr)
     recruiter = {"Authorization": "Bearer " + client.post("/api/auth/login", json={
         "email": "recruiter@thenewhr.local", "password": "demo1234"}).json()["token"]}
     assert client.post("/api/admin/retention/run", headers=recruiter).status_code == 403
+
+
+def test_public_demo_configuration_is_checked():
+    from thenewhr.config import production_config_errors
+    good = {"THENEWHR_ENV": "production", "THENEWHR_JWT_SECRET": "x" * 40, "THENEWHR_JUDGE_TOKEN": "y" * 40,
+            "THENEWHR_DB_URL": "postgresql+psycopg://u:strong@db/thenewhr", "THENEWHR_JUDGE_URL": "http://judge:8090",
+            "THENEWHR_PUBLIC_DEMO": "1", "THENEWHR_RATE_LIMIT_PER_MINUTE": "600"}
+    assert production_config_errors(good) == []
+    assert any("real email" in e for e in production_config_errors({**good, "SMTP_HOST": "smtp.example.com"}))
+    assert any("RATE_LIMIT" in e for e in production_config_errors({**good, "THENEWHR_RATE_LIMIT_PER_MINUTE": "0"}))
+    assert any("DAILY_CALLS" in e for e in production_config_errors({**good, "NVIDIA_NIM_API_KEY": "k"}))
+    assert any("DEMO_MODE" in e for e in production_config_errors({**good, "THENEWHR_DEMO_MODE": "1"}))  # still refused
+
+
+def test_public_demo_entry_restrictions_and_request_limit(client, monkeypatch):
+    from thenewhr import main
+    assert client.post("/api/auth/demo-login").status_code == 404  # the entry does not exist outside the public demo
+    assert client.get("/api/live").json()["mode"] == "local_demo"
+
+    monkeypatch.setenv("THENEWHR_PUBLIC_DEMO", "1")
+    assert client.get("/api/live").json()["mode"] == "public_demo"
+    session = client.post("/api/auth/demo-login").json()
+    assert session["user"]["role"] == "recruiter"  # never the administrator
+    headers = {"Authorization": "Bearer " + session["token"]}
+    assert client.get("/api/overview", headers=headers).status_code == 200
+    import jwt
+    claims = jwt.decode(session["token"], options={"verify_signature": False})
+    assert claims["exp"] - claims["iat"] <= 2 * 3600  # short shared sessions
+    for path in ("/api/auth/mfa/setup", "/api/auth/logout-all", "/api/admin/retention/run", "/api/candidates/x/erase",
+                 "/api/llm/test", "/api/integrations/github/test", "/api/integrations/email/webhook",
+                 "/api/campaigns/x/emails/poll"):
+        res = client.post(path, headers=headers, json={})
+        assert res.status_code == 403 and "public demonstration" in res.json()["detail"], path
+
+    monkeypatch.setenv("THENEWHR_RATE_LIMIT_PER_MINUTE", "3")
+    main._request_times.clear()
+    codes = [client.get("/api/overview", headers=headers).status_code for _ in range(5)]
+    assert codes == [200, 200, 200, 429, 429]
+    assert client.get("/api/live").status_code == 200  # liveness is never limited
+    main._request_times.clear()
+
+
+def test_daily_hosted_model_budget_stops_calls(monkeypatch):
+    import pytest
+    from thenewhr import llm
+    monkeypatch.setenv("THENEWHR_LLM_DAILY_CALLS", "1")
+    monkeypatch.setitem(llm._NIM_DAY, "day", "")
+    monkeypatch.setattr(llm, "_NIM_CALLS", [])
+    llm._nim_pace()
+    with pytest.raises(llm.LLMUnavailable, match="daily call budget"):
+        llm._nim_pace()
+
+
+def test_production_health_gives_details_only_to_signed_in_hr(client, hr, monkeypatch):
+    assert "sandbox" in client.get("/api/health").json()  # development: open, as the local tooling expects
+    monkeypatch.setenv("THENEWHR_ENV", "production")
+    assert client.get("/api/health").json() == {"status": "ok"}
+    assert "sandbox" in client.get("/api/health", headers=hr["headers"]).json()

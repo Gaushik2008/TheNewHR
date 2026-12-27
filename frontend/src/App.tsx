@@ -6,19 +6,27 @@ import { PortalApp, PublicOpenings } from './portal';
 
 function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone: () => void }) {
   const toast = useToast();
-  const [email, setEmail] = useState('hr@thenewhr.local');
-  const [password, setPassword] = useState('demo1234');
+  const [mode, setMode] = useState('');  // from the server: local_demo, public_demo or production
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [candEmail, setCandEmail] = useState('');
   const [reference, setReference] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    get('/live').then((live) => {
+      setMode(live.mode || 'production');
+      if (live.mode === 'local_demo') { setEmail('hr@thenewhr.local'); setPassword('demo1234'); }
+    }).catch(() => setMode('production'));
+  }, []);
 
   async function hrLogin(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      const res = await post('/auth/login', { email, password });
+      const res = mode === 'public_demo' ? await post('/auth/demo-login', {}) : await post('/auth/login', { email, password });
       setSession(res.token, 'user');
       toast('Signed in as HR.');
       onDone();
@@ -62,18 +70,33 @@ function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone:
       </div>
       {error && <div className="md:col-span-2"><ErrorBox message={error} /></div>}
       <Card title="HR sign in">
-        <form onSubmit={hrLogin} className="space-y-3">
-          <Field label="Work email">
-            <input className="input" type="email" value={email} autoComplete="username" onChange={(e) => setEmail(e.target.value)} required />
-          </Field>
-          <Field label="Password">
-            <input className="input" type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} required />
-          </Field>
-          <button className="btn btn-primary w-full" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in to HR Command Center'}</button>
-          <Notice tone="blue">
-            Local demo account: <code>hr@thenewhr.local</code> / <code>demo1234</code>. Synthetic demo data only.
-          </Notice>
-        </form>
+        {mode === 'public_demo' ? (
+          <form onSubmit={hrLogin} className="space-y-3">
+            <Notice tone="blue">
+              Public demonstration. Everything here is synthetic and shared with other visitors: do not enter real
+              personal information. Emails are simulated, sessions end after two hours and the data is reset regularly.
+            </Notice>
+            <button className="btn btn-primary w-full" disabled={busy} type="submit">{busy ? 'Opening…' : 'Enter the demo as a recruiter'}</button>
+            <p className="text-[12px] text-neutral-500">
+              To try the candidate side, apply to an open role on the right; you receive an application reference to sign in with.
+            </p>
+          </form>
+        ) : (
+          <form onSubmit={hrLogin} className="space-y-3">
+            <Field label="Work email">
+              <input className="input" type="email" value={email} autoComplete="username" onChange={(e) => setEmail(e.target.value)} required />
+            </Field>
+            <Field label="Password">
+              <input className="input" type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} required />
+            </Field>
+            <button className="btn btn-primary w-full" disabled={busy || !mode} type="submit">{busy ? 'Signing in…' : 'Sign in to HR Command Center'}</button>
+            {mode === 'local_demo' && (
+              <Notice tone="blue">
+                Local demo account: <code>hr@thenewhr.local</code> / <code>demo1234</code>. Synthetic demo data only.
+              </Notice>
+            )}
+          </form>
+        )}
       </Card>
       <Card title="Candidate portal sign in">
         <form onSubmit={candidateLogin} className="space-y-3">

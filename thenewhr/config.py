@@ -72,7 +72,23 @@ class Settings:
 
     @property
     def token_ttl_hours(self) -> int:
-        return int(os.getenv("THENEWHR_TOKEN_TTL_HOURS", "12"))
+        hours = int(os.getenv("THENEWHR_TOKEN_TTL_HOURS", "12"))
+        return min(hours, 2) if self.public_demo else hours  # shared demo sessions expire quickly
+
+    @property
+    def public_demo(self) -> bool:
+        """A deployment that holds synthetic data only and lets visitors in without an account."""
+        return _bool("THENEWHR_PUBLIC_DEMO")
+
+    @property
+    def rate_limit_per_minute(self) -> int:
+        """Requests per client address per minute. 0 turns the limit off (local development)."""
+        return max(0, int(os.getenv("THENEWHR_RATE_LIMIT_PER_MINUTE", "0")))
+
+    @property
+    def llm_daily_calls(self) -> int:
+        """Hosted-model calls allowed per day for the whole deployment. 0 means no cap."""
+        return max(0, int(os.getenv("THENEWHR_LLM_DAILY_CALLS", "0")))
 
     @property
     def future_agi_observe(self) -> bool:
@@ -300,6 +316,12 @@ class Settings:
         return _bool("THENEWHR_DEMO_MODE", os.getenv("THENEWHR_ENV", "development").lower() != "production")
 
 
+PUBLIC_DEMO_FORBIDDEN_ENV = (
+    "SMTP_HOST", "SMTP_PASSWORD", "GMAIL_ACCESS_TOKEN", "GMAIL_API_TOKEN", "GRAPH_ACCESS_TOKEN",
+    "MICROSOFT_GRAPH_TOKEN", "IMAP_HOST", "IMAP_PASSWORD", "EMAIL_WEBHOOK_SECRET",
+)
+
+
 def production_config_errors(env: dict | None = None) -> list[str]:
     """Reasons this configuration must not serve production traffic. Empty outside production."""
     env = os.environ if env is None else env
@@ -322,6 +344,15 @@ def production_config_errors(env: dict | None = None) -> list[str]:
         errors.append("THENEWHR_JUDGE_TOKEN must be a random value of at least 32 characters.")
     if env.get("THENEWHR_SANDBOX_POLICY", "strict").lower() != "strict":
         errors.append("THENEWHR_SANDBOX_POLICY must be strict.")
+    if env.get("THENEWHR_PUBLIC_DEMO", "0").lower() in {"1", "true", "yes"}:
+        # A public demonstration must not be able to contact anyone or read a mailbox.
+        real_mail = [name for name in PUBLIC_DEMO_FORBIDDEN_ENV if env.get(name)]
+        if real_mail or env.get("THENEWHR_EMAIL_PROVIDER", "simulated").lower() not in {"", "auto", "simulated"}:
+            errors.append("THENEWHR_PUBLIC_DEMO forbids real email settings: " + ", ".join(real_mail or ["THENEWHR_EMAIL_PROVIDER"]) + ".")
+        if int(env.get("THENEWHR_RATE_LIMIT_PER_MINUTE", "0") or 0) <= 0:
+            errors.append("THENEWHR_PUBLIC_DEMO needs THENEWHR_RATE_LIMIT_PER_MINUTE above 0.")
+        if env.get("NVIDIA_NIM_API_KEY") and int(env.get("THENEWHR_LLM_DAILY_CALLS", "0") or 0) <= 0:
+            errors.append("THENEWHR_PUBLIC_DEMO with a hosted model key needs THENEWHR_LLM_DAILY_CALLS above 0.")
     return errors
 
 

@@ -133,6 +133,18 @@ Benchmark numbers describe extraction, validation, scoring and isolation on synt
 accuracy. Readiness is assessed at about 7.9/10 in `docs/RELEASE_READINESS.md`, with the gaps listed.
 Screens before and after the redesign: `docs/screenshots/`.
 
+## Production deployment
+
+Prepared and verified locally and in CI; **not deployed**. One Linux VM, Docker Compose, Caddy for HTTPS:
+
+```bash
+sudo deploy/ctl.sh setup-server && deploy/ctl.sh init   # then set THENEWHR_DOMAIN in .env.production
+deploy/ctl.sh deploy
+```
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md)
+and [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
 ## Hackathon
 
 Future AGI Hacks, Track 03 (Hiring and people). Deadline, judging criteria, the submission checklist and

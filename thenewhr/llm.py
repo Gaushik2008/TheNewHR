@@ -184,10 +184,17 @@ def provider_specs(chain: list[str] | None = None, tier: str = "complex") -> lis
 
 _NIM_CALLS: list[float] = []   # start times of recent NVIDIA requests, for pacing
 _NIM_COOLDOWN = {"until": 0.0}  # set when NVIDIA answers 429
+_NIM_DAY = {"day": "", "calls": 0}  # shortcut: per process, so a restart resets it; store it if the app gets more workers
 
 
 def _nim_pace(max_wait: float = 20.0) -> None:
     """Keep one key under its per-minute ceiling and honour a 429 cooldown. Raise instead of waiting long."""
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    if _NIM_DAY["day"] != today:
+        _NIM_DAY.update(day=today, calls=0)
+    if settings.llm_daily_calls and _NIM_DAY["calls"] >= settings.llm_daily_calls:
+        raise LLMUnavailable("nvidia_nim daily call budget for this deployment is used up")
+    _NIM_DAY["calls"] += 1
     now = time.monotonic()
     _NIM_CALLS[:] = [t for t in _NIM_CALLS if now - t < 60]
     wait = max(0.0, _NIM_COOLDOWN["until"] - now)

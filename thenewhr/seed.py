@@ -17,16 +17,19 @@ DEMO_HR_PASSWORD = "demo1234"
 DEMO_RECRUITER_EMAIL = "recruiter@thenewhr.local"
 
 
-def ensure_demo_users(db: Session) -> dict:
-    """Create demo HR accounts on first run. Passwords can be overridden in the environment."""
+def ensure_demo_users(db: Session, password: str | None = None) -> dict:
+    """Create demo HR accounts on first run. Passwords can be overridden in the environment.
+
+    The public demonstration passes a random ``password`` nobody knows: visitors enter through
+    /api/auth/demo-login, so no published password exists there."""
     org = db.scalar(select(Organization).where(Organization.name == DEMO_ORG))
     if org is None:
         org = Organization(id=new_id("org_"), name=DEMO_ORG, created_at=now_iso())
         db.add(org)
         db.flush()
     accounts = [
-        (DEMO_HR_EMAIL, os.getenv("THENEWHR_DEMO_HR_PASSWORD", DEMO_HR_PASSWORD), "hr_admin", "Demo HR Admin"),
-        (DEMO_RECRUITER_EMAIL, os.getenv("THENEWHR_DEMO_RECRUITER_PASSWORD", DEMO_HR_PASSWORD), "recruiter", "Demo Recruiter"),
+        (DEMO_HR_EMAIL, password or os.getenv("THENEWHR_DEMO_HR_PASSWORD", DEMO_HR_PASSWORD), "hr_admin", "Demo HR Admin"),
+        (DEMO_RECRUITER_EMAIL, password or os.getenv("THENEWHR_DEMO_RECRUITER_PASSWORD", DEMO_HR_PASSWORD), "recruiter", "Demo Recruiter"),
     ]
     created = []
     for email, password, role, name in accounts:

@@ -75,9 +75,9 @@ jobs:
           # The application container runs with default container security.
           test "$(docker inspect -f '{{.HostConfig.SecurityOpt}}' "$(docker compose ps -q app)")" = "[]"
           # The judge holds no database URL or application secret, and cannot reach the database or the internet.
-          ! docker compose exec -T judge env | grep -E "THENEWHR_DB|JWT|FI_|SMTP|POSTGRES|NVIDIA"
-          ! docker compose exec -T judge python -c "import socket; socket.create_connection(('db', 5432), 3)"
-          ! docker compose exec -T judge python -c "import socket; socket.create_connection(('1.1.1.1', 443), 3)"
+          if docker compose exec -T judge env | grep -E "THENEWHR_DB_URL|JWT|FI_|SMTP|POSTGRES|NVIDIA"; then exit 1; fi
+          if docker compose exec -T judge python -c "import socket; socket.create_connection(('db', 5432), 3)"; then exit 1; fi
+          if docker compose exec -T judge python -c "import socket; socket.create_connection(('1.1.1.1', 443), 3)"; then exit 1; fi
       - name: Full recruitment workflow through the stack
         run: docker compose exec -T app python scripts/demo_end_to_end.py --base-url http://127.0.0.1:8080
       - name: Benchmark inside the stack (code runs in the judge worker)
@@ -93,6 +93,29 @@ jobs:
           curl -sf http://127.0.0.1:8080/api/health | python3 -c "import json,sys; assert json.load(sys.stdin)['sandbox']['available']"
       - if: always()
         run: docker compose logs --tail 60
+      # The production configuration: HTTPS proxy, restricted public demonstration, backup and restore.
+      - name: Production stack (docker-compose.prod.yml through deploy/ctl.sh)
+        run: |
+          docker compose down -v
+          deploy/ctl.sh init
+          sed -i 's/^THENEWHR_DOMAIN=.*/THENEWHR_DOMAIN=localhost/' .env.production
+          deploy/ctl.sh deploy            # builds, starts, waits for health, runs the smoke test
+          deploy/ctl.sh demo-seed         # full synthetic workflow inside the production stack
+          deploy/ctl.sh backup
+          count() { docker compose --env-file .env.production -f docker-compose.prod.yml exec -T db psql -U thenewhr -tAc "select count(*) from applications"; }
+          test "$(count)" = 20
+          deploy/ctl.sh demo-seed && test "$(count)" = 40
+          THENEWHR_CONFIRM=RESTORE deploy/ctl.sh restore "$(ls backups/*.dump | head -1)" && test "$(count)" = 20
+          # Public demonstration: no password sign-in, administrator routes closed, health details private.
+          test "$(curl -sk -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"email":"hr@thenewhr.local","password":"demo1234"}' https://localhost/api/auth/login)" = 401
+          token=$(curl -sk -X POST https://localhost/api/auth/demo-login | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")
+          test "$(curl -sk -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" https://localhost/api/admin/retention/run)" = 403
+          test "$(curl -sk https://localhost/api/health)" = '{"status":"ok"}'
+          THENEWHR_CONFIRM=RESET deploy/ctl.sh demo-reset && test "$(count)" = 20
+          docker compose --env-file .env.production -f docker-compose.prod.yml restart && sleep 5
+          deploy/ctl.sh smoke && test "$(count)" = 20
+      - if: always()
+        run: deploy/ctl.sh logs || true
 
   browser:
     runs-on: ubuntu-latest

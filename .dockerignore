@@ -8,3 +8,6 @@
 .pytest_cache
 frontend/node_modules
 artifacts
+backups
+docs
+benchmarks/model_*

@@ -125,6 +125,43 @@ fixed `filelock` release is not installable.
 - **ruff security rules:** about 55 low-severity notes (non-cryptographic randomness for shuffling, broad
   exception handlers, subprocess use in the sandbox and tests, test credentials). Reviewed, not changed.
 
+## Production deployment review (2026-12-27)
+
+Reviewed for a public server; details of the stack are in `docs/DEPLOYMENT.md`.
+
+| Area | State |
+| --- | --- |
+| Public surface | Caddy only (80, 443). PostgreSQL, the judge and the app port are not published. API browser not reachable; health details only for signed-in HR. |
+| Transport and headers | HTTPS with automatic renewal, HTTP redirect, HSTS, CSP, `nosniff`, frame denial, permissions policy. Browser suites pass with the CSP on. |
+| Sessions and CSRF | Bearer tokens in a header, not cookies, so cross-site requests carry no credentials; no CORS is enabled. Tokens are revocable and expire (2 hours in the public demonstration). |
+| Passwords | Argon2. The public demonstration has no usable password at all. |
+| Access control | Existing role and ownership tests unchanged (`tests/test_security.py`). Demonstration visitors get the recruiter role; administrator and destructive routes are closed server-side. |
+| Injection | SQLAlchemy bound parameters throughout; React escapes output and the CSP forbids inline script. |
+| Uploads and paths | Size limits at the proxy and in the app; documents are parsed to text and not stored as files; ZIP extraction is guarded (`safe_extract_zip`). |
+| Outbound requests | Fixed hosts only: NVIDIA, Future AGI, GitHub's API, the configured mail provider. No URL comes from a user. |
+| Rate limits | Per-address request limit, sign-in throttling, per-minute model pacing, daily model budget. Client addresses are trusted only from Caddy's network. |
+| Hiring decisions | Unchanged: every consequential step needs a recorded human decision. |
+| Sandbox | Judge container only: no secrets, no route to the database or internet, CPU, memory and process limits, bubblewrap per run. The app never runs code itself in production. Checked by the smoke test on every deploy. |
+| Logging | One JSON line per request: method, path, status, time. No query string, body, token or personal data. |
+| Secrets | `.env.production` is git-ignored and mode 600; the frontend bundle contains no key (checked). |
+| LiteLLM | Not installed in the runtime image, so its 24 advisories do not apply to the deployed service. They still apply to a development install. |
+
+Scanners on 2026-12-27 (`secscan`): gitleaks found the three keys in the local git-ignored `.env` and the
+same two false positives as before; semgrep flagged two CI steps that pipe `curl` from `localhost` into
+`python3 -c` to parse JSON (not a remote install script); trivy found nothing in `Dockerfile`; osv-scanner
+listed the same LiteLLM advisories; nothing new of substance.
+
+Open risks, none of which blocks a synthetic-data demonstration:
+
+- The request limit and model budget live in one process's memory and reset on restart.
+- Demonstration visitors share one dataset and can see what others typed. The page warns them.
+- The judge container runs with seccomp and AppArmor unconfined so that bubblewrap can create namespaces;
+  the per-run sandbox and the network isolation are the boundary. A kernel namespace escape would reach a
+  container that holds no secrets and has no network.
+- No web application firewall, no external alerting, no off-server backups until the operator sets them up.
+- A real deployment with real candidates additionally needs real email credentials, a data-protection
+  review and its own server: do not reuse the demonstration server.
+
 ## Known weaknesses found in the final pass
 
 - Reply reading is 91.7% accurate on the last blind set and sends 43% of replies to a person. It is an aid for

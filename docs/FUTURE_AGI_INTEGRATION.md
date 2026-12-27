@@ -168,3 +168,16 @@ and save the images under `docs/screenshots/future_agi/`:
 
 If the project or the spans are not there, say so: the collector's HTTP 200 is then the only evidence, and the
 bonus claim must not be made.
+
+## Production stack (2026-12-27)
+
+- The production image does not contain LiteLLM, so the SDK's local evaluators are off there
+  (`THENEWHR_FI_LOCAL_EVALS=0`); the built-in evaluators run the same checks. Guard scanners and trace export
+  work: from inside the production stack `scripts/verify_future_agi_cloud.py` had 7 of 7 spans accepted
+  (run id `verify-1798334888`), and Guard blocked the test input.
+- Keys go in `.env.production` (`FI_API_KEY`, `FI_SECRET_KEY`), which is git-ignored and mode 600.
+- The attribute allow-list is unchanged. Export errors are caught and never stop a recruitment step.
+- Dashboard: the owner confirmed the spans are visible in project `TheNewHR`. Filtering by
+  `thenewhr.campaign_id` through the dashboard's assistant returned HTTP 400 on Future AGI's side; that is
+  not an application defect. Each event is its own single-span trace, so find a run by time range and span
+  name instead.

@@ -1,0 +1,133 @@
+# Production stack for one Linux VM: Caddy (HTTPS) -> app -> PostgreSQL, plus the judge worker.
+# Start it with:  deploy/ctl.sh deploy     (docs/DEPLOYMENT.md). Development uses docker-compose.yml.
+# Only Caddy publishes ports. Values come from .env.production; nothing here has a usable default secret.
+name: thenewhr-prod
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      app: { condition: service_healthy }
+    # THENEWHR_BIND=127.0.0.1 keeps a trial run on a workstation private.
+    ports: ["${THENEWHR_BIND:-0.0.0.0}:80:80", "${THENEWHR_BIND:-0.0.0.0}:443:443", "${THENEWHR_BIND:-0.0.0.0}:443:443/udp"]
+    environment:
+      THENEWHR_DOMAIN: "${THENEWHR_DOMAIN:?set THENEWHR_DOMAIN in .env.production}"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # certificates survive restarts, so renewals do not hit issuer limits
+      - caddy_config:/config
+    networks: [edge]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    logging: *logging
+
+  db:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: thenewhr
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}"
+      POSTGRES_DB: thenewhr
+    volumes:
+      - thenewhr_pg:/var/lib/postgresql/data
+    networks: [backend]          # internal network: no published port, no route out
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thenewhr"]
+      interval: 5s
+      retries: 10
+    stop_grace_period: 30s
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1
+    logging: *logging
+
+  # The only service that executes candidate code. It has no database URL and no application
+  # secrets, and sits on an internal network with no route to the database or the internet.
+  judge:
+    image: thenewhr:current
+    build: .
+    command: ["python", "-m", "uvicorn", "thenewhr.judge_service:app", "--host", "0.0.0.0", "--port", "8090"]
+    environment:
+      THENEWHR_JUDGE_TOKEN: "${THENEWHR_JUDGE_TOKEN:?set THENEWHR_JUDGE_TOKEN in .env.production}"
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 512
+    networks: [judge_net]
+    # bubblewrap needs user namespaces and a fresh /proc; these relaxations apply to this container only.
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/live', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      retries: 12
+    logging: *logging
+
+  app:
+    image: thenewhr:current
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+      judge: { condition: service_healthy }
+    restart: unless-stopped
+    networks: [edge, backend, judge_net]
+    environment:
+      THENEWHR_ENV: production
+      THENEWHR_PUBLIC_DEMO: "${THENEWHR_PUBLIC_DEMO:-0}"
+      THENEWHR_DB_URL: "postgresql+psycopg://thenewhr:${POSTGRES_PASSWORD}@db:5432/thenewhr"
+      THENEWHR_JWT_SECRET: "${THENEWHR_JWT_SECRET:?set THENEWHR_JWT_SECRET in .env.production}"
+      THENEWHR_TOKEN_TTL_HOURS: "${THENEWHR_TOKEN_TTL_HOURS:-12}"
+      THENEWHR_JUDGE_URL: "http://judge:8090"
+      THENEWHR_JUDGE_TOKEN: "${THENEWHR_JUDGE_TOKEN}"
+      THENEWHR_RATE_LIMIT_PER_MINUTE: "${THENEWHR_RATE_LIMIT_PER_MINUTE:-600}"
+      THENEWHR_LLM_DAILY_CALLS: "${THENEWHR_LLM_DAILY_CALLS:-2000}"
+      THENEWHR_LLM_PROVIDER: "${THENEWHR_LLM_PROVIDER:-deterministic}"
+      THENEWHR_LLM_TIMEOUT: "${THENEWHR_LLM_TIMEOUT:-60}"
+      THENEWHR_LLM_RETRIES: "${THENEWHR_LLM_RETRIES:-1}"
+      NVIDIA_NIM_API_KEY: "${NVIDIA_NIM_API_KEY:-}"
+      NVIDIA_NIM_MODEL: "${NVIDIA_NIM_MODEL:-nvidia/nemotron-3.5-super-vl-120b-a12b}"
+      NVIDIA_NIM_MODEL_SECONDARY: "${NVIDIA_NIM_MODEL_SECONDARY:-nvidia/nemotron-3.5-lightning-30b-a3b}"
+      NVIDIA_NIM_MODEL_FAST: "${NVIDIA_NIM_MODEL_FAST:-nvidia/nemotron-3.5-lightning-30b-a3b}"
+      NVIDIA_NIM_RPM: "${NVIDIA_NIM_RPM:-30}"
+      FI_API_KEY: "${FI_API_KEY:-}"
+      FI_SECRET_KEY: "${FI_SECRET_KEY:-}"
+      THENEWHR_FI_LOCAL_EVALS: "0"   # LiteLLM is not in the image
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-465}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      THENEWHR_GITHUB_CACHE: /tmp/github_cache.json
+      # Client addresses are taken from X-Forwarded-For only when the request comes from Caddy's network.
+      FORWARDED_ALLOW_IPS: "${THENEWHR_EDGE_SUBNET:-172.31.250.0/24}"
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    mem_limit: 1g
+    cpus: 1.5
+    logging: *logging
+
+networks:
+  edge:
+    ipam:
+      config: [{ subnet: "${THENEWHR_EDGE_SUBNET:-172.31.250.0/24}" }]   # change it only if it overlaps a network on the host
+  backend:
+    internal: true
+  judge_net:
+    internal: true
+
+volumes:
+  thenewhr_pg:
+  caddy_data:
+  caddy_config:

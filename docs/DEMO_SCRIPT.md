@@ -39,3 +39,9 @@ One scenario: **hire two backend developers**. Everything shown is the running p
    recording, and `docs/screenshots/after/` holds the screens. Show them as a recording, never as a live run.
 
 Not yet recorded. Timings are estimates; rehearse once with a stopwatch and cut step 4 first if it runs long.
+
+## On the public demonstration server (once deployed)
+
+Open the site, press **Enter the demo as a recruiter**, open the seeded campaign. No account or password is
+needed. To show the candidate side, apply to an open role from the sign-in page. Run
+`deploy/ctl.sh demo-reset` before a recording so the data is the seeded set. There is no public URL yet.

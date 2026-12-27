@@ -161,10 +161,14 @@ def main() -> int:
     api = Api(args.base_url)
     rng = random.Random(42)
 
-    health = api.request("GET", "/health")
+    if api.request("GET", "/live").get("mode") == "public_demo":  # no password exists there
+        login = api.request("POST", "/auth/demo-login")
+    else:
+        login = api.request("POST", "/auth/login", json={"email": HR_EMAIL, "password": HR_PASSWORD})
+    hr = {"Authorization": f"Bearer {login['token']}"}
+    health = api.request("GET", "/health", login["token"])
     print(f"Server: {health['status']} v{health['version']} · email={health['email_mode']} · Future AGI local SDK={health['future_agi']['local_evaluation_sdk']}")
 
-    hr = {"Authorization": f"Bearer {api.request('POST', '/auth/login', json={'email': HR_EMAIL, 'password': HR_PASSWORD})['token']}"}
     token = hr["Authorization"].split(" ", 1)[1]
 
     parsed = api.request("POST", "/campaigns/parse", token, json={"text": OBJECTIVE})
