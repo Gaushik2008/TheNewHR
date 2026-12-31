@@ -1,5 +1,13 @@
 # Architecture
 
+> **Update 2026-12-31:** this page predates the final sprint. The request/tenant model below is still
+> correct, but two subsystems were added and are authoritative in code:
+> `thenewhr/usage.py` (durable atomic usage counters, concurrency leases, kill switch; table
+> `usage_counters`/`usage_leases`/`usage_settings`) and `thenewhr/demo_workspace.py` (one isolated
+> organisation per public-demo visitor; table `demo_workspaces` plus `organizations.is_demo`). There are
+> now **four** Alembic migrations, not three, and the public demo is multi-tenant isolated rather than a
+> shared dataset. The current component diagram is in `README.md`.
+
 ## Overview
 
 TheNewHR is a single FastAPI service (`thenewhr.main:app`) with three user surfaces:

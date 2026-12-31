@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 
 from .db import Base
@@ -29,6 +30,9 @@ class Organization(Base):
     __tablename__ = "organizations"
     id = _pk()
     name = Column(String(200), nullable=False)
+    # Synthetic-only organisations (the shared demo template and every isolated visitor workspace).
+    # A public demonstration refuses to start when any organisation is not flagged synthetic.
+    is_demo = Column(Boolean, nullable=False, default=False, server_default=false())
     created_at = _ts()
 
 
@@ -674,3 +678,77 @@ class UserMfa(Base):
     secret = Column(String(64), nullable=False)  # shortcut: stored in clear, encrypt with a KMS key before production use
     enabled = Column(Boolean, nullable=False, default=False)
     confirmed_at = Column(String(40), nullable=False, default="")
+
+
+# ---------------------------------------------------------------------------
+# Durable usage protection and isolated public-demo workspaces
+# ---------------------------------------------------------------------------
+
+class UsageCounter(Base):
+    """Atomic fixed-window counter. One row per scope/subject/metric/period/bucket.
+
+    Counters live in the application database so limits survive restarts and are
+    shared by every worker. Writes use a single INSERT ... ON CONFLICT UPDATE.
+    """
+
+    __tablename__ = "usage_counters"
+    id = _pk()
+    scope = Column(String(20), nullable=False)        # ip | session | tenant | global | workspace
+    subject = Column(String(120), nullable=False, default="")
+    metric = Column(String(40), nullable=False)       # requests|model_calls|model_tokens|assessments|uploads|upload_bytes|workspaces
+    period = Column(String(10), nullable=False)       # minute | hour | day | total
+    bucket = Column(String(20), nullable=False)        # window start, e.g. 20261230T1403 / 20261230
+    value = Column(Integer, nullable=False, default=0)
+    updated_at = _ts("updated_at")
+
+    __table_args__ = (
+        UniqueConstraint("scope", "subject", "metric", "period", "bucket", name="uq_usage_counter_bucket"),
+    )
+
+
+class UsageLease(Base):
+    """A held concurrency slot (e.g. an in-flight hosted model call).
+
+    Leases carry an expiry so a crashed worker cannot hold a slot forever.
+    """
+
+    __tablename__ = "usage_leases"
+    id = _pk()
+    scope = Column(String(20), nullable=False)
+    subject = Column(String(120), nullable=False, default="")
+    metric = Column(String(40), nullable=False)
+    owner = Column(String(60), nullable=False, unique=True, index=True)
+    acquired_at = Column(Float, nullable=False, default=0.0)
+    expires_at = Column(Float, nullable=False, index=True)
+
+    __table_args__ = (
+        Index("ix_usage_lease_key", "scope", "subject", "metric"),
+    )
+
+
+class UsageSetting(Base):
+    """Operator-tunable runtime switches that must survive a restart (kill switch)."""
+
+    __tablename__ = "usage_settings"
+    key = Column(String(80), primary_key=True)
+    value = Column(Text, nullable=False, default="")
+    updated_at = _ts("updated_at")
+
+
+class DemoWorkspace(Base):
+    """One isolated synthetic workspace issued through /api/auth/demo-login.
+
+    The opaque resume token is stored only as a SHA-256 hash. The browser keeps
+    the raw token in an httpOnly cookie (and the JSON body for non-browser clients).
+    """
+
+    __tablename__ = "demo_workspaces"
+    id = _pk()
+    org_id = Column(String(40), ForeignKey("organizations.id"), nullable=False, unique=True, index=True)
+    owner_user_id = Column(String(40), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    label = Column(String(120), nullable=False, default="")
+    status = Column(String(20), nullable=False, default="active")  # active | expired | purged
+    created_at = _ts()
+    last_seen = Column(String(40), nullable=False, default="")
+    expires_at = Column(Float, nullable=False, index=True)

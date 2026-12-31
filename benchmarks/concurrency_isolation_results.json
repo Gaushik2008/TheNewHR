@@ -1,0 +1,106 @@
+{
+  "5": {
+    "visitors": 5,
+    "successful_sessions": 5,
+    "unique_orgs": 5,
+    "wall_seconds": 1.21,
+    "throughput_visitors_per_s": 4.12,
+    "error_count": 0,
+    "server_5xx": 0,
+    "cross_tenant_check": "blocked-404",
+    "login_ms": {
+      "p50": 257.8,
+      "p95": 276.8,
+      "max": 276.8
+    },
+    "read_ms": {
+      "p50": 188.3,
+      "p95": 274.9,
+      "max": 283.7
+    },
+    "write_ms": {
+      "p50": 120.9,
+      "p95": 132.8,
+      "max": 132.8
+    },
+    "sample_errors": []
+  },
+  "10": {
+    "visitors": 10,
+    "successful_sessions": 10,
+    "unique_orgs": 10,
+    "wall_seconds": 1.18,
+    "throughput_visitors_per_s": 8.49,
+    "error_count": 0,
+    "server_5xx": 0,
+    "cross_tenant_check": "blocked-404",
+    "login_ms": {
+      "p50": 450.7,
+      "p95": 519.7,
+      "max": 519.7
+    },
+    "read_ms": {
+      "p50": 104.3,
+      "p95": 225.2,
+      "max": 236.1
+    },
+    "write_ms": {
+      "p50": 80.1,
+      "p95": 113.2,
+      "max": 113.2
+    },
+    "sample_errors": []
+  },
+  "20": {
+    "visitors": 20,
+    "successful_sessions": 20,
+    "unique_orgs": 20,
+    "wall_seconds": 2.11,
+    "throughput_visitors_per_s": 9.47,
+    "error_count": 0,
+    "server_5xx": 0,
+    "cross_tenant_check": "blocked-404",
+    "login_ms": {
+      "p50": 714.2,
+      "p95": 873.5,
+      "max": 877.9
+    },
+    "read_ms": {
+      "p50": 268.1,
+      "p95": 619.8,
+      "max": 787.4
+    },
+    "write_ms": {
+      "p50": 163.6,
+      "p95": 213.8,
+      "max": 260.9
+    },
+    "sample_errors": []
+  },
+  "50": {
+    "visitors": 50,
+    "successful_sessions": 50,
+    "unique_orgs": 50,
+    "wall_seconds": 5.91,
+    "throughput_visitors_per_s": 8.46,
+    "error_count": 0,
+    "server_5xx": 0,
+    "cross_tenant_check": "blocked-404",
+    "login_ms": {
+      "p50": 1528.5,
+      "p95": 2676.6,
+      "max": 3016.0
+    },
+    "read_ms": {
+      "p50": 1027.2,
+      "p95": 2394.8,
+      "max": 3331.8
+    },
+    "write_ms": {
+      "p50": 407.6,
+      "p95": 803.2,
+      "max": 903.3
+    },
+    "sample_errors": []
+  }
+}

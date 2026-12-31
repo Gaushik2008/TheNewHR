@@ -95,6 +95,90 @@ class Settings:
         """Hosted-model calls allowed per day for the whole deployment. 0 means no cap."""
         return max(0, int(os.getenv("THENEWHR_LLM_DAILY_CALLS", "0")))
 
+    # --- Durable usage protection (Phase 3) ---------------------------------
+    # Resource caps default to OFF on a normal/local deployment so existing flows
+    # and the test suite are unchanged. A public demonstration gets conservative
+    # built-in ceilings even when an operator does not set every variable; an
+    # explicit environment value always wins.
+    def _cap(self, name: str, public_default: int, normal_default: int = 0) -> int:
+        raw = os.getenv(name)
+        if raw is not None and raw.strip() != "":
+            try:
+                return max(0, int(raw))
+            except ValueError:
+                pass
+        return public_default if self.public_demo else normal_default
+
+    @property
+    def usage_day_reset_hour(self) -> int:
+        """UTC hour at which daily usage buckets roll over (0-23)."""
+        try:
+            return max(0, min(23, int(os.getenv("THENEWHR_USAGE_DAY_RESET_HOUR", "0"))))
+        except ValueError:
+            return 0
+
+    @property
+    def session_rate_per_minute(self) -> int:
+        """Requests per authenticated account per minute (stable across re-login)."""
+        return self._cap("THENEWHR_SESSION_RATE_PER_MINUTE", 240)
+
+    @property
+    def tenant_daily_model_calls(self) -> int:
+        return self._cap("THENEWHR_TENANT_DAILY_MODEL_CALLS", 300)
+
+    @property
+    def global_daily_tokens(self) -> int:
+        return self._cap("THENEWHR_GLOBAL_DAILY_TOKENS", 0)
+
+    @property
+    def tenant_daily_tokens(self) -> int:
+        return self._cap("THENEWHR_TENANT_DAILY_TOKENS", 0)
+
+    @property
+    def max_concurrent_model_calls(self) -> int:
+        return self._cap("THENEWHR_MAX_CONCURRENT_MODEL", 4)
+
+    @property
+    def assessment_daily_limit(self) -> int:
+        """Assessment papers one workspace may generate per day."""
+        return self._cap("THENEWHR_ASSESSMENT_DAILY", 40)
+
+    @property
+    def upload_daily_limit(self) -> int:
+        """File uploads one workspace may make per day."""
+        return self._cap("THENEWHR_UPLOAD_DAILY", 200)
+
+    @property
+    def upload_bytes_daily_limit(self) -> int:
+        """Total uploaded bytes one workspace may accept per day."""
+        return self._cap("THENEWHR_UPLOAD_BYTES_DAILY", 200 * 1024 * 1024)
+
+    @property
+    def max_active_campaigns(self) -> int:
+        """Non-terminal campaigns allowed in one workspace at a time."""
+        return self._cap("THENEWHR_MAX_ACTIVE_CAMPAIGNS", 12)
+
+    @property
+    def demo_workspace_ttl_hours(self) -> int:
+        try:
+            return max(1, int(os.getenv("THENEWHR_DEMO_WORKSPACE_TTL_HOURS", "24")))
+        except ValueError:
+            return 24
+
+    @property
+    def demo_workspaces_per_ip_hour(self) -> int:
+        """How many isolated workspaces one address may create per hour (anti-abuse)."""
+        return self._cap("THENEWHR_DEMO_WORKSPACES_PER_IP_HOUR", 20)
+
+    @property
+    def demo_seed_enabled(self) -> bool:
+        return _bool("THENEWHR_DEMO_SEED", True)
+
+    @property
+    def hosted_kill_switch(self) -> bool:
+        """Emergency stop for hosted inference, from the environment (operator controlled)."""
+        return _bool("THENEWHR_LLM_KILL_SWITCH", False)
+
     @property
     def future_agi_observe(self) -> bool:
         return bool(os.getenv("FI_API_KEY") and os.getenv("FI_SECRET_KEY"))

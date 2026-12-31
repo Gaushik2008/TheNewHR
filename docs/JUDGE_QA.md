@@ -17,7 +17,8 @@ and send routine mail, read replies and notify HR. A human: shortlist, final sel
 Both, deliberately. A model chooses the plan from a typed tool catalog, proposes topics and drafts, and
 reads free-text replies; deterministic code validates every output, does all arithmetic and grading, and
 enforces authorisation. With no model configured the same workflow runs on the deterministic engine and
-says so. Verified live only with a small local model (`qwen3.5:4b`).
+says so. It has been measured live with the local `qwen3.5:4b` model and with NVIDIA-hosted Nemotron 3.5
+Super 120B / Lightning 30B; the public demo defaults to deterministic so it works with no key or spend.
 
 **How does it catch its own mistakes?**
 An independent solver re-derives answer keys; a critic loop rejects and corrects bad papers (bounded to
@@ -31,12 +32,28 @@ cases pass, on the host and inside the Docker image.
 
 **How is Future AGI used?**
 Evaluate: local `fi.evals` checks gate the question workflow, citations and reply evidence. Guard: the
-SDK's local scanners screen résumé lines and inbound email. Observe: wired but never run against the
-cloud because no keys were available.
+SDK's local scanners screen résumé lines and inbound email. Observe: cloud export is **verified with real
+keys** — 230 demonstration events were accepted on 2026-12-26 and the seven-span verification was re-run
+successfully on 2026-12-31 (run `verify-1798706367`, 7/7 spans accepted). Dashboard filtering is by
+`thenewhr.run_id` / campaign id; see `docs/FUTURE_AGI_INTEGRATION.md` for current dashboard limitations.
+
+**Can one judge see another judge's data in the public demo?**
+No. Each `/api/auth/demo-login` creates a separate synthetic organisation, and every query is scoped by
+`org_id`. A second visitor's token gets 404 on the first visitor's campaigns, applications, communications
+and traces. A returning browser resumes its own workspace via an httpOnly cookie or `X-Demo-Token`;
+`/api/demo/reset` resets only the caller's organisation. Cross-tenant regression tests and a 21-check
+real-HTTP smoke cover this. Workspaces expire and are hard-purged.
+
+**What stops one visitor from flooding the demo or the model bill?**
+Durable atomic counters in PostgreSQL (not restart-sensitive memory): per-IP and per-account request
+rates, a per-address workspace-creation throttle, global and per-tenant daily model-call and token
+budgets, a concurrency lease, and assessment/upload/active-campaign quotas. An administrator kill switch
+stops hosted inference immediately while deterministic rules keep the product working.
 
 **What is not real yet?**
-No public deployment, no real email sent, no cloud tracing, no user testing, one small model tested,
-benchmarks are synthetic, and the UI has had an accessibility pass but not a visual redesign.
+No public URL has been deployed by the maintainer yet (the Render+Neon blueprint and VM tooling are ready),
+no real email is sent in the demo, no recruiter pilot or user testing, benchmarks are synthetic/blind rather
+than hiring outcomes, and the UI has had an accessibility pass but no formal usability study.
 
 
 ## Added for the final pass (2026-12-26)
@@ -61,5 +78,8 @@ a written answer about 2 seconds a call. Planning uses 97.9% fewer output tokens
 **Is candidate data sent to the model provider?** Only minimised text: names replaced, identifiers removed,
 sensitive disclosures never sent, résumés never sent. Every hosted call site has a test for it.
 
-**Is it production-ready?** No. Synthetic evaluation only, no recruiter pilot, no public deployment, and Future
-AGI cloud tracing not yet verified.
+**Is it production-ready?** For a synthetic hackathon demonstration, the managed and VM profiles are
+deployment-ready and verified in CI and locally (including PostgreSQL, isolation, concurrency and cloud
+tracing). For real candidates, no: there is no public deployment yet, no recruiter pilot, no off-server
+backups/alerting, and a real deployment needs its own domain, keys, data-protection review and the VM profile
+for live code execution. Future AGI cloud tracing **is** now verified.

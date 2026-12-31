@@ -11,8 +11,9 @@ One scenario: **hire two backend developers**. Everything shown is the running p
    answer-key fault, a written-answer question with rubric, candidate answers, HR confirmations, final decisions,
    a candidate's reply and HR recording the offer response. Same input, same result.
 3. Settings → Model status shows which engine is active. Say it on camera.
-4. Future AGI: only with keys and after `scripts/verify_future_agi_cloud.py` has succeeded
-   (`docs/FUTURE_AGI_INTEGRATION.md`). Without that, show the local Observability screen and call it that.
+4. Future AGI: cloud export is verified (7/7 spans on 2026-12-31, run `verify-1798706367`). With keys,
+   optionally re-run `scripts/verify_future_agi_cloud.py`; otherwise show the local Observability screen and
+   describe the cloud run as verified separately (`docs/FUTURE_AGI_INTEGRATION.md`).
 
 | # | Time | Screen | Show and say |
 | --- | --- | --- | --- |
@@ -21,7 +22,7 @@ One scenario: **hire two backend developers**. Everything shown is the running p
 | 3 | 0:30 | Candidate → Résumé evidence | Each requirement with the exact résumé line. "Never used Python" is "requires clarification". The line "ignore previous instructions" was dropped by the guard. |
 | 4 | 0:45 | Candidate → Skill verification | Claimed skills against evidence and public work; unverified claims are marked, not scored. HR shortlists with a note. |
 | 5 | 1:00 | Controls → Generate aptitude paper (self-correction fixture ticked) | The paper is generated and solved a second time by an independent solver. |
-| 6 | 1:12 | Candidate portal (second window) | Coding question → Run, Submit. The code runs in the isolated judge; hidden tests pass. |
+| 6 | 1:12 | Candidate portal (second window) | Coding question → Run, Submit. **On the VM/local Docker profile** the code runs in the isolated bubblewrap judge and hidden tests pass. **On the free managed profile (Render/Neon) live execution is disabled server-side**: show the clearly labelled prerecorded/synthetic run instead and say so — never present a simulated result as live. |
 | 7 | 1:28 | Assessments → Written answers to confirm | Marks per key point, each resting on a quoted sentence; two models judged the meaning; a flagged answer cannot be confirmed without entering marks. Confirm. |
 | 8 | 1:48 | Agent Operations | The injected fault: the wrong answer key, the solver's disagreement, the rejected version, the corrected one. |
 | 9 | 2:05 | Communications → Notifications | A candidate's reply read as "Offer acceptance", marked "not confirmed". Tick "I have read the candidate's message", press "Record offer as accepted". "Nothing was recorded until I did that." |
@@ -42,6 +43,16 @@ Not yet recorded. Timings are estimates; rehearse once with a stopwatch and cut 
 
 ## On the public demonstration server (once deployed)
 
-Open the site, press **Enter the demo as a recruiter**, open the seeded campaign. No account or password is
-needed. To show the candidate side, apply to an open role from the sign-in page. Run
-`deploy/ctl.sh demo-reset` before a recording so the data is the seeded set. There is no public URL yet.
+Open the site and press **Enter the demo as a recruiter**. The server provisions a **private isolated
+workspace for that browser** (a seeded sample campaign is included); no account or password is needed and
+other visitors cannot see it. The same browser resumes its workspace via an httpOnly cookie; the recruiter
+can reset only their own workspace from the demo reset control/API. To show the candidate side, apply to an
+open role from the sign-in page and use the returned `NH-XXXXXX` reference.
+
+* **VM profile:** an operator can run `deploy/ctl.sh demo-reset` before a recording to restore the shared
+  template database to the 20-application end-to-end fixture (this resets the whole VM demo DB, not one judge).
+* **Render/Neon profile:** there is no shell `demo-reset`; each judge's workspace auto-expires (default 24 h),
+  and a fresh browser session gets a fresh workspace. For a fully scripted 20-candidate run, execute
+  `scripts/demo_end_to_end.py` against the service with a demo token.
+
+There is no verified public URL yet; do not invent one in the video or submission.

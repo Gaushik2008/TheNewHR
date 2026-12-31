@@ -155,7 +155,11 @@ from thenewhr.models import Organization
 from thenewhr.seed import DEMO_ORG
 assert json.load(urllib.request.urlopen('http://127.0.0.1:8080/api/live'))['mode'] == 'public_demo', 'the running application is not the public demo'
 with SessionLocal() as db:
-    assert not db.scalar(select(func.count()).select_from(Organization).where(Organization.name != DEMO_ORG)), 'a non-demo organisation exists'
+    # The shared template org and every isolated visitor workspace are synthetic.
+    # Refuse only if a real (non-synthetic) organisation is present.
+    real = db.scalar(select(func.count()).select_from(Organization).where(
+        Organization.name != DEMO_ORG, Organization.is_demo.isnot(True)))
+    assert not real, 'a non-synthetic organisation exists'
 " || { echo "Refused: this is not a synthetic-only demonstration database." >&2; exit 1; }
 }
 

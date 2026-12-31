@@ -133,13 +133,13 @@ Reviewed for a public server; details of the stack are in `docs/DEPLOYMENT.md`.
 | --- | --- |
 | Public surface | Caddy only (80, 443). PostgreSQL, the judge and the app port are not published. API browser not reachable; health details only for signed-in HR. |
 | Transport and headers | HTTPS with automatic renewal, HTTP redirect, HSTS, CSP, `nosniff`, frame denial, permissions policy. Browser suites pass with the CSP on. |
-| Sessions and CSRF | Bearer tokens in a header, not cookies, so cross-site requests carry no credentials; no CORS is enabled. Tokens are revocable and expire (2 hours in the public demonstration). |
-| Passwords | Argon2. The public demonstration has no usable password at all. |
-| Access control | Existing role and ownership tests unchanged (`tests/test_security.py`). Demonstration visitors get the recruiter role; administrator and destructive routes are closed server-side. |
+| Sessions and CSRF | API authorisation uses Bearer tokens in a header (not cookies), so cross-site requests carry no API credentials; no CORS is enabled. Tokens are revocable and expire (2 hours in the public demonstration). The separate httpOnly `thenewhr_demo` cookie only resumes an anonymous synthetic workspace and is **not** an authorisation credential — the Bearer token is still required. |
+| Passwords | Argon2. The public demonstration has no usable password at all (each workspace recruiter gets a random unknown password; entry is `/api/auth/demo-login`). |
+| Access control | Every tenant table carries `org_id` and HR queries are scoped by the principal's organisation; cross-organisation and cross-candidate access return 404 (`tests/test_security.py`, `tests/test_demo_isolation.py`). Each public-demo judge receives a separate isolated organisation; visitors get the recruiter role and administrator/destructive routes are closed server-side. |
 | Injection | SQLAlchemy bound parameters throughout; React escapes output and the CSP forbids inline script. |
 | Uploads and paths | Size limits at the proxy and in the app; documents are parsed to text and not stored as files; ZIP extraction is guarded (`safe_extract_zip`). |
 | Outbound requests | Fixed hosts only: NVIDIA, Future AGI, GitHub's API, the configured mail provider. No URL comes from a user. |
-| Rate limits | Per-address request limit, sign-in throttling, per-minute model pacing, daily model budget. Client addresses are trusted only from Caddy's network. |
+| Rate limits and quotas | **Durable atomic counters in PostgreSQL** (`thenewhr/usage.py`): per-address and per-account request rates, sign-in failure throttling (five-minute buckets), global and per-tenant daily hosted-model call/token budgets, a durable concurrency lease, and assessment/upload/active-campaign/workspace-creation quotas. Restarts, multiple workers and fresh tokens do not reset them. NVIDIA per-minute pacing stays in-process (single API key). Client addresses are trusted only from Caddy's network. |
 | Hiring decisions | Unchanged: every consequential step needs a recorded human decision. |
 | Sandbox | Judge container only: no secrets, no route to the database or internet, CPU, memory and process limits, bubblewrap per run. The app never runs code itself in production. Checked by the smoke test on every deploy. |
 | Logging | One JSON line per request: method, path, status, time. No query string, body, token or personal data. |
@@ -153,8 +153,13 @@ listed the same LiteLLM advisories; nothing new of substance.
 
 Open risks, none of which blocks a synthetic-data demonstration:
 
-- The request limit and model budget live in one process's memory and reset on restart.
-- Demonstration visitors share one dataset and can see what others typed. The page warns them.
+- ~~Request/model counters reset on restart~~ **Fixed 2026-12-31:** request, session, login-failure, budget and
+  quota counters are durable database rows updated with atomic upserts; concurrency is covered by thread tests.
+  The in-process NVIDIA per-minute pacer and the single-worker assumption remain (the shipped profiles run one
+  Uvicorn worker; multi-worker deployments should put the edge limit in Caddy/Redis).
+- ~~Visitors share one dataset~~ **Fixed 2026-12-31:** every public-demo judge gets an isolated synthetic
+  organisation. Residual risk: a judge can still act freely *inside their own* workspace and consume shared
+  hosted-model budget; the durable quotas and kill switch bound that. Workspace data is purged after TTL.
 - The judge container runs with seccomp and AppArmor unconfined so that bubblewrap can create namespaces;
   the per-run sandbox and the network isolation are the boundary. A kernel namespace escape would reach a
   container that holds no secrets and has no network.
@@ -175,9 +180,12 @@ Open risks, none of which blocks a synthetic-data demonstration:
 
 - The browser stores the JWT in `localStorage`; a script-injection bug would expose it. There is no
   refresh-token rotation or SSO. The MFA secret is stored unencrypted in the database.
-- Login throttling is in process memory; it does not hold across several workers.
+- Login throttling is now durable minute buckets in the database; the edge per-IP request limit is also
+  durable. The NVIDIA API-key pacer remains process-local and is only relevant with a hosted key.
 - The judge worker container needs `seccomp=unconfined`, `apparmor=unconfined` and
   `systempaths=unconfined` so bubblewrap can build the sandbox. It holds no secrets and has no route out,
   but a microVM would be a stronger boundary.
-- No rate limiting on endpoints other than sign-in.
-- Erasure anonymises rows rather than deleting them, and does not reach database backups.
+- Rate limiting covers the API edge, authenticated sessions, sign-in, model budgets and resource quotas;
+  it is not a substitute for a WAF or provider-side quotas.
+- Erasure anonymises rows rather than deleting them, and does not reach database backups. Expired demo
+  workspaces, by contrast, are hard-deleted across the tenant table graph (`demo_workspace.delete_org_tree`).

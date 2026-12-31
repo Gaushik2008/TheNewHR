@@ -15,9 +15,9 @@ The repository also keeps the original localhost prototype (`app.py`, `index.htm
 | --- | --- |
 | `thenewhr/` | FastAPI + SQLAlchemy platform, 15 agents, LangGraph assessment workflow, deterministic local engine, Future AGI local evaluators |
 | `frontend/` | React + TypeScript + Vite + Tailwind UI: HR Command Center, Candidate Portal, Agent Operations Center |
-| `tests/` | pytest suite (61 tests) and three Playwright suites (workflows, WebRTC, accessibility) |
-| `scripts/benchmark.py`, `benchmarks/` | 1,070-case benchmark, datasets and results |
-| `migrations/` | Alembic migrations (SQLite and PostgreSQL) |
+| `tests/` | **139 pytest cases (2 skipped)** plus 15 legacy `unittest` cases and four Playwright suites (workflows, written answers, WebRTC, accessibility) |
+| `scripts/benchmark.py`, `benchmarks/` | 1,430-case benchmark, datasets and results; `benchmarks/concurrency_isolation_results.json` holds the 5/10/20/50-visitor run |
+| `migrations/` | Four Alembic migrations (SQLite and PostgreSQL), including durable usage counters and demo workspaces |
 | `scripts/demo_end_to_end.py` | Drive a full 20-application synthetic campaign through the real HTTP API |
 | `app.py`, `index.html`, `demo.py`, `test_app.py`, `evaluate_cases.py` | Original prototype and its tests (unchanged) |
 | `docs/` | Architecture, evaluation report with real numbers, API reference, security, deployment, demo guide, audit and planning docs |
@@ -54,11 +54,43 @@ PYTHONPATH=. python3 scripts/demo_end_to_end.py --base-url http://127.0.0.1:8080
 
 The script prints only values read back from the API. A captured run is in `docs/demo_run_output.txt`.
 
-## Public hackathon demo
+## Architecture at a glance
 
-For a public synthetic demonstration, use the Render blueprint in `render.yaml` (coding execution disabled),
-or the full Docker Compose VM deployment with HTTPS and an isolated judge. Initialize a private HR password;
-never use the published local demo account on the internet. See [deployment steps](docs/DEPLOYMENT.md).
+```
+                          Browser (React + Vite + Monaco, built into frontend/dist)
+                                          |  same origin / HTTPS
+                                          v
+   Caddy (VM profile)  ->  FastAPI / Uvicorn (thenewhr.main)  ->  SQLAlchemy + Alembic
+                                          |                         |
+            +-------------+--------------+--------------+           v
+            |             |              |              |     PostgreSQL (or SQLite locally)
+        Agent layer   Assessments    Comms/email     Usage & tenant     - organizations (tenant boundary)
+   (agents, planner,  (exams, rubric, (simulated     (durable atomic    - usage_counters / usage_leases
+    workflow, LLM     coding, GD)      outbox/SMTP)   counters, leases, - demo_workspaces (isolated judges)
+    hierarchy + FI)                                   kill switch)
+                                          |
+                                          +--> isolated judge worker (bubblewrap, no network/secrets/DB)
+                                               only in the VM/Docker profile; disabled on managed hosts
+```
+
+Every business table carries `org_id`; all HR queries are scoped by the authenticated principal's organisation.
+
+## Public hackathon demo — isolated per judge
+
+`POST /api/auth/demo-login` (enabled only with `THENEWHR_PUBLIC_DEMO=1`) gives **each visitor a private,
+isolated synthetic organisation** with its own recruiter account and a compact seeded dataset. Visitors never
+share campaigns, candidates, assessments, messages or traces. A returning browser resumes the same workspace
+via an httpOnly cookie or the `X-Demo-Token` header; workspaces expire and are purged, and a judge can reset
+only their own workspace (`POST /api/demo/reset`). Workspace creation is throttled per address.
+
+* **Free managed profile (A):** Render Free web service (`deploy/Dockerfile.cloud`, coding execution disabled)
+  + Neon Free PostgreSQL, wired by the root [`render.yaml`](render.yaml). The original private Render +
+  Render-Postgres blueprint is preserved at `deploy/render.private.yaml`.
+* **Full profile (B):** one Linux VM, `docker-compose.prod.yml`, Caddy HTTPS, PostgreSQL and the isolated
+  bubblewrap judge worker, via `deploy/ctl.sh`.
+
+Never use the published local demo password on the internet. Full steps and the current free-tier comparison
+are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## What works (implemented and exercised)
 
@@ -92,6 +124,13 @@ never use the published local demo account on the internet. See [deployment step
   LangGraph node history read from the database.
 * **Human oversight** – no ranking, no automatic shortlist/rejection/hiring. Final selection and
   outcome emails require explicit confirmation, a written note and the openings limit.
+* **Durable usage protection** – request, session, tenant and global budgets are atomic rows in PostgreSQL
+  (`thenewhr/usage.py`), so restarts, multiple workers and fresh tokens cannot reset or race past them:
+  per-IP and per-account request rates, global/per-tenant daily model-call and token budgets, a durable
+  concurrency lease for hosted calls, assessment/upload/active-campaign quotas, workspace-creation
+  throttling, configurable daily reset hour, and a restart-safe administrator kill switch for hosted inference.
+* **Isolated public demo** – one private synthetic organisation per judge (see above), with cross-tenant
+  regression tests and safe TTL cleanup; the public demo forbids real email and administrator routes.
 
 ## What is local, simulated or limited (accurate on 2026-12-25)
 
@@ -105,7 +144,9 @@ never use the published local demo account on the internet. See [deployment step
 * **Supervisor autopilot:** "Let the Supervisor continue" runs routine stages and stops at every
   shortlist and selection decision. It is started by HR, not by events.
 * **Future AGI:** Evaluate (local `fi.evals`) and Guard (the SDK's local scanners) run inside the
-  workflow and are tested. Observe export needs `FI_API_KEY` and `FI_SECRET_KEY` and has never been run.
+  workflow and are tested. Observe export is **cloud-verified with real keys**: 230 demonstration events were
+  accepted on 2026-12-26 and the 7-span verification was re-run successfully on 2026-12-31
+  (`verify-1798706367`, 7/7 spans accepted, guard active). See [docs/FUTURE_AGI_INTEGRATION.md](docs/FUTURE_AGI_INTEGRATION.md).
 * **Email:** without credentials, mail goes to a labelled simulated outbox. The SMTP, Gmail, Microsoft
   Graph and IMAP adapters pass contract tests against fake servers; none has sent or read real mail.
 * **GitHub:** live public lookup works (`THENEWHR_TEST_GITHUB=1`). Missing public work is never penalised.
@@ -115,7 +156,7 @@ never use the published local demo account on the internet. See [deployment step
 * **Group discussion:** text room, moderator and peer-to-peer audio/video. Verified with two browser
   contexts on one machine, not across networks.
 * **Database:** SQLite locally; PostgreSQL with Alembic migrations passes the suite in CI.
-* **Deployment:** local and Docker Compose; public demo configurations for Render and a TLS-backed VM are in [Deployment](docs/DEPLOYMENT.md). No public URL has been verified.
+* **Deployment:** local and Docker Compose; a free managed profile (Render + Neon, coding disabled) and a TLS-backed VM profile (full judge) are in [Deployment](docs/DEPLOYMENT.md). The managed blueprint is ready but **no public URL has been created or verified by the maintainer yet** — deployment needs the operator's Render/Neon account.
 * **Interviews:** scheduling with conflict detection and time zones against a local mock calendar; no
   external calendar is contacted.
 * **Written answers:** HR adds a question and a rubric in the Assessment studio; it is published in the next
@@ -124,19 +165,33 @@ never use the published local demo account on the internet. See [deployment step
 * **Interface:** redesigned; accessible and responsive by automated checks, not tested with users.
 * Use synthetic data only.
 
-## Verification (observed on 2026-12-25, Python 3.11)
+## Verification
+
+**Final sprint re-check, 2026-12-31 (Python 3.11, this working tree):**
 
 | Check | Result |
 | --- | --- |
-| `python3 -m pytest tests --ignore=tests/browser` | **88 passed, 2 skipped** (live Ollama and GitHub, opt-in) |
-| Browser: workflows / written answers / two-participant WebRTC / accessibility | **26/26** / **5/5** / **6/6** / **0 violations on 42 checks** |
-| `scripts/benchmark.py`, 1,430 synthetic cases | **0 critical violations.** Held-out: evidence 98%, questions, coding, privacy, orchestration 100%, free-text scoring 90%, replies 73–74% with rules only |
-| `scripts/benchmark_model.py`, real model `qwen3.5:4b` | Replies **98%** (frozen held-out) and **96%** (unseen; target 98%); written answers **90%** (target 95%); model plans match the requested rounds in **24/40**; 4/4 injected faults repaired; **0** unsafe outputs |
-| Docker Compose stack in CI | app, PostgreSQL and isolated judge worker: workflow, benchmark, restart and persistence |
-| GitHub Actions | backend, postgres, compose, browser, dependency-scan, frontend |
+| `pytest tests --ignore=tests/browser` on SQLite | **139 passed, 2 skipped** (was 122; +12 durable-usage and +5 demo-isolation cases) |
+| Same suite on PostgreSQL 16 (CI `postgres` profile, migrations tests deselected) | **137 passed, 2 skipped, 2 deselected**; `alembic upgrade head && alembic check` clean |
+| Legacy `python -m unittest` and `python evaluate_cases.py` | **15 tests OK**; **12/12** ProofScreen cases |
+| Real-HTTP public-demo smoke against PostgreSQL | **21/21 checks passed**: two judges get different orgs, cross-tenant reads 404, admin 403, cookie/header resume, self-reset, old-token invalidation |
+| Concurrent judges (5/10/20/50) against one Uvicorn worker + PostgreSQL, deterministic inference, seeding off | **All sessions succeeded; 5/10/20/50 unique organisations; 0 errors and 0 5xx; cross-tenant access 404.** At 50: login p50 1.53 s / p95 2.68 s, read p50 1.03 s / p95 2.39 s (single worker, local Docker Postgres — not a production capacity claim). Raw: `benchmarks/concurrency_isolation_results.json` |
+| Future AGI cloud verification | **7/7 spans accepted**, run `verify-1798706367` (2026-12-31); 230-event demo export verified 2026-12-26 |
 
-Benchmark numbers describe extraction, validation, scoring and isolation on synthetic inputs, not hiring
-accuracy. Readiness is assessed at about 7.9/10 in `docs/RELEASE_READINESS.md`, with the gaps listed.
+**Earlier measured evidence (2026-12-25/27, preserved):**
+
+| Check | Result |
+| --- | --- |
+| Browser: workflows / written answers / two-participant WebRTC / accessibility | **26/26** / **5/5** / **6/6** / **0 violations on 42 page×viewport audits** (CI `browser` job) |
+| `scripts/benchmark.py`, 1,430 synthetic cases | **0 critical violations.** Blind held-out: planning **95% (57/60)** (post-fix open re-run 59/60), written answers **95.5% (107/112)**, reply classification **91.7% (110/120)** with **0 decisions confirmed without HR** |
+| `scripts/benchmark_model.py`, real model `qwen3.5:4b` | Replies **98%** frozen / **96%** unseen; written answers **90%**; plans **24/40**; 4/4 injected faults repaired; **0** unsafe outputs |
+| Docker Compose stack in CI | app, PostgreSQL and isolated judge worker: workflow, benchmark, restart/recovery, backup/restore and demo reset |
+| GitHub Actions on `main` | **7 jobs**: backend, postgres, compose, browser, dependency-scan, frontend, hosted-demo — all green at `8ebd6af` |
+
+Benchmark numbers describe extraction, validation, scoring and isolation on synthetic/blind inputs, not hiring
+accuracy, and the blind, post-fix and real-model sets are kept distinct in `docs/BENCHMARK_REPORT.md`.
+The current weighted readiness self-assessment and its evidence are in
+`docs/PRODUCTION_READINESS.md` and `docs/HACKATHON_SUBMISSION.md`; remaining gaps are listed there.
 Screens before and after the redesign: `docs/screenshots/`.
 
 ## Production deployment
@@ -168,7 +223,7 @@ The original single-file prototype is preserved and still passes its tests. Its 
 * SkillVerify reads primary languages for up to 100 recently pushed, owned public GitHub repositories and
   excludes forks. An observed language cannot prove who wrote the code. Missing signals and network
   errors leave claims unverified. Handles go to GitHub. Local case records retain the signal, not the handle.
-* CandidateLoop fits a TF-IDF logistic regression model on 21 short requests at startup. Low confidence
+* CandidateLoop fits a TF-IDF logistic regression model on 22 short requests at startup. Low confidence
   requests trigger clarification. The model selects a draft category. Deterministic tools check 45-minute
   UTC intervals, suggest an opening, and check again on approval. Rescheduling replaces the old booking
   after approval. SQLite stores excerpts, activity, reservations and messages. Delete case releases its booking.

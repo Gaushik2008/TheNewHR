@@ -1,5 +1,29 @@
-# Public synthetic hackathon demo; code execution is explicitly unavailable.
-# No credentials are committed. Confirm plan availability and cost on Render before creating.
+# ============================================================================
+# TheNewHR — Profile A: free public hackathon demo (Render Free Web + Neon Free)
+# ----------------------------------------------------------------------------
+# Every visitor gets an ISOLATED synthetic workspace (separate organisation),
+# durable usage limits live in PostgreSQL, candidate code execution is disabled
+# on this managed host (the interface shows labelled prerecorded results), and
+# email stays in the simulated outbox.
+#
+# FIRST-TIME SETUP (secrets are never committed):
+#   1. Create a free Neon project (https://neon.tech), region close to Singapore.
+#      Copy the DIRECT (not -pooler) connection string and ensure it ends with
+#      ?sslmode=require  (Alembic runs before uvicorn and needs the direct endpoint).
+#   2. In Render: New > Blueprint from Gaushik2008/TheNewHR using THIS file.
+#      When prompted, paste THENEWHR_DB_URL (Neon direct URL).
+#   3. Optional: add NVIDIA_NIM_API_KEY and set THENEWHR_LLM_PROVIDER=nvidia_nim
+#      for hosted models (the app keeps deterministic rules as fallback); add
+#      FI_API_KEY / FI_SECRET_KEY for Future AGI cloud export.
+#   4. Deploy. Render builds deploy/Dockerfile.cloud (frontend + API same origin),
+#      runs `alembic upgrade head`, then serves /api/ready as the health check.
+#
+# The web service is on the free instance type (sleeps after idle; first request
+# after sleep is a cold start). Neon suspends compute after 5 idle minutes.
+# For the password-protected private Render + Render-Postgres blueprint see
+# deploy/render.private.yaml. For the full VM stack with the isolated code judge
+# and Caddy HTTPS see docker-compose.prod.yml and docs/DEPLOYMENT.md.
+# ============================================================================
 services:
   - type: web
     name: thenewhr-demo
@@ -11,34 +35,61 @@ services:
     dockerContext: .
     healthCheckPath: /api/ready
     envVars:
+      # --- Runtime profile: production hardening + anonymous public demo ------
       - key: THENEWHR_ENV
         value: production
       - key: THENEWHR_DEMO_MODE
-        value: "0"
+        value: "0"                 # published demo accounts are never seeded in production
+      - key: THENEWHR_PUBLIC_DEMO
+        value: "1"                 # isolated synthetic workspaces via /api/auth/demo-login
       - key: THENEWHR_SANDBOX_POLICY
         value: strict
       - key: THENEWHR_SANDBOX_RUNTIME
-        value: none
+        value: none                # no candidate code execution on the managed host
       - key: THENEWHR_FI_LOCAL_EVALS
-        value: "0"
-      - key: THENEWHR_JWT_SECRET
-        generateValue: true
-      - key: THENEWHR_BOOTSTRAP_ADMIN_EMAIL
-        value: hr@thenewhr.local
-      - key: THENEWHR_BOOTSTRAP_ADMIN_PASSWORD
-        sync: false
-      - key: THENEWHR_DB_URL
-        fromDatabase:
-          name: thenewhr-demo-db
-          property: connectionString
-      - key: THENEWHR_LLM_PROVIDER
-        value: deterministic
+        value: "0"                 # LiteLLM is not in the cloud image; cloud export still works
       - key: PORT
         value: "10000"
-databases:
-  - name: thenewhr-demo-db
-    plan: free
-    region: singapore
-    databaseName: thenewhr
-    user: thenewhr
-    ipAllowList: []
+
+      # --- Secrets ------------------------------------------------------------
+      - key: THENEWHR_JWT_SECRET
+        generateValue: true
+      # Neon DIRECT connection string, e.g.
+      # postgresql+psycopg://USER:PASSWORD@ep-xxxx.ap-southeast-1.aws.neon.tech/thenewhr?sslmode=require
+      # (a standard postgres:// URL is accepted and normalised automatically).
+      - key: THENEWHR_DB_URL
+        sync: false
+      - key: NVIDIA_NIM_API_KEY
+        sync: false
+      - key: FI_API_KEY
+        sync: false
+      - key: FI_SECRET_KEY
+        sync: false
+
+      # --- Models: deterministic by default; set provider to nvidia_nim with a key
+      - key: THENEWHR_LLM_PROVIDER
+        value: deterministic
+      - key: THENEWHR_LLM_DAILY_CALLS
+        value: "2000"
+
+      # --- Durable usage protection (all counters in PostgreSQL) --------------
+      - key: THENEWHR_RATE_LIMIT_PER_MINUTE
+        value: "600"
+      - key: THENEWHR_SESSION_RATE_PER_MINUTE
+        value: "240"
+      - key: THENEWHR_TENANT_DAILY_MODEL_CALLS
+        value: "300"
+      - key: THENEWHR_MAX_CONCURRENT_MODEL
+        value: "4"
+      - key: THENEWHR_ASSESSMENT_DAILY
+        value: "40"
+      - key: THENEWHR_UPLOAD_DAILY
+        value: "200"
+      - key: THENEWHR_MAX_ACTIVE_CAMPAIGNS
+        value: "12"
+      - key: THENEWHR_DEMO_WORKSPACE_TTL_HOURS
+        value: "24"
+      - key: THENEWHR_DEMO_WORKSPACES_PER_IP_HOUR
+        value: "20"
+      - key: THENEWHR_USAGE_DAY_RESET_HOUR
+        value: "0"

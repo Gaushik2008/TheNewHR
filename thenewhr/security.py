@@ -132,6 +132,24 @@ def _token_from_request(request: Request) -> str | None:
     return None
 
 
+def rate_identity(token: str | None) -> str:
+    """Stable account id for per-session rate limiting, without raising.
+
+    The signature is verified (a forged token cannot choose a bucket). Expired
+    tokens still identify their account so an expired session cannot reset the
+    per-account limit by presenting the old token; the IP bucket remains the
+    unauthenticated backstop.
+    """
+    if not token:
+        return ""
+    try:
+        data = jwt.decode(token, app_settings.jwt_secret, algorithms=[ALGORITHM],
+                          options={"verify_exp": False})
+        return str(data.get("sub") or "")
+    except jwt.PyJWTError:
+        return ""
+
+
 def current_principal(request: Request, db: Session = Depends(get_db)) -> Principal:
     token = _token_from_request(request)
     if not token:
@@ -210,30 +228,35 @@ def get_user_by_email(db: Session, email: str) -> User | None:
 
 
 # ---------------------------------------------------------------------------
-# Login throttling
+# Login throttling (durable minute buckets in the usage_counters table)
 # ---------------------------------------------------------------------------
 LOGIN_MAX_FAILURES = int(os.getenv("THENEWHR_LOGIN_MAX_FAILURES", "5"))
 LOGIN_WINDOW_SECONDS = int(os.getenv("THENEWHR_LOGIN_WINDOW_SECONDS", "300"))
-# shortcut: failures are kept in this process's memory, move to Redis or the database when running several workers.
-_login_failures: dict[str, list[float]] = {}
+# Minute buckets that cover the configured window (default 5 minutes).
+_LOGIN_BUCKETS = max(2, round(LOGIN_WINDOW_SECONDS / 60))
+LOGIN_FAILURE_METRIC = "login_failures"
 
 
 def login_throttle(key: str) -> None:
-    """Raise 429 when this client and account have failed too often in the window."""
-    now = time.monotonic()
-    recent = [t for t in _login_failures.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
-    _login_failures[key] = recent
-    if len(recent) >= LOGIN_MAX_FAILURES:
-        retry = int(LOGIN_WINDOW_SECONDS - (now - recent[0])) + 1
+    """Raise 429 when this client+account has too many failures in the recent window.
+
+    Counts are durable database buckets, so a restart or a new worker does not reset them.
+    """
+    from . import usage
+
+    failures = usage.window_count("login", key, LOGIN_FAILURE_METRIC, "minute", _LOGIN_BUCKETS)
+    if failures >= LOGIN_MAX_FAILURES:
         raise HTTPException(status_code=429, detail="Too many failed sign-in attempts. Try again later.",
-                            headers={"Retry-After": str(retry)})
+                            headers={"Retry-After": "60"})
 
 
 def login_failed(key: str) -> None:
-    _login_failures.setdefault(key, []).append(time.monotonic())
-    if len(_login_failures) > 10000:  # bound memory under a spray of distinct keys
-        _login_failures.pop(next(iter(_login_failures)))
+    from . import usage
+
+    usage.bump("login", key, LOGIN_FAILURE_METRIC, "minute", 1)
 
 
 def login_succeeded(key: str) -> None:
-    _login_failures.pop(key, None)
+    from . import usage
+
+    usage.clear_metric("login", key, LOGIN_FAILURE_METRIC)

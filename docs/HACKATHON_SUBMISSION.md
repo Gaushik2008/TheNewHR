@@ -16,10 +16,10 @@ Source: the official page and participant guide, read on 2026-12-25.
 | Criterion | Weight | Evidence today | Gap |
 | --- | ---: | --- | --- |
 | Real problem, real value | 25% | Recruiters lose hours to screening, scheduling and follow-ups; the platform automates those between two human decisions | No recruiter has used it; no user interviews |
-| Works live | 25% | End-to-end demo script, 26-step browser suite, two-browser discussion room, Docker image verified in CI | No public URL; live model is a small CPU model (8–29 s per plan) |
+| Works live | 25% | End-to-end demo script, 26-step browser suite, two-browser discussion room, Docker image verified in CI; **per-judge isolated demo workspaces verified over real HTTP and under 5/10/20/50 concurrent visitors (0 errors, unique orgs)** | No public URL yet (Render+Neon blueprint ready); hosted model optional, deterministic engine is the default |
 | Doesn't hallucinate | 25% | See the paragraph below; 1,430-case benchmark with 0 critical violations | Technical multiple-choice answers have no independent solver |
 | Agent design | 25% | Model-selected plans from a typed catalog, tools, memory, checkpoints, feedback-driven retry, human gates | Autopilot is started by a button, not by events |
-| Bonus: Future AGI tracing and evals shown in the demo | +10 | Evals: local `fi.evals` checks and guard scanners run in the workflow | **Tracing screenshots need Future AGI keys (see below)** |
+| Bonus: Future AGI tracing and evals shown in the demo | +10 | Evals: local `fi.evals` checks and guard scanners run in the workflow; **Observe cloud export verified with real keys (230 events 2026-12-26; 7/7 spans 2026-12-31)** | Dashboard screenshots still to capture; dashboard filtering is by run/campaign id |
 
 ## How the agent avoids hallucinating (the required paragraph)
 
@@ -53,10 +53,13 @@ sees it. No agent can shortlist, rank, reject or select: those steps wait for a 
 3. Run `PYTHONPATH=. python3 scripts/demo_end_to_end.py --base-url http://127.0.0.1:8080`.
 4. Screenshot one full run in the Future AGI dashboard and the Evaluations page in the app.
 
-Cloud export has never been run from this repository, so step 2 may need fixes once real keys exist.
+Cloud export **has now been run and verified** from this repository with the project's keys: 230/230 demo
+events accepted on 2026-12-26 and the 7-span verifier passed again on 2026-12-31 (`verify-1798706367`).
+Re-run step 2 with your own keys if you use a different Future AGI project.
 The guide also asks for "one thing you fixed because a trace or eval showed it was wrong": the benchmark
 history in `docs/BENCHMARK_REPORT.md` lists several real ones (for example the "boom" error misreported
-as a memory limit, and invalid plans reported as valid).
+as a memory limit, and invalid plans reported as valid). The 2026-12-31 sprint additionally fixed the
+restart-sensitive in-memory usage counters and the shared public-demo workspace after the isolation review.
 
 
 ---
@@ -121,7 +124,7 @@ flowchart LR
 Python 3.11, FastAPI, SQLAlchemy, Alembic, PostgreSQL 16 or SQLite, LangGraph; React, TypeScript, Vite, Monaco;
 bubblewrap sandbox in a separate judge container; NVIDIA NIM (Nemotron 3.5 Super 120B, Lightning 30B), Ollama
 (`qwen3.5:4b`) offline; Future AGI `ai-evaluation` (Evaluate, Guard) and OpenTelemetry instrumentation (Observe);
-pytest, Playwright, axe; GitHub Actions with six jobs; Docker Compose.
+pytest, Playwright, axe; GitHub Actions with seven jobs; Docker Compose; durable PostgreSQL usage counters and per-tenant demo workspaces.
 
 ## What is new here
 
@@ -134,16 +137,21 @@ pytest, Playwright, axe; GitHub Actions with six jobs; Docker Compose.
 - **Blind evaluation as a habit.** Fifteen test sets written without sight of the code, checksummed, run once,
   with every failure published.
 - **Planning for a 47th of the tokens.**
+- **A public demo that cannot leak between judges.** Each visitor gets a separate synthetic organisation,
+  not a shared sandbox; cross-tenant access is tested to 404, workspaces expire and are purged, and durable
+  atomic quotas plus a kill switch prevent one judge from flooding the service or the model bill.
 
 ## Measured results
 
 | Measure | Result | Source |
 | --- | --- | --- |
 | Deterministic benchmark | 1,430 cases, 0 critical violations observed | `benchmarks/benchmark_results.json` |
-| Backend tests | 114 passed, 2 skipped (opt-in live tests) | `pytest tests` |
-| CI | 6 of 6 jobs passing | GitHub Actions |
+| Backend tests (2026-12-31) | **139 passed, 2 skipped** on SQLite; **137 passed, 2 skipped, 2 deselected** on PostgreSQL 16 | `pytest tests` |
+| CI at `8ebd6af` | **7 of 7 jobs passing** (backend, postgres, compose, browser, dependency-scan, frontend, hosted-demo) | GitHub Actions |
 | Browser tests | 37 passed (workflows 26, written answers 5, two-browser discussion room 6) | `tests/browser` |
-| Accessibility | 0 automated violations on 42 pages | `tests/browser/test_accessibility.py` |
+| Accessibility | 0 automated violations on 42 page×viewport audits | `tests/browser/test_accessibility.py` |
+| Demo isolation smoke | 21/21 real-HTTP checks; 5/10/20/50 concurrent visitors → unique orgs, 0 errors, cross-tenant 404 | `benchmarks/concurrency_isolation_results.json` |
+| Future AGI cloud | 230 events (2026-12-26); 7/7 spans `verify-1798706367` (2026-12-31) | `scripts/verify_future_agi_cloud.py` |
 | Written-answer scoring, blind set | 95.5% (107/112), 0 invented quotes | `model_benchmark_hierarchy_holdout.json` |
 | Plan compliance, blind set | 95% (57/60); no wrong plan put into effect silently | same file |
 | Reply classification, blind set | 91.7% (110/120); 0 unsafe readings on that set | `model_benchmark_hierarchy_v7.json` |

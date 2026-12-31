@@ -76,8 +76,9 @@ function Login({ navigate, onDone }: { navigate: (path: string) => void; onDone:
         {publicDemo ? (
           <form onSubmit={hrLogin} className="space-y-3">
             <Notice tone="blue">
-              Public demonstration. Everything here is synthetic and shared with other visitors: do not enter real
-              personal information. Emails are simulated, sessions end after two hours and the data is reset regularly.
+              Public demonstration. You get a private, isolated synthetic workspace: other visitors cannot see your
+              campaigns, candidates, assessments or messages. Do not enter real personal information. Emails are
+              simulated, sessions are short, and unused workspaces expire automatically.
             </Notice>
             <button className="btn btn-primary w-full" disabled={busy} type="submit">{busy ? 'Opening…' : 'Enter the demo as a recruiter'}</button>
             <p className="text-[12px] text-neutral-500">

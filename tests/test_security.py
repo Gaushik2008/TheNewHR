@@ -155,7 +155,8 @@ def test_non_accepting_campaign_rejects_applications(client, hr):
 
 def test_login_is_throttled_after_repeated_failures_and_liveness_needs_no_auth(client):
     from thenewhr import security
-    security._login_failures.clear()
+    from thenewhr import usage as _usage
+    _usage.reset_runtime_state()  # durable login-failure buckets live in the database now
     bad = {"email": "hr@thenewhr.local", "password": "wrong-password"}
     for _ in range(security.LOGIN_MAX_FAILURES):
         assert client.post("/api/auth/login", json=bad).status_code == 401
@@ -167,7 +168,8 @@ def test_login_is_throttled_after_repeated_failures_and_liveness_needs_no_auth(c
         client.post("/api/auth/candidate-login", json={"email": "x@example.test", "reference": "NH-000000"})
     assert client.post("/api/auth/candidate-login",
                        json={"email": "x@example.test", "reference": "NH-000001"}).status_code == 429
-    security._login_failures.clear()
+    from thenewhr import usage as _usage
+    _usage.reset_runtime_state()  # durable login-failure buckets live in the database now
     assert client.get("/api/live").json()["status"] == "alive"
 
 
@@ -269,7 +271,8 @@ def test_logout_revokes_the_token_and_logout_all_ends_every_session(client):
 
 def test_optional_totp_is_enforced_once_confirmed(client):
     from thenewhr import security
-    security._login_failures.clear()
+    from thenewhr import usage as _usage
+    _usage.reset_runtime_state()  # durable login-failure buckets live in the database now
     creds = {"email": "recruiter@thenewhr.local", "password": "demo1234"}
     H = {"Authorization": "Bearer " + client.post("/api/auth/login", json=creds).json()["token"]}
     secret = client.post("/api/auth/mfa/setup", headers=H).json()["secret"]
@@ -284,7 +287,8 @@ def test_optional_totp_is_enforced_once_confirmed(client):
     assert security.totp_code("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", at=59) == "287082"
     assert client.post("/api/auth/mfa/disable", json={"code": security.totp_code(secret)}, headers=H).status_code == 200
     assert client.post("/api/auth/login", json=creds).status_code == 200
-    security._login_failures.clear()
+    from thenewhr import usage as _usage
+    _usage.reset_runtime_state()  # durable login-failure buckets live in the database now
 
 
 def test_retention_blanks_old_resume_text_and_only_admins_may_run_it(client, hr):
@@ -340,22 +344,24 @@ def test_public_demo_entry_restrictions_and_request_limit(client, monkeypatch):
         assert res.status_code == 403 and "public demonstration" in res.json()["detail"], path
 
     monkeypatch.setenv("THENEWHR_RATE_LIMIT_PER_MINUTE", "3")
-    main._request_times.clear()
+    main.usage.reset_runtime_state()
     codes = [client.get("/api/overview", headers=headers).status_code for _ in range(5)]
     assert codes == [200, 200, 200, 429, 429]
     assert client.get("/api/live").status_code == 200  # liveness is never limited
-    main._request_times.clear()
+    main.usage.reset_runtime_state()
 
 
-def test_daily_hosted_model_budget_stops_calls(monkeypatch):
-    import pytest
-    from thenewhr import llm
+def test_daily_hosted_model_budget_stops_calls(client, monkeypatch):
+    # The daily budget is now a durable, atomic counter in the database, so it is
+    # shared across workers and survives a restart (see test_usage_limits.py).
+    from thenewhr import usage
     monkeypatch.setenv("THENEWHR_LLM_DAILY_CALLS", "1")
-    monkeypatch.setitem(llm._NIM_DAY, "day", "")
-    monkeypatch.setattr(llm, "_NIM_CALLS", [])
-    llm._nim_pace()
-    with pytest.raises(llm.LLMUnavailable, match="daily call budget"):
-        llm._nim_pace()
+    usage.reset_runtime_state()
+    first = usage.prepare_hosted_call("org_budget")
+    assert first["proceed"] is True
+    second = usage.prepare_hosted_call("org_budget")
+    assert second["proceed"] is False and "budget" in second["reason"]
+    usage.reset_runtime_state()
 
 
 def test_production_health_gives_details_only_to_signed_in_hr(client, hr, monkeypatch):

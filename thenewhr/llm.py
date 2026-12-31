@@ -33,7 +33,7 @@ from typing import Any
 import httpx
 from sqlalchemy.orm import Session
 
-from . import observability
+from . import observability, usage
 from .config import settings
 from .models import LLMInvocation
 from .utils import dumps, new_id, now_iso
@@ -184,17 +184,14 @@ def provider_specs(chain: list[str] | None = None, tier: str = "complex") -> lis
 
 _NIM_CALLS: list[float] = []   # start times of recent NVIDIA requests, for pacing
 _NIM_COOLDOWN = {"until": 0.0}  # set when NVIDIA answers 429
-_NIM_DAY = {"day": "", "calls": 0}  # shortcut: per process, so a restart resets it; store it if the app gets more workers
 
 
 def _nim_pace(max_wait: float = 20.0) -> None:
-    """Keep one key under its per-minute ceiling and honour a 429 cooldown. Raise instead of waiting long."""
-    today = time.strftime("%Y-%m-%d", time.gmtime())
-    if _NIM_DAY["day"] != today:
-        _NIM_DAY.update(day=today, calls=0)
-    if settings.llm_daily_calls and _NIM_DAY["calls"] >= settings.llm_daily_calls:
-        raise LLMUnavailable("nvidia_nim daily call budget for this deployment is used up")
-    _NIM_DAY["calls"] += 1
+    """Keep one key under its per-minute ceiling and honour a 429 cooldown. Raise instead of waiting long.
+
+    The deployment-wide daily call budget is enforced durably in :func:`thenewhr.usage.prepare_hosted_call`
+    (shared across workers and restarts), not in process memory.
+    """
     now = time.monotonic()
     _NIM_CALLS[:] = [t for t in _NIM_CALLS if now - t < 60]
     wait = max(0.0, _NIM_COOLDOWN["until"] - now)
@@ -439,6 +436,23 @@ def chat(
     temperature = settings.llm_temperature if temperature is None else temperature
     max_tokens = settings.llm_max_tokens if max_tokens is None else max_tokens
     timeout = settings.llm_timeout_seconds if timeout is None else timeout
+
+    # Durable usage protection for hosted inference: emergency kill switch, global
+    # and per-tenant daily call/token budgets and a concurrency ceiling. When a
+    # ceiling is reached we keep a local provider if the chain has one; otherwise
+    # raise LLMUnavailable so the caller's deterministic rules take over.
+    lease_owner: str | None = None
+    if any(spec.kind != "ollama" for spec in specs):
+        decision = usage.prepare_hosted_call(org_id)
+        if not decision["proceed"]:
+            local_specs = [spec for spec in specs if spec.kind == "ollama"]
+            if local_specs:
+                specs = local_specs
+            else:
+                raise LLMUnavailable(decision["reason"])
+        else:
+            lease_owner = decision["lease"]
+
     errors: list[str] = []
     attempt_no = 0
     for position, spec in enumerate(specs):
@@ -457,6 +471,8 @@ def chat(
                 result.fallback_used = position > 0
                 result.errors = list(errors)
                 _record(db, org_id, campaign_id, task_id, purpose, result, errors)
+                usage.record_model_tokens(org_id, result.total_tokens)
+                usage.release_slot(lease_owner)
                 return result
             except Exception as exc:  # transport error, timeout or bad payload
                 last_error = str(exc)[:300] or type(exc).__name__
@@ -465,6 +481,7 @@ def chat(
                               round((time.perf_counter() - started) * 1000, 1), attempt_no)
                 if retry < settings.llm_retries:
                     time.sleep(min(2.0, 0.5 * (retry + 1)))
+    usage.release_slot(lease_owner)
     raise LLMUnavailable("All configured LLM providers failed. " + " | ".join(errors[-3:]))
 
 

@@ -24,9 +24,11 @@ def ensure_demo_users(db: Session, password: str | None = None) -> dict:
     /api/auth/demo-login, so no published password exists there."""
     org = db.scalar(select(Organization).where(Organization.name == DEMO_ORG))
     if org is None:
-        org = Organization(id=new_id("org_"), name=DEMO_ORG, created_at=now_iso())
+        org = Organization(id=new_id("org_"), name=DEMO_ORG, is_demo=True, created_at=now_iso())
         db.add(org)
         db.flush()
+    elif not org.is_demo:
+        org.is_demo = True
     accounts = [
         (DEMO_HR_EMAIL, password or os.getenv("THENEWHR_DEMO_HR_PASSWORD", DEMO_HR_PASSWORD), "hr_admin", "Demo HR Admin"),
         (DEMO_RECRUITER_EMAIL, password or os.getenv("THENEWHR_DEMO_RECRUITER_PASSWORD", DEMO_HR_PASSWORD), "recruiter", "Demo Recruiter"),

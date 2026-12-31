@@ -12,14 +12,15 @@ import re
 import time
 from typing import Any, Optional
 
-from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
-from . import comms, email_providers, evalsuite, exams, gd, github as github_client, interviews, llm, memory as agent_memory, models, observability, orchestration as orch, planner, rubric, sandbox, screening, workflow
+from . import comms, demo_workspace, email_providers, evalsuite, exams, gd, github as github_client, interviews, llm, memory as agent_memory, models, observability, orchestration as orch, planner, rubric, sandbox, screening, usage, workflow
 from .config import settings
 from .db import SessionLocal, get_db, init_db
 from .documents import parse_document, safe_extract_zip
@@ -32,8 +33,8 @@ from .models import (
 )
 from .security import (
     Principal, audit, create_token, current_principal, get_user_by_email, invalidate_sessions, login_failed,
-    login_succeeded, login_throttle, require_candidate, require_hr, revoke_token, totp_secret, totp_valid,
-    valid_email, verify_password,
+    login_succeeded, login_throttle, rate_identity, require_candidate, require_hr, revoke_token, totp_secret,
+    totp_valid, valid_email, verify_password,
 )
 from .utils import dumps, loads, new_id, now_iso, truncate
 
@@ -55,10 +56,26 @@ def _startup() -> None:
 
         from .seed import DEMO_ORG, ensure_demo_users
 
+        # Remove workspaces whose TTL elapsed while the process was stopped.
+        try:
+            demo_workspace.purge_expired()
+        except Exception:  # cleanup must not block startup; the next start retries
+            logging.getLogger("thenewhr.demo").exception("startup demo cleanup failed")
+
         with SessionLocal() as db:
-            other = db.scalar(select(func.count()).select_from(models.Organization).where(models.Organization.name != DEMO_ORG))
-            if other:  # never open a database that holds a real organisation to anonymous visitors
-                raise RuntimeError("THENEWHR_PUBLIC_DEMO refuses to start: this database holds organisations other than the synthetic demo.")
+            # A public demo may hold the shared template org and many isolated visitor
+            # workspaces, all flagged synthetic. It must never hold a real organisation.
+            real_orgs = db.scalar(
+                select(func.count()).select_from(models.Organization).where(
+                    models.Organization.name != DEMO_ORG,
+                    models.Organization.is_demo.isnot(True),
+                )
+            )
+            if real_orgs:  # never open a database that holds a real organisation to anonymous visitors
+                raise RuntimeError("THENEWHR_PUBLIC_DEMO refuses to start: this database holds a non-synthetic organisation.")
+            template = db.scalar(select(models.Organization).where(models.Organization.name == DEMO_ORG))
+            if template is not None and not template.is_demo:
+                template.is_demo = True
             ensure_demo_users(db, password=secrets.token_urlsafe(32))  # nobody knows it; entry is /api/auth/demo-login
             db.commit()
     elif settings.demo_mode:
@@ -76,27 +93,47 @@ def _startup() -> None:
 
 
 _access_log = logging.getLogger("thenewhr.access")
-_request_times: dict[str, list[float]] = {}  # shortcut: in memory, one process; move to the proxy or a store with several workers
 # Closed in the public demonstration: they would lock other visitors out, delete data or reach outside.
 PUBLIC_DEMO_BLOCKED = re.compile(r"^/api/(auth/mfa/|auth/logout-all$|admin/|candidates/[^/]+/erase$|integrations/|llm/test$|campaigns/[^/]+/emails/poll$)")
 
 
-def _refuse(request: Request) -> tuple[int, str] | None:
-    """Per-address request limit for the API, and the routes the public demonstration keeps closed."""
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def _bearer_token(request: Request) -> str:
+    header = request.headers.get("authorization", "")
+    return header.split(" ", 1)[1].strip() if header.lower().startswith("bearer ") else ""
+
+
+def _refuse(request: Request) -> tuple[int, str, dict | None] | None:
+    """Durable per-address and per-account request limits, plus public-demo route closures.
+
+    Counters are atomic rows in the application database (see :mod:`thenewhr.usage`),
+    so a restart or a freshly issued token does not reset them. The account bucket is
+    keyed by the stable user id, not the token jti, so signing in again cannot bypass it.
+    """
     path = request.url.path
     if not path.startswith("/api/") or path == "/api/live":
         return None
     if settings.public_demo and request.method != "GET" and PUBLIC_DEMO_BLOCKED.match(path):
-        return 403, "This action is switched off in the public demonstration."
-    limit = settings.rate_limit_per_minute
-    if limit:
-        now, key = time.monotonic(), request.client.host if request.client else "unknown"
-        recent = [t for t in _request_times.get(key, []) if now - t < 60]
-        if len(recent) >= limit:
-            return 429, "Too many requests. Wait a minute and try again."
-        _request_times[key] = recent + [now]
-        if len(_request_times) > 10000:  # bound memory under a spray of addresses
-            _request_times.pop(next(iter(_request_times)))
+        return 403, "This action is switched off in the public demonstration.", None
+
+    ip = _client_ip(request)
+    ip_limit = settings.rate_limit_per_minute
+    if ip_limit:
+        allowed, _count, retry = usage.rate_decision(scope="ip", subject=ip, limit=ip_limit)
+        if not allowed:
+            return 429, "Too many requests from this address. Wait a minute and try again.", {"Retry-After": str(retry)}
+
+    session_limit = settings.session_rate_per_minute
+    if session_limit:
+        account = rate_identity(_bearer_token(request))
+        if account:
+            allowed, _count, retry = usage.rate_decision(
+                scope="session", subject=account, limit=session_limit)
+            if not allowed:
+                return 429, "Too many requests for this session. Slow down and try again shortly.", {"Retry-After": str(retry)}
     return None
 
 
@@ -106,8 +143,13 @@ async def _structured_access_log(request: Request, call_next):
     started = time.perf_counter()
     status = 500
     try:
-        refusal = _refuse(request)
-        response = JSONResponse(status_code=refusal[0], content={"detail": refusal[1]}) if refusal else await call_next(request)
+        # The limiter does synchronous database work; keep it off the event loop.
+        refusal = await run_in_threadpool(_refuse, request)
+        if refusal:
+            code, detail, headers = refusal
+            response = JSONResponse(status_code=code, content={"detail": detail}, headers=headers)
+        else:
+            response = await call_next(request)
         status = response.status_code
         return response
     finally:
@@ -287,6 +329,46 @@ def _application(db: Session, application_id: str, principal: Principal) -> Appl
     return application
 
 
+def _enforce_campaign_cap(db: Session, org_id: str) -> None:
+    """Bound how many non-terminal campaigns one workspace may hold at once."""
+    limit = settings.max_active_campaigns
+    if not limit:
+        return
+    active = db.scalar(
+        select(func.count()).select_from(Campaign).where(
+            Campaign.org_id == org_id, Campaign.state.notin_(["completed", "cancelled"])))
+    if int(active or 0) >= limit:
+        raise usage.QuotaExceeded(
+            f"Active campaign limit reached ({limit}). Complete or cancel an existing campaign before creating another.")
+
+
+def _guard_file_upload(org_id: str, file_count: int = 1) -> None:
+    """Durable per-workspace upload count and daily-byte pre-check."""
+    if file_count <= 0:
+        return
+    usage.enforce_quota(
+        scope="tenant", subject=org_id, metric="uploads",
+        limit=settings.upload_daily_limit, amount=file_count, label="Daily file upload")
+    byte_limit = settings.upload_bytes_daily_limit
+    if byte_limit and usage.current("tenant", org_id, "upload_bytes", "day") >= byte_limit:
+        raise usage.QuotaExceeded("Daily uploaded-data limit reached. The counter resets automatically.")
+
+
+def _record_upload_bytes(db: Session, org_id: str, application_id: str) -> None:
+    """Account the stored resume size for an application in the durable byte counter."""
+    if not application_id:
+        return
+    try:
+        db.flush()  # make the just-added ResumeDocument visible to the aggregate query
+        total = db.scalar(
+            select(func.coalesce(func.sum(ResumeDocument.size_bytes), 0)).where(
+                ResumeDocument.application_id == application_id))
+        if total:
+            usage.bump("tenant", org_id, "upload_bytes", "day", int(total))
+    except Exception:
+        logging.getLogger("thenewhr.usage").exception("upload byte accounting failed")
+
+
 def _iso(value: Any) -> Any:
 
     return value
@@ -405,16 +487,78 @@ def login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/api/auth/demo-login")
-def demo_login(db: Session = Depends(get_db)):
-    """Public demonstration only: a short session as the synthetic recruiter, without a password."""
+def demo_login(request: Request, response: Response, db: Session = Depends(get_db)):
+    """Public demonstration entry: an isolated synthetic workspace per visitor.
+
+    A returning browser presents the opaque workspace token (httpOnly cookie or the
+    ``X-Demo-Token`` header) and resumes the same private workspace. A new visitor
+    gets a freshly provisioned organisation seeded with synthetic data. Visitors
+    never share an organisation, so they cannot see each other's campaigns,
+    candidates, assessments, communications or traces.
+    """
     if not settings.public_demo:
         raise HTTPException(status_code=404, detail="Not found.")
-    from .seed import DEMO_RECRUITER_EMAIL
 
-    user = get_user_by_email(db, DEMO_RECRUITER_EMAIL)
-    token = create_token({"kind": "user", "sub": user.id, "role": user.role, "org_id": user.org_id})
-    return {"token": token, "user": {"id": user.id, "email": user.email, "name": user.display_name,
-                                     "role": user.role, "org_id": user.org_id}}
+    resume_token = request.cookies.get("thenewhr_demo") or request.headers.get("x-demo-token", "").strip()
+    resumed = demo_workspace.resume_workspace(db, resume_token) if resume_token else None
+    if resumed is not None:
+        workspace, user = resumed
+        raw_token = resume_token
+    else:
+        # Bound workspace creation per address so repeated demo-login calls cannot
+        # manufacture unlimited tenants (the per-account bucket does not exist pre-login).
+        allowed, _count, retry = usage.rate_decision(
+            scope="ip", subject=_client_ip(request),
+            limit=settings.demo_workspaces_per_ip_hour, period="hour", metric="workspaces")
+        if not allowed:
+            raise usage.QuotaExceeded(
+                "Too many demonstration workspaces were created from this address. Try again later.",
+                retry_after=retry)
+        workspace, user, raw_token = demo_workspace.create_workspace(db)
+
+    token = create_token({
+        "kind": "user", "sub": user.id, "role": user.role, "org_id": user.org_id,
+        "demo_ws": workspace.id,
+    })
+    response.set_cookie(
+        "thenewhr_demo", raw_token,
+        max_age=max(1, settings.demo_workspace_ttl_hours) * 3600,
+        httponly=True, samesite="lax", path="/",
+        secure=request.url.scheme == "https",
+    )
+    return {
+        "token": token,
+        "workspace_token": raw_token,
+        "user": {"id": user.id, "email": user.email, "name": user.display_name,
+                 "role": user.role, "org_id": user.org_id},
+        "workspace": {"id": workspace.id, "expires_at": workspace.expires_at,
+                      "ttl_hours": settings.demo_workspace_ttl_hours},
+    }
+
+
+@app.post("/api/demo/reset")
+def demo_reset(request: Request, response: Response,
+               principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    """Reset ONLY the caller's own demonstration workspace. Never takes an org id."""
+    if not settings.public_demo:
+        raise HTTPException(status_code=404, detail="Not found.")
+    workspace, user, raw_token = demo_workspace.reset_workspace(db, principal.org_id)
+    token = create_token({
+        "kind": "user", "sub": user.id, "role": user.role, "org_id": user.org_id,
+        "demo_ws": workspace.id,
+    })
+    response.set_cookie(
+        "thenewhr_demo", raw_token,
+        max_age=max(1, settings.demo_workspace_ttl_hours) * 3600,
+        httponly=True, samesite="lax", path="/", secure=request.url.scheme == "https",
+    )
+    return {
+        "token": token, "workspace_token": raw_token,
+        "user": {"id": user.id, "email": user.email, "name": user.display_name,
+                 "role": user.role, "org_id": user.org_id},
+        "workspace": {"id": workspace.id, "expires_at": workspace.expires_at},
+        "reset": True,
+    }
 
 
 @app.post("/api/auth/logout")
@@ -483,6 +627,31 @@ def run_retention(principal: Principal = Depends(require_hr), db: Session = Depe
     return {"documents_purged": purged, "retention_days": settings.retention_days}
 
 
+class KillSwitchBody(BaseModel):
+    enabled: bool
+
+
+@app.get("/api/admin/usage")
+def admin_usage(principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    """Durable usage counters and active limits for the administrator."""
+    if principal.role != "hr_admin":
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    return usage.usage_snapshot(principal.org_id)
+
+
+@app.post("/api/admin/llm/kill-switch")
+def admin_llm_kill_switch(body: KillSwitchBody, principal: Principal = Depends(require_hr),
+                          db: Session = Depends(get_db)):
+    """Emergency stop for hosted inference. Durable across restarts; deterministic rules keep working."""
+    if principal.role != "hr_admin":
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    usage.set_kill_switch(body.enabled)
+    audit(db, org_id=principal.org_id or "", actor_type="user", actor_id=principal.id,
+          action="hosted_inference_kill_switch", detail={"enabled": body.enabled})
+    db.commit()
+    return {"kill_switch": body.enabled, "hosted_inference": "disabled" if body.enabled else "enabled"}
+
+
 @app.post("/api/auth/candidate-login")
 def candidate_login(body: CandidateLoginBody, request: Request, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
@@ -528,6 +697,7 @@ def parse_campaign(body: ParseCampaignBody, _principal: Principal = Depends(requ
 
 @app.post("/api/campaigns")
 def create_campaign(body: CampaignBody, principal: Principal = Depends(require_hr), db: Session = Depends(get_db)):
+    _enforce_campaign_cap(db, principal.org_id)
     campaign = orch.create_campaign(db, org_id=principal.org_id, user_id=principal.id, payload=body.model_dump())
     db.commit()
     return campaign_to_dict(campaign)
@@ -1178,6 +1348,9 @@ def campaign_assessments(campaign_id: str, principal: Principal = Depends(requir
 def generate_assessment(campaign_id: str, body: GenerateBody, principal: Principal = Depends(require_hr),
                         db: Session = Depends(get_db)):
     campaign = _campaign(db, campaign_id, principal)
+    usage.enforce_quota(
+        scope="tenant", subject=principal.org_id, metric="assessments",
+        limit=settings.assessment_daily_limit, period="day", label="Assessment generation")
     try:
         out = orch.generate_assessment(db, campaign, body.kind, user_id=principal.id, inject_fault=body.demo_fault)
     except Exception:
@@ -1522,7 +1695,9 @@ async def portal_apply(
     campaign = db.get(Campaign, campaign_id)
     if not campaign or campaign.state not in {"accepting_applications"}:
         raise ValueError("This campaign is not accepting applications.")
-    if resume is not None and (resume.filename or ""):
+    has_file = resume is not None and bool(resume.filename or "")
+    if has_file:
+        _guard_file_upload(campaign.org_id)
         out = await _submit_from_file(db, campaign, file=resume, name=name, email=email, phone=phone,
                                       accommodations=accommodations, institution=institution,
                                       github_handle=github_handle, source="portal", resume_text=resume_text)
@@ -1531,6 +1706,8 @@ async def portal_apply(
             db, campaign, name=name, email=email, phone=phone, accommodations=accommodations,
             resume_text=resume_text, institution=institution, source="portal", github_handle=github_handle,
         )
+    if has_file:
+        _record_upload_bytes(db, campaign.org_id, out.get("application_id"))
     db.commit()
     return out
 
@@ -1549,7 +1726,9 @@ async def upload_application(
     db: Session = Depends(get_db),
 ):
     campaign = _campaign(db, campaign_id, principal)
-    if resume is not None and (resume.filename or ""):
+    has_file = resume is not None and bool(resume.filename or "")
+    if has_file:
+        _guard_file_upload(campaign.org_id)
         out = await _submit_from_file(db, campaign, file=resume, name=name, email=email, phone=phone,
                                       accommodations=accommodations, institution=institution,
                                       github_handle="", source="manual_upload", resume_text=resume_text)
@@ -1558,6 +1737,8 @@ async def upload_application(
             db, campaign, name=name, email=email, phone=phone, accommodations=accommodations,
             resume_text=resume_text, institution=institution, source="manual_upload",
         )
+    if has_file:
+        _record_upload_bytes(db, campaign.org_id, out.get("application_id"))
     db.commit()
     return out
 
@@ -1656,8 +1837,18 @@ async def email_intake(
 # ---------------------------------------------------------------------------
 
 @app.get("/api/portal/openings")
-def portal_openings(db: Session = Depends(get_db)):
-    rows = db.scalars(select(Campaign).where(Campaign.state == "accepting_applications").order_by(Campaign.created_at.desc())).all()
+def portal_openings(request: Request, db: Session = Depends(get_db)):
+    query = select(Campaign).where(Campaign.state == "accepting_applications")
+    if settings.public_demo:
+        # The unauthenticated openings list must not enumerate every judge's campaigns. In the public
+        # demonstration it is scoped to the visitor's own workspace cookie/header; a cookieless caller
+        # (e.g. a candidate on another device) gets an empty list and uses a campaign-specific link.
+        resume = request.cookies.get("thenewhr_demo") or request.headers.get("x-demo-token", "").strip()
+        org_id = demo_workspace.resolve_workspace_org(db, resume)
+        if not org_id:
+            return {"openings": []}
+        query = query.where(Campaign.org_id == org_id)
+    rows = db.scalars(query.order_by(Campaign.created_at.desc())).all()
     return {"openings": [{
         "id": c.id, "campaign_id": c.id, "job_title": c.job_title, "company_name": c.company_name,
         "description": c.description, "openings": c.openings, "application_deadline": c.application_deadline,

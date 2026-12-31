@@ -16,22 +16,25 @@ platform and the legacy prototype.
 
 Every evaluation is stored in `evaluation_results` with `mode="local"`, evaluator name, score, pass/fail
 flag, subject type/id and detail. The Agent Operations Center shows them, including failed evaluations.
-In the 20-application demo run: **98 local evaluations, 97 passed, 1 failed** (the intentional, labelled
-fault fixture; see `docs/demo_run_output.txt`).
+In the captured deterministic 20-application run (`docs/demo_run_output.txt`, regenerated 2026-12-26):
+**97 local evaluations, 96 passed, 1 failed** (the intentional, labelled fault fixture). The separate
+hosted-model cloud run recorded **95 evaluation events (94 passed, 1 failed)** — see the table below; the
+two runs are different configurations and their counts should not be mixed.
 
 Local evaluation works without any API key. It requires the `ai-evaluation` and
 `fi-instrumentation-otel` packages listed in `requirements.txt`.
 
-## Cloud Observe (configured path, not tested here)
+## Cloud Observe (verified with real keys)
 
 When both `FI_API_KEY` and `FI_SECRET_KEY` are set in the environment, `evaluation.observe_span` emits
 sanitized spans (hashed/shortened identifiers, no raw résumé text or candidate PII) through the installed
 OpenTelemetry/Future AGI instrumentation. The `/api/health` endpoint reports
 `future_agi.observe_configured`.
 
-No cloud credentials were available in this environment, so cloud export was **not** verified. Do not
-assume it works until you test with your own keys. The default run is fully local and clearly labelled
-as such in the UI.
+Cloud export was first verified on 2026-12-26 (230/230 demo events and 7/7 verification spans) and
+**re-verified on 2026-12-31 after the durable-usage and isolated-workspace changes: 7 of 7 spans accepted,
+run id `verify-1798706367`, guard block active, exit 0**. The default deployment still runs fully local and
+is labelled as such; set the two keys to enable export. Dashboard filtering and known limitations are below.
 
 ## Why the fixture is explicit
 
@@ -106,7 +109,7 @@ first run with real keys may need fixes, since this path has never been exercise
 | Check | Result |
 | --- | --- |
 | Authenticated connectivity | `POST https://api.futureagi.com/tracer/v1/traces` answered **HTTP 200** with the configured keys and **HTTP 401 Unauthorized** with a deliberately wrong key |
-| `scripts/verify_future_agi_cloud.py` | 7 of 7 spans accepted (agent, tool, llm, retry, self-correction, human gate, evaluation), guard blocked the test input, exit 0. Last run id: `verify-1798268117` |
+| `scripts/verify_future_agi_cloud.py` | 7 of 7 spans accepted (agent, tool, llm, retry, self-correction, human gate, evaluation), guard blocked the test input, exit 0. Runs: `verify-1798268117` (2026-12-26) and **`verify-1798706367` (2026-12-31)** |
 | Synthetic demo, hosted models (`THENEWHR_LLM_PROVIDER=nvidia_nim`) | 230 events, 230 exported, 10 export batches, all HTTP 200, 0 failed. Campaign `camp_44a43d388e3f400dbbdc` |
 | Synthetic demo, rules only, SDK evaluators on | 223 events exported, all batches HTTP 200 |
 | Synthetic demo, rules only, SDK evaluators off (`THENEWHR_FI_LOCAL_EVALS=0`, the production default) | 223 events exported, all batches HTTP 200; no LiteLLM module loaded |
@@ -144,8 +147,24 @@ evaluator names in a demo, start with `THENEWHR_FI_LOCAL_EVALS=1`.
   produced no trace event. They do now.
 - The older span helper used a looser attribute filter than the event path. It uses the same allow-list now.
 
-**Known limit.** Every event is its own single-span trace; spans are not nested into one trace per run. Group
-them in the dashboard by the attribute `thenewhr.run_id` or `thenewhr.campaign_id`.
+**Known limit and parent-child investigation (2026-12-31).** Every event is currently its own single-span
+trace; spans are not nested into one trace per run. They are grouped in the dashboard by the attributes
+`thenewhr.run_id` and `thenewhr.campaign_id`.
+
+We investigated using standard OpenTelemetry parent-child context to make the trace a tree (one root
+`thenewhr.run` span, with agent → task → tool/llm/evaluation children). The exporter is the Future AGI
+OpenTelemetry HTTP trace exporter and the event helper (`thenewhr/observability.py`) emits one span per event
+with an allow-listed attribute set, so the change is technically possible by starting a root span at run
+start, attaching its context to the run's tasks, and ending it at run finish. We deliberately did **not**
+change the flat structure in the final sprint because (a) the flat export is the format verified live with real
+keys (230 events and 7/7 spans) and re-verified on 2026-12-31, and destabilising a verified integration
+without a dashboard to re-check would risk losing the working export; (b) the Future AGI dashboard's
+attribute filtering already returns HTTP 400 for some queries (below), so nested traces may not render as a
+tree even if exported correctly; and (c) the run/campaign attributes already provide the grouping judges need.
+Recommended safe follow-up: implement the tree behind a feature flag, run
+`scripts/verify_future_agi_cloud.py` plus one `demo_end_to_end.py` run with keys, confirm the nested trace in
+the dashboard, and only then make it the default. Do not fabricate native dashboard metrics: custom model
+metrics are exported as span attributes/events, not as Future AGI dashboard metric cards.
 
 ### Screenshots to capture (signed in to Future AGI, project `TheNewHR`, type Observe)
 

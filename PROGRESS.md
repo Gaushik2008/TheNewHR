@@ -1,7 +1,37 @@
 # Progress
 
-Last updated: 2026-12-26 · branch `main` · readiness 8.1/10 on the original rubric (was 7.9), 8.0/10 on
-the weighted rubric (was 7.8). **Not 10/10.** Evidence and gaps: `docs/RELEASE_READINESS.md`.
+Last updated: 2026-12-31 · branch `main` · final deployment/security sprint on top of `8ebd6af`.
+Previous readiness 8.1/10 original / 8.0/10 weighted; the 2026-12-31 changes raise the security,
+reliability and deployment-readiness evidence (see `docs/PRODUCTION_READINESS.md` and the final report).
+**Still not 10/10:** no verified public URL yet, no real-hosting proof, browser suites not re-run locally.
+
+## Final sprint 2026-12-31 (durable protection + isolated judges)
+
+Baseline re-verified at `8ebd6af`: 122 passed / 2 skipped, 7/7 CI jobs green. Then:
+
+- **Durable usage protection** (`thenewhr/usage.py`, migration `41c4ada1d10e`): atomic PostgreSQL counters
+  replace the in-memory request dict, login-failure dict and `_NIM_DAY` budget. Covers per-IP and per-account
+  request rates, durable login throttling, global + per-tenant daily model-call/token budgets, a durable
+  concurrency lease, assessment/upload/active-campaign quotas, workspace-creation throttle, configurable
+  daily reset hour and a restart-safe admin kill switch. Defaults off outside the public demo; the public demo
+  gets built-in ceilings.
+- **Per-judge isolated demo workspaces** (`thenewhr/demo_workspace.py`): every `/api/auth/demo-login` creates
+  a separate synthetic organisation with a compact seeded dataset; httpOnly cookie / `X-Demo-Token` resume;
+  self-only `/api/demo/reset`; TTL expiry with a foreign-key-ordered hard purge; startup and `ctl.sh` guards
+  now accept only synthetic organisations. The old shared-dataset model is replaced.
+- **Tests:** +12 `tests/test_usage_limits.py` and +5 `tests/test_demo_isolation.py`; two old tests updated to
+  the durable counters. Result **139 passed / 2 skipped on SQLite** and **137 passed / 2 skipped / 2
+  deselected on PostgreSQL 16**; `alembic upgrade head && alembic check` clean; 15 unittest + 12/12 cases.
+- **Real-HTTP + concurrency evidence:** 21/21 isolation smoke checks against Uvicorn + Postgres; 5/10/20/50
+  concurrent visitors all succeeded with unique orgs, 0 errors/5xx and cross-tenant 404
+  (`benchmarks/concurrency_isolation_results.json`).
+- **Future AGI:** 7/7 spans re-verified live, run `verify-1798706367`.
+- **Deployment:** root `render.yaml` is now the free public profile (Render web + **Neon** Postgres,
+  `PUBLIC_DEMO=1`, coding disabled, all quotas set); the private Render+Render-Postgres blueprint moved to
+  `deploy/render.private.yaml`; `.env.production.example` and `docker-compose.prod.yml` expose every new knob.
+  Frontend demo notice corrected from "shared with other visitors" to "private isolated workspace" and `dist/` rebuilt.
+- Docs reconciled to artifacts (test/CI/benchmark counts, Future AGI status, rate-limit contradiction,
+  evaluation count, hosting recommendation).
 
 ## Final pass (after `20e1574`)
 
