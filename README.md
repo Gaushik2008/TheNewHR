@@ -15,7 +15,7 @@ The repository also keeps the original localhost prototype (`app.py`, `index.htm
 | --- | --- |
 | `thenewhr/` | FastAPI + SQLAlchemy platform, 15 agents, LangGraph assessment workflow, deterministic local engine, Future AGI local evaluators |
 | `frontend/` | React + TypeScript + Vite + Tailwind UI: HR Command Center, Candidate Portal, Agent Operations Center |
-| `tests/` | **139 pytest cases (2 skipped)** plus 15 legacy `unittest` cases and four Playwright suites (workflows, written answers, WebRTC, accessibility) |
+| `tests/` | **142 pytest cases (140 passed, 2 skipped)** plus 15 legacy `unittest` cases and four Playwright suites (workflows, written answers, WebRTC, accessibility) |
 | `scripts/benchmark.py`, `benchmarks/` | 1,430-case benchmark, datasets and results; `benchmarks/concurrency_isolation_results.json` holds the 5/10/20/50-visitor run |
 | `migrations/` | Four Alembic migrations (SQLite and PostgreSQL), including durable usage counters and demo workspaces |
 | `scripts/demo_end_to_end.py` | Drive a full 20-application synthetic campaign through the real HTTP API |
@@ -186,7 +186,7 @@ are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 | `scripts/benchmark.py`, 1,430 synthetic cases | **0 critical violations.** Blind held-out: planning **95% (57/60)** (post-fix open re-run 59/60), written answers **95.5% (107/112)**, reply classification **91.7% (110/120)** with **0 decisions confirmed without HR** |
 | `scripts/benchmark_model.py`, real model `qwen3.5:4b` | Replies **98%** frozen / **96%** unseen; written answers **90%**; plans **24/40**; 4/4 injected faults repaired; **0** unsafe outputs |
 | Docker Compose stack in CI | app, PostgreSQL and isolated judge worker: workflow, benchmark, restart/recovery, backup/restore and demo reset |
-| GitHub Actions on `main` | **7 jobs**: backend, postgres, compose, browser, dependency-scan, frontend, hosted-demo — all green at `8ebd6af` |
+| GitHub Actions on `main` | **7 jobs**: backend, postgres, compose, browser, dependency-scan, frontend, hosted-demo — all green at `32d4d24` |
 
 Benchmark numbers describe extraction, validation, scoring and isolation on synthetic/blind inputs, not hiring
 accuracy, and the blind, post-fix and real-model sets are kept distinct in `docs/BENCHMARK_REPORT.md`.
