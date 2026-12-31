@@ -171,8 +171,8 @@ are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 | Check | Result |
 | --- | --- |
-| `pytest tests --ignore=tests/browser` on SQLite | **139 passed, 2 skipped** (was 122; +12 durable-usage and +5 demo-isolation cases) |
-| Same suite on PostgreSQL 16 (CI `postgres` profile, migrations tests deselected) | **137 passed, 2 skipped, 2 deselected**; `alembic upgrade head && alembic check` clean |
+| `pytest tests --ignore=tests/browser` on SQLite | **140 passed, 2 skipped** (was 122; +12 durable-usage and +6 demo-isolation cases) |
+| Same suite on PostgreSQL 16 (CI `postgres` profile, migrations tests deselected) | **138 passed, 2 skipped, 2 deselected**; `alembic upgrade head && alembic check` clean |
 | Legacy `python -m unittest` and `python evaluate_cases.py` | **15 tests OK**; **12/12** ProofScreen cases |
 | Real-HTTP public-demo smoke against PostgreSQL | **21/21 checks passed**: two judges get different orgs, cross-tenant reads 404, admin 403, cookie/header resume, self-reset, old-token invalidation |
 | Concurrent judges (5/10/20/50) against one Uvicorn worker + PostgreSQL, deterministic inference, seeding off | **All sessions succeeded; 5/10/20/50 unique organisations; 0 errors and 0 5xx; cross-tenant access 404.** At 50: login p50 1.53 s / p95 2.68 s, read p50 1.03 s / p95 2.39 s (single worker, local Docker Postgres — not a production capacity claim). Raw: `benchmarks/concurrency_isolation_results.json` |

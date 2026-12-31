@@ -227,6 +227,21 @@ def test_file_upload_quota(client, hr, monkeypatch):
         data={"campaign_id": campaign["id"], "name": "Upload One", "email": "upload1@example.test"},
         files={"resume": ("one.txt", resume, "text/plain")})
     assert first.status_code == 200, first.text
+
+    # Usage accounting must commit with the request (same connection), not be swallowed by a
+    # cross-connection SQLite lock; the byte counter therefore persists after the response.
+    from thenewhr.db import SessionLocal
+    org_id = hr["user"]["org_id"]
+    with SessionLocal() as check:
+        byte_total = check.scalar(select(UsageCounter.value).where(
+            UsageCounter.scope == "tenant", UsageCounter.subject == org_id,
+            UsageCounter.metric == "upload_bytes", UsageCounter.period == "day"))
+        upload_count = check.scalar(select(UsageCounter.value).where(
+            UsageCounter.scope == "tenant", UsageCounter.subject == org_id,
+            UsageCounter.metric == "uploads", UsageCounter.period == "day"))
+    assert byte_total and byte_total > 0
+    assert upload_count == 1
+
     second = client.post(
         "/api/portal/applications",
         data={"campaign_id": campaign["id"], "name": "Upload Two", "email": "upload2@example.test"},

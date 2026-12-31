@@ -146,7 +146,7 @@ pytest, Playwright, axe; GitHub Actions with seven jobs; Docker Compose; durable
 | Measure | Result | Source |
 | --- | --- | --- |
 | Deterministic benchmark | 1,430 cases, 0 critical violations observed | `benchmarks/benchmark_results.json` |
-| Backend tests (2026-12-31) | **139 passed, 2 skipped** on SQLite; **137 passed, 2 skipped, 2 deselected** on PostgreSQL 16 | `pytest tests` |
+| Backend tests (2026-12-31) | **140 passed, 2 skipped** on SQLite; **138 passed, 2 skipped, 2 deselected** on PostgreSQL 16 | `pytest tests` |
 | CI at `8ebd6af` | **7 of 7 jobs passing** (backend, postgres, compose, browser, dependency-scan, frontend, hosted-demo) | GitHub Actions |
 | Browser tests | 37 passed (workflows 26, written answers 5, two-browser discussion room 6) | `tests/browser` |
 | Accessibility | 0 automated violations on 42 page×viewport audits | `tests/browser/test_accessibility.py` |

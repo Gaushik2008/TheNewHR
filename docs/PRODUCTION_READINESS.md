@@ -67,6 +67,6 @@ on the chosen provider with a real certificate and a verified public URL.
 1,430 deterministic benchmark cases with no critical violation; blind written-answer scoring 95.5%; blind
 planning compliance 95%; blind reply classification 91.7% with no unsafe reading on set v7; 230 exported
 Future AGI demo events (2026-12-26) and a fresh 7/7 span verification on 2026-12-31 (`verify-1798706367`).
-The 2026-12-31 sprint re-ran the backend suite: **139 passed, 2 skipped on SQLite** and **137 passed,
+The 2026-12-31 sprint re-ran the backend suite: **140 passed, 2 skipped on SQLite** and **138 passed,
 2 skipped, 2 deselected on PostgreSQL 16**, plus 15 legacy unittest cases and 12/12 `evaluate_cases`.
 It did not repeat the model benchmarks. Browser suites were not re-run locally; the CI `browser` job is the gate.

@@ -342,15 +342,19 @@ def _enforce_campaign_cap(db: Session, org_id: str) -> None:
             f"Active campaign limit reached ({limit}). Complete or cancel an existing campaign before creating another.")
 
 
-def _guard_file_upload(org_id: str, file_count: int = 1) -> None:
-    """Durable per-workspace upload count and daily-byte pre-check."""
+def _guard_file_upload(db: Session, org_id: str, file_count: int = 1) -> None:
+    """Durable per-workspace upload count and daily-byte pre-check.
+
+    Uses the request session so the counter shares the request transaction (and its SQLite connection)
+    rather than opening a second writer against uncommitted work.
+    """
     if file_count <= 0:
         return
     usage.enforce_quota(
         scope="tenant", subject=org_id, metric="uploads",
-        limit=settings.upload_daily_limit, amount=file_count, label="Daily file upload")
+        limit=settings.upload_daily_limit, amount=file_count, label="Daily file upload", _db=db)
     byte_limit = settings.upload_bytes_daily_limit
-    if byte_limit and usage.current("tenant", org_id, "upload_bytes", "day") >= byte_limit:
+    if byte_limit and usage.current("tenant", org_id, "upload_bytes", "day", _db=db) >= byte_limit:
         raise usage.QuotaExceeded("Daily uploaded-data limit reached. The counter resets automatically.")
 
 
@@ -364,7 +368,7 @@ def _record_upload_bytes(db: Session, org_id: str, application_id: str) -> None:
             select(func.coalesce(func.sum(ResumeDocument.size_bytes), 0)).where(
                 ResumeDocument.application_id == application_id))
         if total:
-            usage.bump("tenant", org_id, "upload_bytes", "day", int(total))
+            usage.bump("tenant", org_id, "upload_bytes", "day", int(total), _db=db)
     except Exception:
         logging.getLogger("thenewhr.usage").exception("upload byte accounting failed")
 
@@ -1350,7 +1354,7 @@ def generate_assessment(campaign_id: str, body: GenerateBody, principal: Princip
     campaign = _campaign(db, campaign_id, principal)
     usage.enforce_quota(
         scope="tenant", subject=principal.org_id, metric="assessments",
-        limit=settings.assessment_daily_limit, period="day", label="Assessment generation")
+        limit=settings.assessment_daily_limit, period="day", label="Assessment generation", _db=db)
     try:
         out = orch.generate_assessment(db, campaign, body.kind, user_id=principal.id, inject_fault=body.demo_fault)
     except Exception:
@@ -1697,7 +1701,7 @@ async def portal_apply(
         raise ValueError("This campaign is not accepting applications.")
     has_file = resume is not None and bool(resume.filename or "")
     if has_file:
-        _guard_file_upload(campaign.org_id)
+        _guard_file_upload(db, campaign.org_id)
         out = await _submit_from_file(db, campaign, file=resume, name=name, email=email, phone=phone,
                                       accommodations=accommodations, institution=institution,
                                       github_handle=github_handle, source="portal", resume_text=resume_text)
@@ -1728,7 +1732,7 @@ async def upload_application(
     campaign = _campaign(db, campaign_id, principal)
     has_file = resume is not None and bool(resume.filename or "")
     if has_file:
-        _guard_file_upload(campaign.org_id)
+        _guard_file_upload(db, campaign.org_id)
         out = await _submit_from_file(db, campaign, file=resume, name=name, email=email, phone=phone,
                                       accommodations=accommodations, institution=institution,
                                       github_handle="", source="manual_upload", resume_text=resume_text)

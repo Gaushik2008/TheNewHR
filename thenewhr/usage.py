@@ -99,11 +99,19 @@ def _insert_for(db):
 
 
 def bump(scope: str, subject: str, metric: str, period: str, amount: int = 1,
-         *, now: float | None = None) -> int:
-    """Atomically add ``amount`` to a bucket and return its new value."""
+         *, now: float | None = None, _db=None) -> int:
+    """Atomically add ``amount`` to a bucket and return its new value.
+
+    Pass the request's SQLAlchemy session as ``_db`` when calling inside a request that has already
+    written rows: the upsert then runs on the *same connection/transaction*, avoiding a second SQLite
+    writer blocking on the request's uncommitted write lock. The request owns commit/rollback in that
+    case. With no session, a short-lived session is opened and committed independently (middleware).
+    """
     bucket = period_bucket(period, now)
     subject = subject or ""
-    with SessionLocal() as db:
+    own_session = _db is None
+    db = _db if _db is not None else SessionLocal()
+    try:
         insert = _insert_for(db)
         values = {
             "id": new_id("uc_"), "scope": scope, "subject": subject, "metric": metric,
@@ -119,13 +127,23 @@ def bump(scope: str, subject: str, metric: str, period: str, amount: int = 1,
             .returning(UsageCounter.value)
         )
         value = db.execute(stmt).scalar_one()
-        db.commit()
+        if own_session:
+            db.commit()
         return int(value)
+    except Exception:
+        if own_session:
+            db.rollback()
+        raise
+    finally:
+        if own_session:
+            db.close()
 
 
-def current(scope: str, subject: str, metric: str, period: str, *, now: float | None = None) -> int:
+def current(scope: str, subject: str, metric: str, period: str, *, now: float | None = None, _db=None) -> int:
     bucket = period_bucket(period, now)
-    with SessionLocal() as db:
+    own_session = _db is None
+    db = _db if _db is not None else SessionLocal()
+    try:
         value = db.scalar(
             select(UsageCounter.value).where(
                 UsageCounter.scope == scope,
@@ -136,6 +154,9 @@ def current(scope: str, subject: str, metric: str, period: str, *, now: float | 
             )
         )
         return int(value or 0)
+    finally:
+        if own_session:
+            db.close()
 
 
 _PERIOD_SECONDS = {"minute": 60, "hour": 3600, "day": 86400}
@@ -185,7 +206,7 @@ def rate_decision(*, scope: str, subject: str, limit: int, period: str = "minute
 
 
 def enforce_quota(*, scope: str, subject: str, metric: str, limit: int, period: str = "day",
-                  amount: int = 1, label: str = "usage") -> int:
+                  amount: int = 1, label: str = "usage", _db=None) -> int:
     """Atomic cumulative quota. Raises 429 once the bucket exceeds ``limit``."""
     try:
         limit = int(limit or 0)
@@ -193,7 +214,7 @@ def enforce_quota(*, scope: str, subject: str, metric: str, limit: int, period: 
         limit = 0
     if limit <= 0:
         return 0
-    used = bump(scope, subject, metric, period, amount)
+    used = bump(scope, subject, metric, period, amount, _db=_db)
     if used > limit:
         raise QuotaExceeded(
             f"{label} limit reached for this workspace ({limit} per {period}). "
@@ -348,14 +369,14 @@ def prepare_hosted_call(org_id: str) -> dict:
     return {"proceed": True, "reason": "", "lease": lease}
 
 
-def record_model_tokens(org_id: str, total_tokens: int) -> None:
+def record_model_tokens(org_id: str, total_tokens: int, _db=None) -> None:
     total = int(total_tokens or 0)
     if total <= 0:
         return
     try:
-        bump("global", "global", "model_tokens", "day", total)
+        bump("global", "global", "model_tokens", "day", total, _db=_db)
         if org_id:
-            bump("tenant", org_id, "model_tokens", "day", total)
+            bump("tenant", org_id, "model_tokens", "day", total, _db=_db)
     except Exception:
         # Token accounting must never break a completed model call; LLMInvocation is the durable record.
         pass

@@ -20,7 +20,7 @@ Baseline re-verified at `8ebd6af`: 122 passed / 2 skipped, 7/7 CI jobs green. Th
   self-only `/api/demo/reset`; TTL expiry with a foreign-key-ordered hard purge; startup and `ctl.sh` guards
   now accept only synthetic organisations. The old shared-dataset model is replaced.
 - **Tests:** +12 `tests/test_usage_limits.py` and +5 `tests/test_demo_isolation.py`; two old tests updated to
-  the durable counters. Result **139 passed / 2 skipped on SQLite** and **137 passed / 2 skipped / 2
+  the durable counters. Result **140 passed / 2 skipped on SQLite** and **138 passed / 2 skipped / 2
   deselected on PostgreSQL 16**; `alembic upgrade head && alembic check` clean; 15 unittest + 12/12 cases.
 - **Real-HTTP + concurrency evidence:** 21/21 isolation smoke checks against Uvicorn + Postgres; 5/10/20/50
   concurrent visitors all succeeded with unique orgs, 0 errors/5xx and cross-tenant 404

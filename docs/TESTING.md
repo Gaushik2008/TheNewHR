@@ -1,6 +1,6 @@
 # Testing
 
-> **Update 2026-12-31:** the backend suite is now **139 passed, 2 skipped** on SQLite and **137 passed,
+> **Update 2026-12-31:** the backend suite is now **140 passed, 2 skipped** on SQLite and **138 passed,
 > 2 skipped, 2 deselected** on PostgreSQL 16 (`tests/test_usage_limits.py` and
 > `tests/test_demo_isolation.py` were added). `alembic upgrade head && alembic check` is clean. The
 > browser counts below (26/5/6, 42 audits) remain the CI values. The 2026-12-25 command block and its
@@ -11,7 +11,7 @@ All numbers below were observed on 2026-12-25 (Linux, Python 3.11.18, Node 22, 8
 ## Commands
 
 ```bash
-python3 -m pytest tests -q --ignore=tests/browser   # 139 passed, 2 skipped (2026-12-31)
+python3 -m pytest tests -q --ignore=tests/browser   # 140 passed, 2 skipped (2026-12-31)
 THENEWHR_TEST_OLLAMA=1 THENEWHR_TEST_GITHUB=1 python3 -m pytest tests/test_agentic.py -q   # the 2 skipped live tests
 python3 -m unittest -q                               # legacy prototype: 15 OK
 python3 evaluate_cases.py                            # legacy extraction: 12/12

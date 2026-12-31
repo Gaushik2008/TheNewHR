@@ -99,6 +99,10 @@ jobs:
           docker compose down -v
           deploy/ctl.sh init
           sed -i 's/^THENEWHR_DOMAIN=.*/THENEWHR_DOMAIN=localhost/' .env.production
+          # CI only drives localhost: bind Caddy to loopback so a host listener on the runner's
+          # external interface cannot make the 0.0.0.0:443 publish fail with "address already in use".
+          printf '\nTHENEWHR_BIND=127.0.0.1\n' >> .env.production
+          echo "Listeners on :80/:443 before deploy:"; sudo ss -ltnp 2>/dev/null | grep -E ':80 |:443 ' || true
           deploy/ctl.sh deploy            # builds, starts, waits for health, runs the smoke test
           deploy/ctl.sh demo-seed         # full synthetic workflow inside the production stack
           deploy/ctl.sh backup

@@ -471,7 +471,7 @@ def chat(
                 result.fallback_used = position > 0
                 result.errors = list(errors)
                 _record(db, org_id, campaign_id, task_id, purpose, result, errors)
-                usage.record_model_tokens(org_id, result.total_tokens)
+                usage.record_model_tokens(org_id, result.total_tokens, _db=db)
                 usage.release_slot(lease_owner)
                 return result
             except Exception as exc:  # transport error, timeout or bad payload
