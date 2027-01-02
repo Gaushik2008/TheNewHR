@@ -382,7 +382,7 @@
 | 21.3 | Local Ollama inference | MISSING | — | — | — | P0 | Add Ollama support |
 | 21.4 | Hosted frontend | MISSING | — | — | — | P1 | Vercel/Netlify config |
 | 21.5 | Hosted Python backend | MISSING | — | — | — | P1 | Render/Railway/Fly config |
-| 21.6 | Hosted PostgreSQL | MISSING | — | — | — | P1 | Neon/Supabase config |
+| 21.6 | Hosted PostgreSQL | PROVIDED | — | — | — | P1 | Render Free PostgreSQL (render.yaml) |
 | 21.7 | Dockerfiles | MISSING | — | — | — | P1 | Add |
 | 21.8 | Docker Compose config | MISSING | — | — | — | P1 | Add |
 | 21.9 | Environment templates | MISSING | — | — | — | P0 | `.env.example` |

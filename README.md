@@ -84,7 +84,7 @@ via an httpOnly cookie or the `X-Demo-Token` header; workspaces expire and are p
 only their own workspace (`POST /api/demo/reset`). Workspace creation is throttled per address.
 
 * **Free managed profile (A):** Render Free web service (`deploy/Dockerfile.cloud`, coding execution disabled)
-  + Neon Free PostgreSQL, wired by the root [`render.yaml`](render.yaml). The original private Render +
+  + Render Free PostgreSQL, wired by the root [`render.yaml`](render.yaml). The original private Render +
   Render-Postgres blueprint is preserved at `deploy/render.private.yaml`.
 * **Full profile (B):** one Linux VM, `docker-compose.prod.yml`, Caddy HTTPS, PostgreSQL and the isolated
   bubblewrap judge worker, via `deploy/ctl.sh`.
@@ -156,7 +156,7 @@ are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 * **Group discussion:** text room, moderator and peer-to-peer audio/video. Verified with two browser
   contexts on one machine, not across networks.
 * **Database:** SQLite locally; PostgreSQL with Alembic migrations passes the suite in CI.
-* **Deployment:** local and Docker Compose; a free managed profile (Render + Neon, coding disabled) and a TLS-backed VM profile (full judge) are in [Deployment](docs/DEPLOYMENT.md). The managed blueprint is ready but **no public URL has been created or verified by the maintainer yet** — deployment needs the operator's Render/Neon account.
+* **Deployment:** local and Docker Compose; a free managed profile (Render + Render PostgreSQL, coding disabled) and a TLS-backed VM profile (full judge) are in [Deployment](docs/DEPLOYMENT.md).
 * **Interviews:** scheduling with conflict detection and time zones against a local mock calendar; no
   external calendar is contacted.
 * **Written answers:** HR adds a question and a rubric in the Assessment studio; it is published in the next

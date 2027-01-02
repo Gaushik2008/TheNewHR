@@ -1,7 +1,7 @@
 # PRIVATE Render profile (Profile A variant): password-protected HR deployment with a
 # Render-managed PostgreSQL database. This is the original Render blueprint preserved
 # from the 8ebd6af deployment work. For the one-click PUBLIC hackathon demo with isolated
-# visitor workspaces and Neon PostgreSQL, use the repository-root render.yaml instead.
+# visitor workspaces and Render PostgreSQL, use the repository-root render.yaml instead.
 #
 # Verify current Render plan availability and cost before creating resources.
 services:

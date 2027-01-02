@@ -1,17 +1,20 @@
 # ============================================================================
-# TheNewHR — Profile A: free public hackathon demo (Render Free Web + Neon Free)
+# TheNewHR — Profile A: free public hackathon demo (Render Free Web + Render Free PostgreSQL)
 # ----------------------------------------------------------------------------
+# Render provisions BOTH the web service and the PostgreSQL database; credentials are
+# injected automatically (THENEWHR_DB_URL comes from the database resource). No Neon
+# account and no manual connection string are required.
+#
 # Every visitor gets an ISOLATED synthetic workspace (separate organisation),
 # durable usage limits live in PostgreSQL, candidate code execution is disabled
 # on this managed host (the interface shows labelled prerecorded results), and
 # email stays in the simulated outbox.
 #
 # FIRST-TIME SETUP (secrets are never committed):
-#   1. Create a free Neon project (https://neon.tech), region close to Singapore.
-#      Copy the DIRECT (not -pooler) connection string and ensure it ends with
-#      ?sslmode=require  (Alembic runs before uvicorn and needs the direct endpoint).
-#   2. In Render: New > Blueprint from Gaushik2008/TheNewHR using THIS file.
-#      When prompted, paste THENEWHR_DB_URL (Neon direct URL).
+#   1. In Render: New > Blueprint from Gaushik2008/TheNewHR using THIS file.
+#      Render creates the web service and the thenewhr-demo-db database and injects
+#      THENEWHR_DB_URL automatically.
+#   2. Verify both resources are on the FREE plan before confirming creation.
 #   3. Optional: add NVIDIA_NIM_API_KEY and set THENEWHR_LLM_PROVIDER=nvidia_nim
 #      for hosted models (the app keeps deterministic rules as fallback); add
 #      FI_API_KEY / FI_SECRET_KEY for Future AGI cloud export.
@@ -19,7 +22,12 @@
 #      runs `alembic upgrade head`, then serves /api/ready as the health check.
 #
 # The web service is on the free instance type (sleeps after idle; first request
-# after sleep is a cold start). Neon suspends compute after 5 idle minutes.
+# after sleep is a cold start). Render free PostgreSQL terms (idle suspension,
+# storage, memory, connection limits, and any database expiration policy) change;
+# confirm the current free allowance at https://render.com/docs before creating
+# resources. If free Render PostgreSQL is no longer available, obtain owner
+# approval before selecting an alternative — do not silently select a paid plan.
+#
 # For the password-protected private Render + Render-Postgres blueprint see
 # deploy/render.private.yaml. For the full VM stack with the isolated code judge
 # and Caddy HTTPS see docker-compose.prod.yml and docs/DEPLOYMENT.md.
@@ -54,11 +62,11 @@ services:
       # --- Secrets ------------------------------------------------------------
       - key: THENEWHR_JWT_SECRET
         generateValue: true
-      # Neon DIRECT connection string, e.g.
-      # postgresql+psycopg://USER:PASSWORD@ep-xxxx.ap-southeast-1.aws.neon.tech/thenewhr?sslmode=require
-      # (a standard postgres:// URL is accepted and normalised automatically).
+      # Render-provisioned PostgreSQL: credentials injected automatically by Render.
       - key: THENEWHR_DB_URL
-        sync: false
+        fromDatabase:
+          name: thenewhr-demo-db
+          property: connectionString
       - key: NVIDIA_NIM_API_KEY
         sync: false
       - key: FI_API_KEY
@@ -93,3 +101,10 @@ services:
         value: "20"
       - key: THENEWHR_USAGE_DAY_RESET_HOUR
         value: "0"
+databases:
+  - name: thenewhr-demo-db
+    plan: free
+    region: singapore
+    databaseName: thenewhr
+    user: thenewhr
+    ipAllowList: []

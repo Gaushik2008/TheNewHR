@@ -2,26 +2,26 @@
 
 **Status (updated 2026-12-31): nothing is publicly deployed by the maintainer and no hosting has been bought;
 there is no verified public URL. Two profiles are prepared: (A) a free managed public demo — Render Free web +
-Neon Free PostgreSQL, with isolated per-judge workspaces and durable quotas, coding execution disabled (the cloud
+Render Free PostgreSQL, with isolated per-judge workspaces and durable quotas, coding execution disabled (the cloud
 image is verified in the CI `hosted-demo` job and the new isolation/quota behaviour was verified locally over
-real HTTP against PostgreSQL, but not yet on Render/Neon); and (B) the full VM stack with the isolated judge
+real HTTP against PostgreSQL, but not yet on Render); and (B) the full VM stack with the isolated judge
 (verified on a local Docker host and in the CI `compose` job). Use synthetic data only.**
 
-## Profile A — free public hackathon demo: Render + Neon PostgreSQL (recommended)
+## Profile A — free public hackathon demo: Render web + Render PostgreSQL (recommended)
 
-The root `render.yaml` is the **public, anonymous, isolated-workspace** blueprint. It builds the React frontend
-from source into `deploy/Dockerfile.cloud`, serves it from FastAPI over HTTPS, runs `alembic upgrade head`
-before startup, and Render checks `/api/ready`. The database is **Neon** (durable free Postgres; Render's own
-free Postgres expires after 30 days, so the public blueprint uses Neon). Verify current free allowances before
-creating resources; do not upgrade or incur charges without approval.
+The root `render.yaml` is the **public, anonymous, isolated-workspace** blueprint. Render provisions **both**
+the web service and the PostgreSQL database and injects the database credentials automatically
+(`THENEWHR_DB_URL` comes from the `thenewhr-demo-db` resource), so no Neon account and no manual connection
+string are required. It builds the React frontend from source into `deploy/Dockerfile.cloud`, serves it from
+FastAPI over HTTPS, runs `alembic upgrade head` before startup, and Render checks `/api/ready`. Verify current
+free allowances before creating resources; do not upgrade or incur charges without approval.
 
-1. Create a free Neon project (https://neon.tech), region close to Render's Singapore region. Create a database
-   and copy the **direct** (not `-pooler`) connection string; ensure it has `?sslmode=require`. A standard
-   `postgres://...` URL is accepted and normalised to psycopg.
-2. Sign in at https://dashboard.render.com/, connect GitHub, choose **New → Blueprint**, select
+1. Sign in at https://dashboard.render.com/, connect GitHub, choose **New → Blueprint**, select
    `Gaushik2008/TheNewHR` branch `main`. Render reads the root `render.yaml` and builds the cloud image.
-3. When prompted, paste `THENEWHR_DB_URL` (the Neon direct URL). `THENEWHR_JWT_SECRET` is generated. All
-   durable quotas and `THENEWHR_PUBLIC_DEMO=1` are already set in the blueprint.
+2. Verify both resources (web service and `thenewhr-demo-db` database) are on the **free** plan before
+   confirming creation.
+3. Render injects `THENEWHR_DB_URL` automatically; `THENEWHR_JWT_SECRET` is generated. All durable quotas and
+   `THENEWHR_PUBLIC_DEMO=1` are already set in the blueprint.
 4. Optional secrets: `NVIDIA_NIM_API_KEY` + set `THENEWHR_LLM_PROVIDER=nvidia_nim` (deterministic rules remain
    the fallback), and `FI_API_KEY` / `FI_SECRET_KEY` for Future AGI export.
 5. Deploy, wait for `/api/ready`, copy the real `https://<service>.onrender.com` URL, and open it in an
@@ -32,17 +32,19 @@ The app serves frontend and API from the same origin; no CORS or separate fronte
 model is deterministic and email is simulated, so the demo works with no paid keys. Do not configure real email
 providers in a public demo.
 
-**Private HR variant:** the previous blueprint (Render web + Render-managed Postgres, password bootstrap,
+**Private HR variant:** the password-protected Render profile (Render web + Render-managed Postgres,
 `PUBLIC_DEMO=0`) is preserved at `deploy/render.private.yaml`.
 
 Limitations: the managed host cannot guarantee the user-namespace sandbox, so `THENEWHR_SANDBOX_RUNTIME=none`
 disables live candidate code execution server-side; the coding UI and clearly labelled prerecorded results stay
 for demonstration, and live five-language execution is available only in Profile B. Render free web sleeps after
-~15 minutes idle (~1 minute cold start) and Neon suspends compute after ~5 minutes idle (the app uses
-`pool_pre_ping`). Validate memory and cold starts on the real instance; this is not production-scale hosting.
+~15 minutes idle (~1 minute cold start) and Render free PostgreSQL suspends idle compute (the app uses
+`pool_pre_ping` to reconnect). Confirm Render's current free-plan limits (RAM, storage, connections, database
+expiration) at https://render.com/docs before creating resources; if free Render PostgreSQL is no longer
+available, obtain owner approval before selecting an alternative — do not silently select a paid plan. Validate
+memory and cold starts on the real instance; this is not production-scale hosting.
 
-Official docs: https://render.com/docs/free · https://render.com/docs/blueprint-spec ·
-https://neon.com/docs/guides/sqlalchemy · https://neon.com/pricing.
+Official docs: https://render.com/docs/free · https://render.com/docs/blueprint-spec.
 
 ### Verify and populate a deployment
 
@@ -204,14 +206,16 @@ when NVIDIA is unreachable the app falls back to its rules and human review.
 
 ### Hosting comparison (free tiers re-checked 2026-12-31; confirm current terms before creating resources)
 
-**Profile A recommendation is unchanged and stronger: Render Free web (750 h/mo, 512 MB, sleeps after ~15 min)
-+ Neon Free Postgres (1 GB, suspends after ~5 min idle, no card).** Render's own free Postgres still appears in
-docs but expires after 30 days, which is why the public blueprint uses Neon. Current alternatives: Railway gives
-a $5 monthly credit on its free plan (0.5 GB/service, sleeps) and Koyeb one 512 MB instance (sleeps after 1 h) —
-both viable fallbacks; Cloudflare **Containers now require a paid Workers plan** and Pages/Workers cannot run the
-Docker/uvicorn/Alembic app unchanged; Vercel Hobby runs ASGI as short functions, not this long-lived process;
-Hugging Face **Docker Spaces now require PRO**; GitHub Pages is static-only. No account was opened and no paid
-resource created.
+**Profile A recommendation: Render Free web (750 h/mo, 512 MB, sleeps after ~15 min)
++ Render Free PostgreSQL.** Render provisions both the web service and the database and injects the
+credentials automatically, so no Neon account and no manual connection string are required. Render's own
+free Postgres terms (idle suspension, storage, memory, connection limits, database expiration) change; confirm
+the current free allowance at https://render.com/docs before creating resources. Current alternatives: Railway
+gives a $5 monthly credit on its free plan (0.5 GB/service, sleeps) and Koyeb one 512 MB instance (sleeps after
+1 h) — both viable fallbacks; Cloudflare **Containers now require a paid Workers plan** and Pages/Workers cannot
+run the Docker/uvicorn/Alembic app unchanged; Vercel Hobby runs ASGI as short functions, not this long-lived
+process; Hugging Face **Docker Spaces now require PRO**; GitHub Pages is static-only. No account was opened and
+no paid resource created.
 
 For the complete application with the coding judge, the choice is a free/credit VM:
 

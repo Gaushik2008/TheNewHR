@@ -2,7 +2,7 @@
 
 **Nothing is publicly deployed by the maintainer and no hosting has been bought.** What exists is a
 production stack that has been built, started and tested on a local Docker host, against PostgreSQL over
-real HTTP, and in CI. The free managed path is Render Free web + Neon Free Postgres (`render.yaml`).
+real HTTP, and in CI. The free managed path is Render Free web + Render Free PostgreSQL (`render.yaml`).
 How to run it: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Audit of what is in the repository

@@ -51,7 +51,7 @@ budgets, a concurrency lease, and assessment/upload/active-campaign quotas. An a
 stops hosted inference immediately while deterministic rules keep the product working.
 
 **What is not real yet?**
-No public URL has been deployed by the maintainer yet (the Render+Neon blueprint and VM tooling are ready),
+No public URL has been deployed by the maintainer yet (the Render blueprint and VM tooling are ready),
 no real email is sent in the demo, no recruiter pilot or user testing, benchmarks are synthetic/blind rather
 than hiring outcomes, and the UI has had an accessibility pass but no formal usability study.
 

@@ -16,7 +16,7 @@ Source: the official page and participant guide, read on 2026-12-25.
 | Criterion | Weight | Evidence today | Gap |
 | --- | ---: | --- | --- |
 | Real problem, real value | 25% | Recruiters lose hours to screening, scheduling and follow-ups; the platform automates those between two human decisions | No recruiter has used it; no user interviews |
-| Works live | 25% | End-to-end demo script, 26-step browser suite, two-browser discussion room, Docker image verified in CI; **per-judge isolated demo workspaces verified over real HTTP and under 5/10/20/50 concurrent visitors (0 errors, unique orgs)** | No public URL yet (Render+Neon blueprint ready); hosted model optional, deterministic engine is the default |
+| Works live | 25% | End-to-end demo script, 26-step browser suite, two-browser discussion room, Docker image verified in CI; **per-judge isolated demo workspaces verified over real HTTP and under 5/10/20/50 concurrent visitors (0 errors, unique orgs)** | No public URL yet (Render blueprint ready); hosted model optional, deterministic engine is the default |
 | Doesn't hallucinate | 25% | See the paragraph below; 1,430-case benchmark with 0 critical violations | Technical multiple-choice answers have no independent solver |
 | Agent design | 25% | Model-selected plans from a typed catalog, tools, memory, checkpoints, feedback-driven retry, human gates | Autopilot is started by a button, not by events |
 | Bonus: Future AGI tracing and evals shown in the demo | +10 | Evals: local `fi.evals` checks and guard scanners run in the workflow; **Observe cloud export verified with real keys (230 events 2026-12-26; 7/7 spans 2026-12-31)** | Dashboard screenshots still to capture; dashboard filtering is by run/campaign id |

@@ -26,8 +26,8 @@ Baseline re-verified at `8ebd6af`: 122 passed / 2 skipped, 7/7 CI jobs green. Th
   concurrent visitors all succeeded with unique orgs, 0 errors/5xx and cross-tenant 404
   (`benchmarks/concurrency_isolation_results.json`).
 - **Future AGI:** 7/7 spans re-verified live, run `verify-1798706367`.
-- **Deployment:** root `render.yaml` is now the free public profile (Render web + **Neon** Postgres,
-  `PUBLIC_DEMO=1`, coding disabled, all quotas set); the private Render+Render-Postgres blueprint moved to
+- **Deployment:** root `render.yaml` is now the free public profile (Render web + Render PostgreSQL,
+  `PUBLIC_DEMO=1`, coding disabled, all quotas set); the password-protected private Render profile is at
   `deploy/render.private.yaml`; `.env.production.example` and `docker-compose.prod.yml` expose every new knob.
   Frontend demo notice corrected from "shared with other visitors" to "private isolated workspace" and `dist/` rebuilt.
 - Docs reconciled to artifacts (test/CI/benchmark counts, Future AGI status, rate-limit contradiction,
